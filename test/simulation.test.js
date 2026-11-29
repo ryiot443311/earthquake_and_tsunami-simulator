@@ -1,6 +1,6 @@
 'use strict';
 /* 地震・津波シミュレーターの計算の自動テスト（Version 270）。依存なし：Node 18 以上で
-     node --test test/
+     node --test
    を実行する。index.html の処理のコードから関数を名前で取り出して確かめる（test/load.js）。
    確かめる内容は docs/simulation.md の「2. 震度の推定」「5.1 津波警報・注意報」に沿う。 */
 const test = require('node:test');
