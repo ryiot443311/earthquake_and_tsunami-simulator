@@ -9,7 +9,7 @@ const { load } = require('./load.js');
 
 const cfg = { nl: true };
 const T = load(
-  ['clamp01', 'TYPE_D', 'pgvBase', 'iFromLogV', 'NL', 'siteLog', 'siteLogLP', 'FAR_X0', 'farAdj', 'intensity', 'vP', 'vS', 'faultLen', 'MW_CR', 'mwOf', 'tsuCatJ', 'okadaUz'],
+  ['clamp01', 'TYPE_D', 'pgvBase', 'iFromLogV', 'NL', 'siteLog', 'siteLogLP', 'FAR_X0', 'farAdj', 'MW_CR', 'mwRaw', 'mwAdj', 'intensity', 'vP', 'vS', 'faultLen', 'mwOf', 'tsuCatJ', 'okadaUz'],
   { cfg }
 );
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, (msg || '') + ` 実際 ${a}、期待 ${b}（±${eps}）`);
@@ -138,18 +138,30 @@ test('farAdj：M6.5から効き始めM7.0以上で全部、深さ100kmから弱�
 });
 
 /* ---------- 計測震度 ---------- */
-test('intensity：pgvBase＋farAdj＋0.117＋siteLog を iFromLogV に通した値', () => {
+test('intensity：pgvBase＋farAdj＋mwAdj＋0.117＋siteLog を iFromLogV に通した値', () => {
   for (const [p, X, arv, adj] of [
     [{ M: 7.3, depth: 10, type: 'crustal' }, 10, 1.5, 0],
     [{ M: 9, depth: 24, type: 'inter' }, 250, 2.2, 0.1],
     [{ M: 5, depth: 60, type: 'intra' }, 40, 0.8, -0.05]
   ]) {
-    const lb = T.pgvBase(p, X) + adj + T.farAdj(p, X);
+    const lb = T.pgvBase(p, X) + adj + T.farAdj(p, X) + T.mwAdj(p, X);
     near(T.intensity(p, X, arv, adj), T.iFromLogV(lb + 0.117 + T.siteLog(arv, lb)), 1e-12);
   }
   /* 増幅を渡さないときは1 */
   const p = { M: 6, depth: 10, type: 'crustal' };
   assert.equal(T.intensity(p, 20), T.intensity(p, 20, 1));
+});
+test('mwAdj：内陸の地震だけMwで計算した差（Version 275）', () => {
+  /* M7.3 内陸は Mw 6.94 で計算した pgvBase との差。プレート境界・プレート内・M3.5未満・緊急地震速報の予測（noFar）は0 */
+  const p = { M: 7.3, depth: 10, type: 'crustal' };
+  for (const X of [3, 30, 200]) near(T.mwAdj(p, X), T.pgvBase(p, X, 7.3 - 0.36) - T.pgvBase(p, X), 1e-12, `X${X}`);
+  assert.ok(T.mwAdj(p, 30) < -0.1 && T.mwAdj(p, 30) > -0.25, '常用対数で約0.1〜0.2弱める');
+  assert.equal(T.mwAdj({ M: 7.3, depth: 30, type: 'inter' }, 50), 0);
+  assert.equal(T.mwAdj({ M: 7.3, depth: 60, type: 'intra' }, 50), 0);
+  assert.equal(T.mwAdj({ M: 3, depth: 10, type: 'crustal' }, 20), 0);
+  assert.equal(T.mwAdj({ M: 7.3, depth: 10, type: 'crustal', noFar: 1 }, 20), 0);
+  assert.equal(T.pgvBase(p, 30, 7.3), T.pgvBase(p, 30));
+  assert.equal(T.mwOf(7.3, 'crustal', 0), Math.round(T.mwRaw(7.3, 'crustal') * 10) / 10);
 });
 test('intensity：おおよその大きさ（目安の範囲）', () => {
   /* 断層のすぐ近くの M7.3 内陸地震（増幅1.5）は震度6弱〜7、M4 の 100km 先は震度1程度以下、M9 の断層から 300km（増幅1.5）は震度3〜4

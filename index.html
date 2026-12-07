@@ -1,4 +1,22 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* ===== Version 157：緊急地震速報の対象地域を予測震度の大きい順に表示 ===== *//* ===== Version 156：UIの見直し（過去の地震を畳む・発表履歴を畳む・詳細設定の整理と変更の印・表示切替の「表示」ボタン） ===== */
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>地震・津波シミュレーター</title>
+<meta name="description" content="地盤を加味した震度推定と、緊急地震速報・震度速報・津波情報をテレビ放送風に再現するブラウザ用シミュレーター（実際の地震情報ではありません）">
+<meta property="og:type" content="website">
+<meta property="og:title" content="地震・津波シミュレーター">
+<meta property="og:description" content="地盤を加味した震度推定と、緊急地震速報・震度速報・津波情報をテレビ放送風に再現するブラウザ用シミュレーター（実際の地震情報ではありません）">
+<meta property="og:url" content="https://ryiot443311.github.io/earthquake_and_tsunami-simulator/">
+<meta property="og:image" content="https://ryiot443311.github.io/earthquake_and_tsunami-simulator/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Version 249：フォントの読み込みで画面の表示を待たない（通信が遅い・つながらないときも、すぐ代わりのフォントで開く） -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Kaku+Gothic+New:wght@700;900&family=Noto+Sans+JP:wght@500;700;800&display=swap" media="print" onload="this.media='all'">
+<style>
+/* Version 276：以下（Version 156・157・255 の規則）は、以前は先頭の小さな <style> に入れていたが、アーティファクトの保存のときに先頭の <style> が置き換えられて消えていた（v272〜v275）。読み込み順を変えないよう、この <style> の最初に移した */
+/* ===== Version 157：緊急地震速報の対象地域を予測震度の大きい順に表示 ===== *//* ===== Version 156：UIの見直し（過去の地震を畳む・発表履歴を畳む・詳細設定の整理と変更の印・表示切替の「表示」ボタン） ===== */
 details.grp.past summary small { font-weight: 400; }
 .advsub { font-size: 0.78rem; font-weight: 700; color: var(--muted); margin: 6px 2px -2px; letter-spacing: 0.05em; }
 .chgN { font-style: normal; font-size: 0.72rem; font-weight: 700; color: var(--warn); margin-left: 8px; }
@@ -34,23 +52,6 @@ details.grp.past summary small { font-weight: 400; }
     background: var(--panel, #111a2b); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
   .layers.pop button { width: 100%; text-align: center; }
 }
-</style></head><body>
-<title>地震・津波シミュレーター</title>
-<meta name="description" content="地盤を加味した震度推定と、緊急地震速報・震度速報・津波情報をテレビ放送風に再現するブラウザ用シミュレーター（実際の地震情報ではありません）">
-<meta property="og:type" content="website">
-<meta property="og:title" content="地震・津波シミュレーター">
-<meta property="og:description" content="地盤を加味した震度推定と、緊急地震速報・震度速報・津波情報をテレビ放送風に再現するブラウザ用シミュレーター（実際の地震情報ではありません）">
-<meta property="og:url" content="https://ryiot443311.github.io/earthquake_and_tsunami-simulator/">
-<meta property="og:image" content="https://ryiot443311.github.io/earthquake_and_tsunami-simulator/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- Version 249：フォントの読み込みで画面の表示を待たない（通信が遅い・つながらないときも、すぐ代わりのフォントで開く） -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Kaku+Gothic+New:wght@700;900&family=Noto+Sans+JP:wght@500;700;800&display=swap" media="print" onload="this.media='all'">
-<style>
 /* Layout: PCは左に放送画面（追従）、右にタブ式の操作卓。スマホは画面→操作バー→タブの順に縦積み。放送用地図の世界観に合わせ、ダーク基調で固定 */
 :root {
   color-scheme: dark;
@@ -3550,8 +3551,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   const TYPE_D = { crustal: 0, inter: -0.02, intra: 0.12 };
   /* 工学的基盤の最大速度（司・翠川1999）→地表 → 震度（藤本・翠川2005の2次式、低い震度は翠川ほか1999に接続） */
-  function pgvBase(p, X) {
-    const Mw = Math.min(p.M, 8.3) + 0.15 * Math.max(0, p.M - 8.3),
+  function pgvBase(p, X, Mi) {
+    const M0 = Mi != null ? Mi : p.M,
+      Mw = Math.min(M0, 8.3) + 0.15 * Math.max(0, M0 - 8.3),
       Dc = Math.min(p.depth, 300),
       Xc = Math.max(X, 3);
     return (
@@ -3608,9 +3610,19 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const w = clamp01((p.M - 6.5) / 0.5) * clamp01((200 - d) / 100);
     return -FAR_K * (Math.min(xh, FAR_X1) - FAR_X0) * w;
   }
+  /* Version 275：司・翠川の式は本来モーメントマグニチュード（Mw）の式なので、震度にはMwで計算した値を使う（入力・表示のMは気象庁マグニチュードのまま）。
+     Mw は地震の種類と規模で決める mwRaw（内陸の地震はM5.5以上で M−0.36。プレート境界・プレート内は M＝Mw）。Mwのほうが大きくなる小さい地震（M3.5未満）は変えない。
+     観測震度（計測震度データベース、M6.9以上の国内9地震）との比較：観測−計算の地震ごとの平均（震度）が 9地震の平均 −0.31 → −0.22、
+     熊本2026 −0.71 → −0.34、能登2024 −0.45 → −0.08（内陸の2地震。気象庁CMT解のMwを使うより合う）。沖合の地震は変わらない。
+     遠距離の補正（farAdj）と同じく震度だけ。長周期地震動・緊急地震速報の予測震度（p.noFar。気象庁の予測式は気象庁マグニチュードで計算）には入れない */
+  function mwAdj(p, X) {
+    if (p.noFar) return 0;
+    const w = mwRaw(p.M, p.type);
+    return w < p.M ? pgvBase(p, X, w) - pgvBase(p, X) : 0;
+  }
   function intensity(p, X, arv, adj) {
     if (!arv) arv = 1;
-    const lb = pgvBase(p, X) + (adj || 0) + farAdj(p, X);
+    const lb = pgvBase(p, X) + (adj || 0) + farAdj(p, X) + mwAdj(p, X);
     return iFromLogV(lb + 0.117 + siteLog(arv, lb));
   }
   /* 震度0〜7の「揺れの継続時間」（秒）：破壊継続時間＋距離による伸び */
@@ -6131,7 +6143,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
         const lb = pgvBase(q, m.X) + aa + aL,
           sl = siteLog(arv, lb),
-          lbI = lb - aL + aI + farAdj(q, m.X) /* 震度だけ遠距離の補正（Version 240）。長周期は lb・sl のまま */,
+          lbI = lb - aL + aI + farAdj(q, m.X) + mwAdj(q, m.X) /* 震度だけ遠距離の補正（Version 240）・Mwの補正（Version 275）。長周期は lb・sl のまま */,
           lv = lbI + 0.117 + (lbI === lb ? sl : siteLog(arv, lbI)),
           e = nz + dt + bias,
           lp = Math.pow(10, lb + 0.117 + siteLogLP(arv, lb, sl) + mk + lpFar(m.X, q.depth) + lpNear(m.X, q.M) + bsA[i] * bw + e * 0.38);
@@ -7224,9 +7236,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
-  const APP_VERSION = 274;
+  /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
+  const APP_VERSION = 276;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
-  if (window.fetch && !/\.github\.io$/.test(location.hostname))
+  let updEmb = false;
+  try {
+    updEmb = window.top !== window.self;
+  } catch (e) {
+    updEmb = true;
+  }
+  if (window.fetch && !updEmb && !/\.github\.io$/.test(location.hostname))
     fetch(VERSION_URL, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : Promise.reject()))
       .then(d => {
@@ -10345,10 +10364,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      M3.5未満は Mw のほうが大きい（傾き0.5。Uchide & Imanishi 2018）。ばらつき 標準偏差 約0.15（±0.3まで） */
   const MW_CR = 0.36,
     MW_K = 3.5;
-  function mwOf(M, type, u) {
+  /* Version 275：ばらつき・丸めの前の値（震度の計算の mwAdj も使う） */
+  function mwRaw(M, type) {
     let w = M < MW_K ? MW_K + 0.5 * (M - MW_K) : M;
     if (type === 'crustal') w -= MW_CR * Math.min(1, Math.max(0, (M - MW_K) / 2));
-    return Math.round((w + u) * 10) / 10;
+    return w;
+  }
+  function mwOf(M, type, u) {
+    return Math.round((mwRaw(M, type) + u) * 10) / 10;
   }
   function eqMw(e) {
     const q = e.q;
