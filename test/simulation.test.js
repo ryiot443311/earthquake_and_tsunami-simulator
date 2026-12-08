@@ -253,3 +253,21 @@ test('okadaUz：傾斜0°の特別な扱いが、わずかに傾けたときと�
     b = T.okadaUz(10, 5, 40, 20, Math.sin(e), Math.cos(e), 10, 1, 1);
   near(a, b, 1e-4);
 });
+
+test('selectK・jmaI：並べ替えたときの k 番目と同じ値（Version 279。0や同じ値が多い配列も）', () => {
+  const S = load(['swapF', 'selRange', 'selectK', 'jmaI']);
+  let seed = 12345;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+  for (let t = 0; t < 400; t++) {
+    const n = 1 + Math.floor(rnd() * (t < 100 ? 30 : 5000)),
+      a = new Float32Array(n),
+      mode = t % 3;
+    for (let i = 0; i < n; i++) a[i] = mode === 0 ? rnd() * 100 : mode === 1 ? (rnd() < 0.6 ? 0 : rnd()) : Math.floor(rnd() * 4);
+    const s = Float32Array.from(a).sort(),
+      k = Math.floor(rnd() * n);
+    assert.equal(S.selectK(Float32Array.from(a), k), s[k]);
+    const DT = 0.02,
+      m = Math.ceil(0.3 / DT);
+    if (n > m) assert.equal(S.jmaI(a, DT), 2 * Math.log10(Math.max(1e-9, s[n - m])) + 0.94);
+  }
+});

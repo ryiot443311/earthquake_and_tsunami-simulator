@@ -4471,9 +4471,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   let baseRef = null,
     baseXfC = BXF_ID,
     compKey = '';
-  const compCv = document.createElement('canvas'),
-    compWCv = document.createElement('canvas'),
-    compSeaCv = document.createElement('canvas');
+  const compCv = document.createElement('canvas');
   /* 下地 R を今の位置へ写す変換。画面を覆えない・3%より大きく拡大するなら null（描き直す） */
   function baseXf(R) {
     const r = view.s / R.s;
@@ -4494,6 +4492,62 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   let landClip = null;
   const baseCv = document.createElement('canvas'),
     lineCv = document.createElement('canvas');
+  /* Version 280：下地の上に重ねる絵（海の覆い〔陸の外を下地で隠す〕・警報の塗り・県境と海岸線・津波予報区の線）を、下地と同じ位置・大きさの1枚にまとめておく。
+     以前は描き直すたびに3〜4枚を順に重ね、津波予報区の線を引き直し、寄せている間・手で動かしている間は海の覆いと警報の塗りを毎コマ作り直していた。
+     中身（下地の位置・警報・津波の区分と点滅）が変わったときだけ作る。重ねる順は以前と同じ（重ね方の丸めで色が1ずれる画素がある程度） */
+  const topCvs = [document.createElement('canvas'), null],
+    topKey = [null, null];
+  let warnBCv = null;
+  function topLayer(bi, bxf, bs, sea, warnA, tsuOn, tsuBlink, tsuSig) {
+    const key = baseKey + '|' + (sea ? 1 : 0) + '|' + (warnA ? warnVer + ',' + warnA : '') + '|' + (tsuOn ? tsuSig + (tsuBlink ? 'b' : '') : '');
+    if (bi && !topCvs[1]) topCvs[1] = document.createElement('canvas');
+    const T = topCvs[bi];
+    if (topKey[bi] === key) return T;
+    topKey[bi] = key;
+    const bw = baseCv.width,
+      bh = baseCv.height;
+    if (T.width !== bw || T.height !== bh) {
+      T.width = bw;
+      T.height = bh;
+    }
+    const c = T.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (sea) {
+      c.globalCompositeOperation = 'copy';
+      c.drawImage(baseCv, 0, 0);
+      c.globalCompositeOperation = 'destination-out';
+      c.setTransform(...bxf);
+      c.fillStyle = '#000';
+      for (const p of prefPaths) c.fill(p);
+      c.globalCompositeOperation = 'source-over';
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    } else c.clearRect(0, 0, bw, bh);
+    if (warnA) {
+      if (!warnBCv) warnBCv = document.createElement('canvas');
+      warnBCv.width = bw;
+      warnBCv.height = bh;
+      paintWarnTo(warnBCv.getContext('2d'), bxf);
+      c.globalAlpha = warnA;
+      c.drawImage(warnBCv, 0, 0);
+      c.globalAlpha = 1;
+      warnBCv.width = warnBCv.height = 0;
+    }
+    c.drawImage(lineCv, 0, 0);
+    if (tsuOn) {
+      c.setTransform(...bxf);
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      for (const r of sim.tsunami.regs) {
+        const k = r.cat;
+        if (k < 1) continue;
+        c.strokeStyle = k === 4 && tsuBlink ? '#ffffff' : TSU_COL[k];
+        c.lineWidth = (k >= 3 ? 5 : k === 2 ? 4 : 3) / bs;
+        c.stroke(r.path);
+      }
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    return T;
+  }
 
   /* 観測点の揺れ：各地震の揺れを到達時刻のずれを含めて重ねる（大きい方） */
   function stShakeAll(i, t, mx) {
@@ -4748,7 +4802,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     } else baseRef = null;
     /* 寄せ終わったら、重ねておいた画像を手放す */
     if (!baseRef && compCv.width) {
-      compCv.width = compCv.height = compWCv.width = compWCv.height = compSeaCv.width = compSeaCv.height = 0;
+      compCv.width = compCv.height = 0;
       compKey = '';
     }
     const bk = bcx + ',' + bcy + ',' + bs + ',' + bmx + ',' + bmy + ',' + bsig;
@@ -4844,6 +4898,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           -(view.cy - H / (2 * view.s))
         ]);
     const paintStatic = () => {
+      /* Version 280：海の覆い・警報の塗り・県境と海岸線・津波予報区の線は1枚（topLayer）。
+         津波の波があるときは、警報の塗りを波の下に置くため、従来どおり別に重ねる */
+      const bxf = [DPR * bs, 0, 0, DPR * bs, DPR * (W / 2 - bcx * bs) + bmx, DPR * (H / 2 - bcy * bs) + bmy],
+        warnA = warnOn ? (nhkLive ? 0.92 : 0.55) : 0,
+        warnTop = warnOn && !wvOn,
+        top = topLayer(tsuBlink ? 1 : 0, bxf, bs, !!landSrc, warnTop ? warnA : 0, tsuOn, tsuBlink, tsuSig);
       /* Version 209：自動で寄せている間は、下地・警報の塗り・県境と海岸線を下地と同じ位置で1枚に重ねておき、毎コマはその1枚を写すだけにする
          （震度の塗り・津波の表示があるときは従来どおり重ねる） */
       /* Version 214：震度・長周期の塗りがあるときも、揺れが進んでいない間（シミュレーションが動いていない）は1枚にまとめる */
@@ -4852,51 +4912,24 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           baseKey + '|' + (warnOn ? warnVer + ',' + nhkLive : '') + '|' + (landSrc ? (landSrc === heatCv ? 'h' : 'l') + landVer + ',' + landA : '');
         if (ck !== compKey) {
           compKey = ck;
-          const bw = baseCv.width,
-            bh = baseCv.height;
-          for (const c of warnOn ? [compCv, compWCv] : [compCv])
-            if (c.width !== bw || c.height !== bh) {
-              c.width = bw;
-              c.height = bh;
-            }
+          if (compCv.width !== baseCv.width || compCv.height !== baseCv.height) {
+            compCv.width = baseCv.width;
+            compCv.height = baseCv.height;
+          }
           const c = compCv.getContext('2d');
           c.setTransform(1, 0, 0, 1, 0, 0);
           c.globalCompositeOperation = 'copy';
           c.drawImage(baseCv, 0, 0);
           c.globalCompositeOperation = 'source-over';
-          const cxf = [DPR * bs, 0, 0, DPR * bs, DPR * (W / 2 - bcx * bs) + bmx, DPR * (H / 2 - bcy * bs) + bmy];
           if (landSrc) {
-            if (compSeaCv.width !== bw || compSeaCv.height !== bh) {
-              compSeaCv.width = bw;
-              compSeaCv.height = bh;
-            }
-            const m = compSeaCv.getContext('2d');
-            m.setTransform(1, 0, 0, 1, 0, 0);
-            m.globalCompositeOperation = 'copy';
-            m.drawImage(baseCv, 0, 0);
-            m.globalCompositeOperation = 'destination-out';
-            m.setTransform(...cxf);
-            m.fillStyle = '#000';
-            for (const p of prefPaths) m.fill(p);
-            m.globalCompositeOperation = 'source-over';
-            c.setTransform(...cxf);
+            c.setTransform(...bxf);
             c.imageSmoothingEnabled = false;
             c.globalAlpha = landA;
             c.drawImage(landSrc, gx, gy, gw, gh);
             c.globalAlpha = 1;
             c.setTransform(1, 0, 0, 1, 0, 0);
-            c.drawImage(compSeaCv, 0, 0);
           }
-          if (warnOn) {
-            const w = compWCv.getContext('2d');
-            w.setTransform(1, 0, 0, 1, 0, 0);
-            w.clearRect(0, 0, bw, bh);
-            paintWarnTo(w, cxf);
-            c.globalAlpha = nhkLive ? 0.92 : 0.55;
-            c.drawImage(compWCv, 0, 0);
-            c.globalAlpha = 1;
-          }
-          c.drawImage(lineCv, 0, 0);
+          c.drawImage(top, 0, 0);
         }
         blitBase(ctx, compCv);
         return;
@@ -4911,8 +4944,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         DPR * (H / 2 - view.cy * view.s)
       );
       ctx.imageSmoothingEnabled = false;
-      if (landSrc) drawOnLand(landSrc, gx, gy, gw, gh, landA, DPR, W, H);
-      if (warnOn) {
+      /* 震度・長周期の塗りは画面全体に描き、海へのはみ出しは top の海の覆いで隠す（Version 151 の方法。覆いは top の中） */
+      if (landSrc) {
+        ctx.globalAlpha = landA;
+        ctx.drawImage(landSrc, gx, gy, gw, gh);
+        ctx.globalAlpha = 1;
+      }
+      if (warnOn && !warnTop) {
         const xf = [
           DPR * view.s,
           0,
@@ -4924,7 +4962,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const wc = warnScreen(xf);
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = nhkLive ? 0.92 : 0.55;
+        ctx.globalAlpha = warnA;
         ctx.drawImage(wc, 0, 0);
         ctx.restore();
       }
@@ -4942,23 +4980,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ctx.drawImage(wvCv, SG.lon0 * K, -(SG.lat0 + SG.h * SG.d), SG.w * SG.d * K, SG.h * SG.d);
         ctx.restore();
       }
-      // 県境（細）→ 海岸線（明るく）
+      // 海の覆い→警報の塗り→県境（細）→ 海岸線（明るく）→ 津波予報区の色分け
       ctx.save();
-      blitBase(ctx, lineCv);
+      blitBase(ctx, top);
       ctx.restore();
-      // 津波予報区の色分け
-      if (tsuOn) {
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        for (const r of sim.tsunami.regs) {
-          const k = r.cat;
-          if (k < 1) continue;
-          const col = TSU_COL[k];
-          ctx.strokeStyle = k === 4 && tsuBlink ? '#ffffff' : col;
-          ctx.lineWidth = (k >= 3 ? 5 : k === 2 ? 4 : 3) / view.s;
-          ctx.stroke(r.path);
-        }
-      }
     };
     {
       const vk = view.cx + ',' + view.cy + ',' + view.s + ',' + baseKey,
@@ -5599,29 +5624,44 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             a[j] = 2;
         }
     }
-    const m = document.createElement('canvas');
-    m.width = w;
-    m.height = h;
-    const mc = m.getContext('2d'),
-      mi = mc.createImageData(w, h);
-    for (let j = 0; j < w * h; j++) if (a[j] === 2) mi.data[j * 4 + 3] = 255;
-    mc.putImageData(mi, 0, 0);
+    /* Version 277：4倍に拡大して滑らかにし、半分以上の所を塗る。以前は canvas で拡大してから getImageData で読み戻していた
+       （読み戻しは端末によって重い）。同じ双線形の拡大（画素の中心どうし、端は端の値）を計算で行い、直接書き込む */
     const S = 4,
+      W4 = w * S,
+      H4 = h * S,
       u = document.createElement('canvas');
-    u.width = w * S;
-    u.height = h * S;
-    const uc = u.getContext('2d');
-    uc.imageSmoothingEnabled = true;
-    uc.drawImage(m, 0, 0, w * S, h * S);
-    const ui = uc.getImageData(0, 0, w * S, h * S),
-      d = ui.data;
-    for (let j = 0; j < d.length; j += 4) {
-      if (d[j + 3] >= 128) {
-        d[j] = 255;
-        d[j + 1] = 208;
-        d[j + 2] = 0;
-        d[j + 3] = 255;
-      } else d[j + 3] = 0;
+    u.width = W4;
+    u.height = H4;
+    const uc = u.getContext('2d'),
+      ui = uc.createImageData(W4, H4),
+      d = ui.data,
+      ix = new Int32Array(W4),
+      fx = new Float32Array(W4);
+    for (let X = 0; X < W4; X++) {
+      const sx = Math.min(w - 1, Math.max(0, (X + 0.5) / S - 0.5)),
+        i0 = Math.min(w - 2, Math.floor(sx));
+      ix[X] = Math.max(0, i0);
+      fx[X] = w > 1 ? sx - ix[X] : 0;
+    }
+    for (let Y = 0; Y < H4; Y++) {
+      const sy = Math.min(h - 1, Math.max(0, (Y + 0.5) / S - 0.5)),
+        r0 = h > 1 ? Math.max(0, Math.min(h - 2, Math.floor(sy))) : 0,
+        v = h > 1 ? sy - r0 : 0,
+        o0 = r0 * w,
+        o1 = h > 1 ? o0 + w : o0;
+      for (let X = 0; X < W4; X++) {
+        const c = ix[X],
+          c1 = w > 1 ? c + 1 : c,
+          t = fx[X],
+          p = (a[o0 + c] === 2 ? 1 - t : 0) + (a[o0 + c1] === 2 ? t : 0),
+          q = (a[o1 + c] === 2 ? 1 - t : 0) + (a[o1 + c1] === 2 ? t : 0);
+        if (p + (q - p) * v >= 0.5) {
+          const j = (Y * W4 + X) * 4;
+          d[j] = 255;
+          d[j + 1] = 208;
+          d[j + 3] = 255;
+        }
+      }
     }
     uc.putImageData(ui, 0, 0);
     return { cv: u, x0: c0, y0: r0, w, h, sig };
@@ -5670,44 +5710,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     warnJob = jobAdd(null, -3, paintWarnG, () => (warnJob = null));
     warnJob.owner = sim;
-  }
-  /* 震度・長周期の格子の塗りを、県境・海岸線の内側（陸地）だけに見せる。格子は粗いので、そのままだと海や隣の県にはみ出す。
-     Version 151：塗りを画面全体にそのまま描き、その上に「下地の海の部分だけ（陸を抜いた下地）」の画像を重ねて海へのはみ出しを隠す。
-     以前は塗りが変わるたびに、画面大の画像を消す→塗りを描く→陸の形で切り抜く→重ねる、の4回の合成をしていた（揺れの間は毎コマ）。
-     今は塗り1回＋海の画像1回。海の画像は表示位置か下地が変わったときだけ作り直す */
-  const seaCv = document.createElement('canvas');
-  let seaKey = '';
-  function drawOnLand(src, gx, gy, gw, gh, alpha, DPR, W, H) {
-    const cw = cv.width,
-      ch = cv.height;
-    if (seaCv.width !== cw || seaCv.height !== ch) {
-      seaCv.width = cw;
-      seaCv.height = ch;
-      seaKey = '';
-    }
-    const xf = [DPR * view.s, 0, 0, DPR * view.s, DPR * (W / 2 - view.cx * view.s), DPR * (H / 2 - view.cy * view.s)];
-    const key = xf.join(',') + ',' + cw + ',' + ch + ',' + baseKey + ',' + baseXfC.join(',');
-    if (key !== seaKey) {
-      seaKey = key;
-      const m = seaCv.getContext('2d');
-      m.setTransform(1, 0, 0, 1, 0, 0);
-      m.globalCompositeOperation = 'copy';
-      blitBase(m, baseCv);
-      m.globalCompositeOperation = 'destination-out';
-      m.setTransform(...xf);
-      m.fillStyle = '#000';
-      for (const p of prefPaths) m.fill(p);
-      m.globalCompositeOperation = 'source-over';
-    }
-    ctx.save();
-    ctx.setTransform(...xf);
-    ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(src, gx, gy, gw, gh);
-    ctx.globalAlpha = 1;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(seaCv, 0, 0);
-    ctx.restore();
   }
   /* 画面用に切り抜き済みの塗りを用意（表示位置か対象地域が変わったときだけ描き直す） */
   const warnScr = document.createElement('canvas');
@@ -6224,6 +6226,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       heatID = heatCv.getContext('2d').createImageData(G.w, G.h);
       heat32 = new Uint32Array(heatID.data.buffer);
     }
+    if (t != null && paintHeatFew(t)) return;
     const d = heat32,
       mx = cfg.rt === 'max',
       evs = cellEv,
@@ -6278,6 +6281,131 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       landVer++;
     }
     dirty = true;
+  }
+
+  /* Version 281：揺れの始まり（P波が届いた格子が少ない間）は、届いた格子だけを調べて塗る。結果は paintHeat の全格子を調べる方法と同じ。
+     格子を P波の到達時刻（0.5秒刻み）の順に並べた表を地震ごとに空き時間に作る（E.TP は作った後に書き換えないので使い回せる）。
+     表がまだ無い・届いた格子が全体の6%を超えたら false（飛び飛びに読むので、それより多いと全格子を順に調べるほうが速い） */
+  const HEAT_BK = 2,
+    HEAT_NB = 4096,
+    HEAT_FEW = 0.06;
+  function* heatOrdG(E) {
+    const TP = E.TP,
+      bk = new Int32Array(NC),
+      st = new Int32Array(HEAT_NB + 1);
+    for (let i = 0; i < NC; i++) {
+      const v = TP[i] * HEAT_BK;
+      const b = v >= 0 ? (v < HEAT_NB - 1 ? v | 0 : HEAT_NB - 1) : 0;
+      bk[i] = b;
+      st[b + 1]++;
+      if ((i & 8191) === 8191 && jobLate()) yield;
+    }
+    for (let b = 0; b < HEAT_NB; b++) st[b + 1] += st[b];
+    const at = st.slice(0, HEAT_NB),
+      ord = new Int32Array(NC);
+    for (let i = 0; i < NC; i++) {
+      ord[at[bk[i]]++] = i;
+      if ((i & 8191) === 8191 && jobLate()) yield;
+    }
+    E.ordP = ord;
+    E.ordB = st;
+  }
+  let heatV = null,
+    heatS = null,
+    heatL = null,
+    heatStamp = 0;
+  function paintHeatFew(t) {
+    const evs = cellEv,
+      ne = evs.length;
+    let ok = true,
+      n = 0;
+    for (let j = 0; j < ne; j++) {
+      const E = evs[j];
+      if (!E.ordP) {
+        if (!E.ordJob) E.ordJob = jobAdd(null, 50, () => heatOrdG(E));
+        ok = false;
+      } else if (t - E.t0 >= 0) n += E.ordB[Math.min(HEAT_NB - 1, Math.floor((t - E.t0) * HEAT_BK) + 1) + 1];
+    }
+    if (!ok || n > NC * HEAT_FEW) return false;
+    const d = heat32,
+      mx = cfg.rt === 'max',
+      GW = G.w;
+    if (!heatV || heatV.length !== NC) {
+      heatV = new Float64Array(NC);
+      heatS = new Int32Array(NC);
+      heatL = new Int32Array(NC);
+      heatStamp = 0;
+    }
+    if (++heatStamp > 2e9) {
+      heatS.fill(0);
+      heatStamp = 1;
+    }
+    const sv = heatV,
+      ss = heatS,
+      sl = heatL,
+      stp = heatStamp;
+    /* 届いた格子ごとに各地震の揺れの大きい方（地震の順・式は paintHeat と同じ）。heatS で「この回に触れた格子」を見分ける */
+    let nl = 0;
+    for (let j = 0; j < ne; j++) {
+      const E = evs[j],
+        rel = t - E.t0;
+      if (!(rel >= 0)) continue;
+      const TP = E.TP,
+        ord = E.ordP,
+        end = E.ordB[Math.min(HEAT_NB - 1, Math.floor(rel * HEAT_BK) + 1) + 1];
+      for (let k = 0; k < end; k++) {
+        const i = ord[k],
+          tp = TP[i] + E.t0;
+        if (tp > t) continue;
+        const x = rtShake(E.I[i], tp, E.TS[i] + E.t0, E.Dur[i], t, mx);
+        if (ss[i] !== stp) {
+          ss[i] = stp;
+          sv[i] = -9;
+          sl[nl++] = i;
+        }
+        if (x > sv[i]) sv[i] = x;
+      }
+    }
+    if (heatBB) for (let r = heatBB.y0; r <= heatBB.y1; r++) d.fill(0, r * GW + heatBB.x0, r * GW + heatBB.x1 + 1);
+    let bx0 = 1e9,
+      bx1 = -1,
+      by0 = 1e9,
+      by1 = -1,
+      hsh = 7;
+    for (let k = 0; k < nl; k++) {
+      const i = sl[k],
+        v = sv[i];
+      if (v < 0.5) continue;
+      const c = cls(v);
+      if (c < 1) continue;
+      const pz = cellPix[i],
+        ry = (pz / GW) | 0,
+        rx = pz - ry * GW;
+      d[pz] = CLS_U32[c];
+      hsh = (Math.imul(hsh, 31) + pz * 16 + c) | 0;
+      if (rx < bx0) bx0 = rx;
+      if (rx > bx1) bx1 = rx;
+      if (ry < by0) by0 = ry;
+      if (ry > by1) by1 = ry;
+    }
+    /* ここから下は paintHeat の最後と同じ（前回と同じなら転送を省く・塗った範囲だけ転送） */
+    if (hsh === heatHash && heatBB && bx0 === heatBB.x0 && bx1 === heatBB.x1 && by0 === heatBB.y0 && by1 === heatBB.y1) {
+      dirty = true;
+      return true;
+    }
+    heatHash = hsh;
+    const old = heatBB;
+    heatBB = bx1 >= 0 ? { x0: bx0, x1: bx1, y0: by0, y1: by1 } : null;
+    if (old || heatBB) {
+      const ux0 = Math.min(old ? old.x0 : 1e9, heatBB ? heatBB.x0 : 1e9),
+        ux1 = Math.max(old ? old.x1 : -1, heatBB ? heatBB.x1 : -1),
+        uy0 = Math.min(old ? old.y0 : 1e9, heatBB ? heatBB.y0 : 1e9),
+        uy1 = Math.max(old ? old.y1 : -1, heatBB ? heatBB.y1 : -1);
+      heatCv.getContext('2d').putImageData(heatID, 0, 0, ux0, uy0, ux1 - ux0 + 1, uy1 - uy0 + 1);
+      landVer++;
+    }
+    dirty = true;
+    return true;
   }
 
   /* ---------- 地名ラベル・海岸線・津波予報区 ---------- */
@@ -7237,7 +7365,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 276;
+  const APP_VERSION = 282;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -11221,6 +11349,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 県図（背景）は別のキャンバスに持ち、対象の県・表示範囲・大きさが変わったときだけ描き直す。震源の×は毎回重ねる */
   const insetBase = document.createElement('canvas');
   let insetBaseKey = '';
+  /* Version 277：小地図に最後に描いた内容（県図のキー＋震源の×＋キャンバスの大きさ）と、点滅の暗い／明るい。
+     同じなら描き直さない（点滅中は毎コマ呼ばれ、寸法の測り直し・画像の写しが重かった） */
+  let insetDrawn = '',
+    insetDk = false;
   /* 続報で対象の県が増えたとき、増えた県だけを点滅させる（NHKの放送に合わせる）。
      放送の実測: 追加から0.6秒は黄色→0.52秒消える・0.52秒黄色を5回くり返し、約5.2秒後に黄色で止まる。
      文字（地域名）は効果なしでそのまま出す。点滅は画面上の演出なので実時間で数える（倍速でも同じ速さ） */
@@ -11293,7 +11425,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     insetPrev = { ev: evNow, on };
     if (insetBlink && !insetBlinking(nowMs)) insetBlink = null;
     const dark = insetDark(nowMs);
+    insetDk = dark;
     const key = [cw, ch, w, h, dpr, sc, cx, cy, [...on].sort().join(','), dark].join('|');
+    const dk = key + '|' + eps.map(e => e.lon + ',' + e.lat).join(';');
+    if (dk === insetDrawn && cvs.width === cw && cvs.height === ch) return;
+    insetDrawn = dk;
     if (key !== insetBaseKey) {
       insetBaseKey = key;
       if (insetBase.width !== cw || insetBase.height !== ch) {
@@ -16185,8 +16321,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       dirty = true;
     } else if (insetBlink) {
       /* 小地図の点滅中（小地図は別のキャンバスなので地図は描き直さない）。テロップが隠れたまま点滅の時間が過ぎたら終える */
-      if (!insetBlinking(performance.now())) insetBlink = null;
-      drawInset();
+      /* Version 277：点滅の暗い／明るいが変わったとき・点滅が終わったときだけ描き直す */
+      const nb = performance.now();
+      if (!insetBlinking(nb)) {
+        insetBlink = null;
+        drawInset();
+      } else if (insetDark(nb) !== insetDk) drawInset();
     }
     syncSeek();
     roomFrame(dt);
@@ -16281,9 +16421,75 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function jmaI(a, DT) {
     const n = Math.ceil(0.3 / DT);
     if (a.length <= n) return 0;
-    /* 大きい方から n 番目（型付き配列の数値の並べ替えは速い。Version 225） */
-    const s = Float32Array.from(a).sort();
-    return 2 * Math.log10(Math.max(1e-9, s[s.length - n])) + 0.94;
+    /* 大きい方から n 番目。Version 279：全体の並べ替え（Version 225）をやめ、その順位の値だけを選ぶ（同じ値になる。M9の波形で約3〜4倍速い） */
+    const s = new Float32Array(a);
+    return 2 * Math.log10(Math.max(1e-9, selectK(s, s.length - n))) + 0.94;
+  }
+  /* 小さい方から k 番目（0から）の値。配列 s の並びは変わる（Floyd–Rivest の選択。並べ替えたときの s[k] と同じ値） */
+  function selectK(s, k) {
+    let l = 0,
+      r = s.length - 1;
+    while (r > l) {
+      if (r - l > 600) {
+        const m = r - l + 1,
+          i = k - l + 1,
+          z = Math.log(m),
+          q = 0.5 * Math.exp((2 * z) / 3),
+          sd = 0.5 * Math.sqrt((z * q * (m - q)) / m) * (i - m / 2 < 0 ? -1 : 1);
+        /* 範囲を狭めて先に選ぶ（結果は同じ。速さのため） */
+        const nl = Math.max(l, Math.floor(k - (i * q) / m + sd)),
+          nr = Math.min(r, Math.floor(k + ((m - i) * q) / m + sd));
+        selRange(s, k, nl, nr);
+      }
+      const t = s[k];
+      let i = l,
+        j = r;
+      swapF(s, l, k);
+      if (s[r] > t) swapF(s, l, r);
+      while (i < j) {
+        swapF(s, i, j);
+        i++;
+        j--;
+        while (s[i] < t) i++;
+        while (s[j] > t) j--;
+      }
+      if (s[l] === t) swapF(s, l, j);
+      else {
+        j++;
+        swapF(s, j, r);
+      }
+      if (j <= k) l = j + 1;
+      if (k <= j) r = j - 1;
+    }
+    return s[k];
+  }
+  function selRange(s, k, l, r) {
+    while (r > l) {
+      const t = s[k];
+      let i = l,
+        j = r;
+      swapF(s, l, k);
+      if (s[r] > t) swapF(s, l, r);
+      while (i < j) {
+        swapF(s, i, j);
+        i++;
+        j--;
+        while (s[i] < t) i++;
+        while (s[j] > t) j--;
+      }
+      if (s[l] === t) swapF(s, l, j);
+      else {
+        j++;
+        swapF(s, j, r);
+      }
+      if (j <= k) l = j + 1;
+      if (k <= j) r = j - 1;
+    }
+  }
+  function swapF(s, i, j) {
+    const t = s[i];
+    s[i] = s[j];
+    s[j] = t;
   }
 
   /* 地表の加速度波形（3成分）を合成：ω²モデルのスペクトル＋距離減衰＋地盤のピーク、包絡線はP波→S波主要動→減衰 */
@@ -16320,6 +16526,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const a = p.o[key],
           b = out[key];
         for (let k = 0; k < p.o.n && k + sh < n; k++) b[k + sh] += a[k];
+        if (jobLate()) yield;
       }
     }
     /* 波形の目印（P波・S波）は、最も強く揺れる地震のもの */
@@ -16393,6 +16600,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       JF.push(jmaFilt(f));
       for (let c = 0; c < 3; c++) PH[c].push(rnd() * Math.PI * 2);
     }
+    if (jobLate()) yield; /* Version 279：trueAt（初めては約10ms）の後で区切る */
     const ax = new Float32Array(n),
       ay = new Float32Array(n),
       az = new Float32Array(n),
@@ -16461,7 +16669,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         AJL[i] = AJ[i] * wl;
       }
       for (let k = 0; k < n; k++) {
-        if ((k & 511) === 511 && jobLate()) yield;
+        /* Version 279：時間を見る間隔を512→128刻みに（初めての計算はJITが効く前で遅く、512刻みでは1回20ms以上になっていた） */
+        if ((k & 127) === 127 && jobLate()) yield;
         const t = k * DT;
         const u = t - tS;
         const eS =
@@ -16550,15 +16759,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           gx += pj * s0;
           gy += pj * s1;
           gz += pj * s2;
-          /* 次の時刻へ回転（sin(x+wΔt)=sin·cos+cos·sin） */
+          /* 次の時刻へ回転（sin(x+wΔt)=sin·cos+cos·sin）。Version 279：3成分のループを展開（同じ計算） */
           const rc = RC[i],
-            rs = RS[i];
-          for (let c = 0; c < 3; c++) {
-            const sv = SN[b + c],
-              cv = CS[b + c];
-            SN[b + c] = sv * rc + cv * rs;
-            CS[b + c] = cv * rc - sv * rs;
-          }
+            rs = RS[i],
+            c0 = CS[b],
+            c1 = CS[b + 1],
+            c2 = CS[b + 2];
+          SN[b] = s0 * rc + c0 * rs;
+          CS[b] = c0 * rc - s0 * rs;
+          SN[b + 1] = s1 * rc + c1 * rs;
+          CS[b + 1] = c1 * rc - s1 * rs;
+          SN[b + 2] = s2 * rc + c2 * rs;
+          CS[b + 2] = c2 * rc - s2 * rs;
         }
         O.ax[k] = eS * hx + eD * lx + eP * px * 0.5;
         O.ay[k] = eS * hy + eD * ly + eP * py * 0.5;
@@ -16573,10 +16785,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 倍率 lpG の波形を組み立て、震度に合わせる倍率 sc を求める */
     let W0 = null,
       W1 = null;
-    const combine = () => {
+    /* Version 279：途中で区切れるように（計算は同じ） */
+    const combine = function* () {
       const g1 = lpG - 1,
         u = W1 && g1 !== 0;
       for (let k = 0; k < n; k++) {
+        if ((k & 1023) === 1023 && jobLate()) yield;
         let qx, qy, qz;
         if (u) {
           ax[k] = W0.ax[k] + g1 * W1.ax[k];
@@ -16604,6 +16818,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const v = Math.sqrt(ax[k] * ax[k] + ay[k] * ay[k]);
         if (v > pk) pk = v;
       }
+      if (jobLate()) yield;
       /* 振幅の決め方：合成波形から気象庁の計測震度（3成分にフィルターをかけ、合計0.3秒以上続く加速度）を計算し、推定震度と一致するよう倍率を決める */
       const Iraw = jmaI(fa, DT);
       sc = I > 0.5 ? Math.pow(10, (I - Iraw) / 2) : Math.max(0.05, pgaFromI(Math.max(I, -1))) / pk;
@@ -16616,15 +16831,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         while (n1 < NF && LPW[n1] > 0) n1++;
         yield* synth((W1 = mk()), true, n1);
       }
-      combine();
+      yield* combine();
       if (!(lpT > 0.5) || pass === 2) break;
+      if (jobLate()) yield;
       const sva = (yield* svaMaxG(ax, ay, DT)) * sc,
         r = lpT / Math.max(1e-6, sva);
       if (Math.abs(Math.log(r)) < 0.05) break;
       lpG = Math.max(0.05, Math.min(3, lpG * r));
     }
     const pga = pk * sc;
+    if (jobLate()) yield;
     for (let k = 0; k < n; k++) {
+      if ((k & 4095) === 4095 && jobLate()) yield;
       ax[k] *= sc;
       ay[k] *= sc;
       az[k] *= sc;
@@ -16672,6 +16890,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 建物の1次モードを1質点系で計算し、指定階の床の揺れを求める（Newmark β=1/4） */
   function applyBuilding(mo) {
+    jobDrain(applyBuildingG(mo));
+  }
+  /* Version 279：「地震発生」では波形のジョブの続きとして、途中で区切りながら計算する（計算は同じ）。mo.bldK＝計算した建物と階 */
+  function* applyBuildingG(mo) {
+    const bk = bldKey + '/' + floorNo;
     const b = BLD[bldKey],
       N = b.N,
       k = Math.min(floorNo, N);
@@ -16688,14 +16911,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       fdy = new Float32Array(mo.n),
       rlx = new Float32Array(mo.n),
       rly = new Float32Array(mo.n);
-    [
+    for (const [ag, fa, dg, fd, rl] of [
       [mo.ax, fx, mo.dx, fdx, rlx],
       [mo.ay, fy, mo.dy, fdy, rly]
-    ].forEach(([ag, fa, dg, fd, rl]) => {
+    ]) {
       let u = 0,
         v = 0,
         a = -ag[0];
       for (let i = 0; i < mo.n; i++) {
+        if ((i & 4095) === 4095 && jobLate()) yield;
         if (i > 0) {
           const a1 = (-ag[i] - cc * (v + (DT / 2) * a) - kk * (u + DT * v + ((DT * DT) / 4) * a)) / den;
           u = u + DT * v + ((DT * DT) / 4) * (a + a1);
@@ -16706,7 +16930,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         fd[i] = dg[i] + (G * u) / 100;
         rl[i] = G * u;
       }
-    });
+    }
+    if (jobLate()) yield;
     let pk = 0,
       rp = 0;
     for (let i = 0; i < mo.n; i++) {
@@ -16726,6 +16951,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     mo.fdx = fdx;
     mo.fdy = fdy;
     mo.fpk = pk;
+    mo.bldK = bk;
   }
   function sampleMo(arr, t) {
     const mo = RM.motion;
@@ -21686,6 +21912,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     dnLights(g, C, n);
   }
   /* 0.5秒ごとに時刻を見て、変わったときだけ光・空を直す（光の数は変えない＝シェーダーは作り直さない） */
+  /* 今の太陽の位置 p と夜の度合い n（0〜1、1/40刻み）。Version 278 で dnApply から分けた（室内の準備で先に町の絵を作るため） */
+  function dnNow() {
+    const ms = dnClock(),
+      [lon, lat] = dnSite(),
+      p = sunPos(ms, lon, lat),
+      n = Math.round((1 - smooth01(p.r - 0.35, p.r + 0.35, p.h) * (1 - smooth01(p.s - 0.35, p.s + 0.35, p.h))) * 40) / 40;
+    return { p, n };
+  }
   function dnApply(force) {
     const R = RM.R3,
       D = R && R.dn;
@@ -21693,10 +21927,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const now = performance.now();
     if (!force && now < D.chk) return;
     D.chk = now + 500;
-    const ms = dnClock(),
-      [lon, lat] = dnSite(),
-      p = sunPos(ms, lon, lat),
-      n = Math.round((1 - smooth01(p.r - 0.35, p.r + 0.35, p.h) * (1 - smooth01(p.s - 0.35, p.s + 0.35, p.h))) * 40) / 40,
+    const { p, n } = dnNow(),
       alt = Math.round(p.alt * 2) / 2,
       A = Math.round(p.A * 100) / 100,
       key = n + ',' + alt + ',' + A + ',' + dnEye();
@@ -21782,7 +22013,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     document.head.appendChild(sc);
   }
   function threeDone() {
-    initRoom();
+    initRoom(roomAsync);
     if ((RM.R3 || RM.noGL) && sim && sim.running && !sim.fake && !RM.playing) roomPlay('sync');
   }
   /* Version 269：3D表示の案内。'fail'＝最初から使えない、'lost'＝途中で止まった、''＝消す。Version 270：'load'＝three.js を読み込めなかった */
@@ -21813,14 +22044,46 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       drawWave();
     }
   }
-  function initRoom() {
-    if (RM.R3 || RM.init0) return;
+  /* Version 278：室内の準備（約0.5秒、遅い端末では2秒近く）を、起動直後の空き時間では毎コマ少しずつ進める（ジョブ。async＝true）。
+     地震発生など、すぐ要るときは（async なし）残りを一気に済ませる。roomAsync＝three.js の読み込みを待っている呼び出しが async だけか */
+  let roomJob = null,
+    roomAsync = false,
+    roomSyncing = false;
+  function initRoom(async) {
+    if (RM.R3) return;
+    if (roomJob) {
+      if (!async) {
+        roomSyncing = true;
+        try {
+          jobFinish(roomJob);
+        } finally {
+          roomSyncing = false;
+        }
+      }
+      return;
+    }
+    if (RM.init0) return;
     /* three.js がまだなら読み込みを始め、読み終わったら threeDone から呼ばれる */
     if (!window.THREE && threeLd !== 2) {
+      if (threeLd === 1) {
+        if (!async) roomAsync = false;
+      } else roomAsync = !!async;
       loadThree();
       return;
     }
     RM.init0 = true;
+    const g = initRoomG();
+    if (!async) {
+      jobDrain(g);
+      return;
+    }
+    roomJob = jobAdd(null, 1e6, () => g, () => {
+      roomJob = null;
+      /* 準備中に地震が始まっていたら、室内の再生を始める（一気に済ませた呼び出しの中では、呼んだ側が始める） */
+      if (!roomSyncing && (RM.R3 || RM.noGL) && sim && sim.running && !sim.fake && !RM.playing) roomPlay('sync');
+    });
+  }
+  function* initRoomG() {
     const host = $('room3d');
     if (!window.THREE) {
       /* 読み込めなかった（ファイルが無い・通信が切れたなど）。WebGL が使えないときと同じく、波形と建物の共振だけ出す */
@@ -21907,6 +22170,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     ground.position.y = -0.16;
     ground.receiveShadow = true;
     scene.add(ground);
+    yield;
+    woodField();
+    yield;
     // 床・壁（Version 110：オークのフローリング、しっくい調の壁、白い幅木、窓枠とカーテン、ラグ、時計、絵、照明のかさ）
     /* 床：木目の板（4枚で1単位）を繰り返す。ぼかし縮小が効くテクスチャ1枚なので遠くでもチラつかない */
     const flTex = woodTex('floor', [196, 162, 120], [146, 112, 76], 51, 4, false).clone();
@@ -21915,6 +22181,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     flTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const fl = box(RW * 2, 0.15, RD * 2, mat(0xffffff, { roughness: 0.5, map: flTex }), 0, -0.075, 0);
     room.add(fl);
+    yield;
     const plTex = plasterTex();
     const wallM = mat(0xffffff, { map: plTex, bumpMap: plTex, bumpScale: 0.0015, roughness: 0.92, userData: { uvS: 0.5 } }),
       wallM2 = mat(0xf0ece6, { map: plTex, bumpMap: plTex, bumpScale: 0.0015, roughness: 0.92, userData: { uvS: 0.5 } }),
@@ -21974,6 +22241,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     rail.rotation.x = Math.PI / 2;
     rail.position.set(-RW + 0.09, 2.12, -0.9);
     room.add(rail);
+    yield;
     const ctex = fabricTex('linen', [222, 214, 196], 30, 93),
       cm = mat(0xffffff, { map: ctex, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93 });
     for (const zc of [-1.6, -0.2]) {
@@ -21989,6 +22257,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       room.add(c);
     }
     /* ラグ：生成りの平織りに濃い縁取りの2本線 */
+    yield;
     const rug = box(1.6, 0.01, 2.2, mat(0xffffff, { map: rugTex(), roughness: 1 }), -0.85, 0.005, 0.4);
     rug.castShadow = false;
     room.add(rug);
@@ -22047,6 +22316,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 照明（吊り下げ。Version 154 で作り直し）：天井の引掛シーリング（丸い台座）→丸いコード→ソケット（コード止め・本体・かさを留めるリング）
        →E26の口金→A形の電球。布のかさはソケットのリングから3本の腕（スパイダー）で支える。電球はソケットに差さり、かさの中に収まる。
        振り子の長さ LL（天井からソケットの上端まで）で揺れを計算する（stepRoom） */
+    yield;
     const lamp = new THREE.Group();
     lamp.position.set(1.35, RH, 0.9);
     room.add(lamp);
@@ -22137,10 +22407,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     lampArm.add(pl);
     mergeStatic(lampArm, new Set([shade]));
     mergeStatic(room);
-    // 家具
+    yield;
+    // 家具（Version 278：1つ作るごとに区切る）
     const objs = {};
     const list = [];
-    FURN.forEach((f, idx) => {
+    for (let idx = 0; idx < FURN.length; idx++) {
+      const f = FURN[idx];
       const o = { f, idx, root: new THREE.Group(), pivot: new THREE.Group() };
       o.body = f.build(f, o);
       mergeStatic(o.body, new Set((o.items || []).map(it => it.mesh).concat([RM.tvScr, RM.phScr].filter(Boolean))));
@@ -22150,7 +22422,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       room.add(o.root);
       objs[f.key] = o;
       list.push(o);
-    });
+      yield;
+    }
+    /* Version 278：窓の外の町の絵（dnApply の dnSky で使う2枚まで）を、RM.R3 を作る前に区切って用意しておく（作った絵は使い回される） */
+    {
+      const n = dnNow().n,
+        k = n < 0.5 ? n * 2 : (n - 0.5) * 2,
+        ka = n < 0.5 ? 0 : 0.5,
+        C = dnTownCache(skyTex.image.width, skyTex.image.height);
+      if (k < 0.998) {
+        dnLayer(C, ka);
+        yield;
+      }
+      if (k > 0.002) {
+        dnLayer(C, ka + 0.5);
+        yield;
+      }
+    }
     RM.R3 = {
       renderer,
       scene,
@@ -22209,6 +22497,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (const o of list) o.b = furnBody(o);
     RM.R3.cab = buildCable(room);
     RM.R3.fix = buildFix(room, objs);
+    /* Version 277：室内が画面に出ていなければ、最初の描画（シェーダー・画像の用意で重い）を見えたときまで延ばす。
+       見えるかどうかは下の IntersectionObserver が後で正しく直す。ここでは大きさと画面内かだけを見る */
+    {
+      const hr = host.getBoundingClientRect();
+      RM.visible = hr.width > 1 && hr.height > 1 && hr.bottom > 0 && hr.right > 0 && hr.top < innerHeight && hr.left < innerWidth;
+    }
     resetRoom();
     new ResizeObserver(() => {
       const r = host.getBoundingClientRect();
@@ -22226,30 +22520,74 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        手が空いたときに、今と反対の状態で一度描いておく（作ったシェーダーは使い回される。Version 200） */
     if (!RM.lowP) (window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 1500))(dnPrewarm);
   }
+  /* Version 282：以前は1回の描画で全部のシェーダーを作っていた（PC で約0.3〜0.7秒止まる）。物を数個ずつに分け、手が空くたびに1組ずつ
+     「今と反対の影の状態」で描く（その組の物とライトだけをレイヤー1に入れ、カメラをレイヤー1だけにする。親は描かれなくても子は描かれる）。
+     各組の後はすぐ普段どおりに描き直すので、画面には出ない。作るシェーダーは以前と同じ（全部の物・ライトを一度ずつ通る） */
+  const DNPW_MATS = 3;
   function dnPrewarm() {
     const R = RM.R3,
       D = R && R.dn;
     if (!D || RM.lowP || D.psh == null) return;
-    const pls = [D.pend, RM.flamp && RM.flamp.lamp.pl].filter(Boolean),
-      on = !D.psh;
-    for (const pl of pls) {
-      pl.castShadow = on;
-      if (on && !pl.shadow.map) {
-        pl.shadow.mapSize.set(512, 512);
-        pl.shadow.camera.near = 0.3;
-        pl.shadow.camera.far = 8;
-        pl.shadow.bias = -0.004;
-        pl.shadow.radius = 2;
+    const objs = [],
+      lights = [];
+    R.scene.traverse(o => {
+      if (o.isLight) lights.push(o);
+      else if (o.material) objs.push(o);
+    });
+    /* 物を材質の順に組へ分ける（1組に新しい材質は DNPW_MATS 個まで） */
+    const groups = [],
+      seen = new Set();
+    let cur = null,
+      nm = 0;
+    for (const o of objs) {
+      const ms = Array.isArray(o.material) ? o.material : [o.material],
+        nw = ms.filter(m => !seen.has(m));
+      if (!cur || (nw.length && nm + nw.length > DNPW_MATS && cur.length)) {
+        cur = [];
+        nm = 0;
+        groups.push(cur);
       }
+      nw.forEach(m => seen.add(m));
+      nm += nw.length;
+      cur.push(o);
     }
-    try {
-      R.renderer.shadowMap.needsUpdate = true;
-      R.renderer.render(R.scene, R.camera);
-    } finally {
-      for (const pl of pls) pl.castShadow = D.psh;
-      RM.need = RM.shDirty = true;
-      renderRoom();
-    }
+    let gi = 0;
+    const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 200);
+    const step = () => {
+      if (RM.R3 !== R || R.dn !== D || D.psh == null || gi >= groups.length) return;
+      const g = groups[gi++],
+        pls = [D.pend, RM.flamp && RM.flamp.lamp.pl].filter(Boolean),
+        on = !D.psh,
+        cam = R.camera,
+        saved = [];
+      for (const pl of pls) {
+        pl.castShadow = on;
+        if (on && !pl.shadow.map) {
+          pl.shadow.mapSize.set(512, 512);
+          pl.shadow.camera.near = 0.3;
+          pl.shadow.camera.far = 8;
+          pl.shadow.bias = -0.004;
+          pl.shadow.radius = 2;
+        }
+      }
+      try {
+        for (const o of lights.concat(g)) {
+          saved.push([o, o.layers.mask]);
+          o.layers.enable(1);
+        }
+        saved.push([cam, cam.layers.mask]);
+        cam.layers.set(1);
+        R.renderer.shadowMap.needsUpdate = true;
+        R.renderer.render(R.scene, cam);
+      } finally {
+        for (const [o, mk] of saved) o.layers.mask = mk;
+        for (const pl of pls) pl.castShadow = D.psh;
+        RM.need = RM.shDirty = true;
+        renderRoom();
+      }
+      if (gi < groups.length) idle(step);
+    };
+    step();
   }
   function resetRoom() {
     const R = RM.R3;
@@ -24020,6 +24358,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     puddleSync();
     batchSync();
     pbSync();
+    /* Version 277：見えていない間は描かない（見えたら IntersectionObserver が RM.need を立てて描く） */
+    if (!RM.visible) {
+      RM.need = RM.shDirty = true;
+      return;
+    }
     if (!camOnly) R.renderer.shadowMap.needsUpdate = true;
     R.renderer.render(R.scene, R.camera);
     RM.lastDraw = performance.now();
@@ -24029,9 +24372,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function prepareMotion(mo) {
     RM.motion = mo || buildMotion();
     RM.waveT = null;
-    applyBuilding(RM.motion);
+    /* ジョブで今の建物・階の分まで計算済みなら省く（Version 279） */
+    if (RM.motion.bldK !== bldKey + '/' + floorNo) applyBuilding(RM.motion);
     RM.siteArea = AREAS.indexOf(nearestArea(SITE.lon, SITE.lat).area);
-    drawWave();
+    /* Version 279：再生中にジョブで波形ができたときは、次のコマの updateHud・glFrame が描く（RM.waveT＝null）ので、ここでは描かない（重い計算の直後に描画が重ならないように） */
+    if (!(mo && RM.playing)) drawWave();
     updateSiteInfo();
   }
   function roomPlay(mode) {
@@ -24044,7 +24389,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       RM.waveT = null;
       drawWave();
       RM.moNeed = Math.max(0, Math.min(...sim.sites.map(x => x.tP)) - 1);
-      RM.moJob = jobAdd(null, RM.moNeed, () => buildMotionG(), mo => {
+      RM.moJob = jobAdd(null, RM.moNeed, function* () {
+        const mo = yield* buildMotionG();
+        yield* applyBuildingG(mo);
+        return mo;
+      }, mo => {
         RM.moJob = null;
         prepareMotion(mo);
       });
@@ -24361,13 +24710,19 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
   }
   /* 波形の大きさはサイズが変わった時だけ測り直す（毎フレーム測ると強制レイアウトで重い） */
-  let waveRect = null;
+  let waveRect = null,
+    waveKey = '',
+    waveRef = null;
+  const waveBg = document.createElement('canvas'),
+    waveFg = document.createElement('canvas');
   if ($('wave')) new ResizeObserver(() => ((waveRect = null), (RM.waveT = null))).observe($('wave'));
   function drawWave(t) {
     const cvw = $('wave');
     if (!cvw) return;
     const mo = RM.motion;
     const r = waveRect || (waveRect = cvw.getBoundingClientRect());
+    /* Version 281：波形が見えていない（スマホで別のタブを開いている間など）ときは描かない。見えると ResizeObserver が描き直させる */
+    if (r.width < 1 || r.height < 1) return drawReso();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cvw.width !== Math.round(r.width * dpr)) {
       cvw.width = Math.round(r.width * dpr);
@@ -24383,74 +24738,99 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       t1 = mo.tEnd,
       /* 地表と床を同じ縮尺で重ねる（Version 265） */
       sc = (H2 / 2 - 4) / Math.max(1, mo.fpk, mo.gpx || (mo.gpx = absMax(mo.ax)));
-    c.strokeStyle = 'rgba(138,153,177,.35)';
-    c.beginPath();
-    c.moveTo(0, H2 / 2);
-    c.lineTo(W2, H2 / 2);
-    c.stroke();
     const xOf = tt => ((tt - t0) / (t1 - t0)) * W2;
     /* P波・S波の目印は地震ごとに（重なりが分かるように） */
     const marks = mo.arr && mo.arr.length > 1 ? mo.arr : [{ tP: mo.tP, tS: mo.tS, k: 0 }];
-    marks.forEach(q => {
-      c.fillStyle = 'rgba(90,170,255,.8)';
-      c.fillRect(xOf(q.tP), 0, 1, H2);
-      c.fillStyle = 'rgba(255,80,80,.8)';
-      c.fillRect(xOf(q.tS), 0, 1, H2);
-    });
-    c.lineWidth = 1;
-    const env = (arr, col) => {
-      c.strokeStyle = col;
-      c.beginPath();
-      for (let px = 0; px < W2; px++) {
-        const ta = t0 + (px / W2) * (t1 - t0),
-          tb = t0 + ((px + 1) / W2) * (t1 - t0);
-        let mx = -1e9,
-          mn = 1e9;
-        for (let k = Math.floor(ta / mo.DT); k <= Math.ceil(tb / mo.DT) && k < mo.n; k++) {
-          const v = arr[k];
-          if (v > mx) mx = v;
-          if (v < mn) mn = v;
-        }
-        if (mx < mn) continue;
-        c.moveTo(px + 0.5, H2 / 2 - mx * sc);
-        c.lineTo(px + 0.5, H2 / 2 - mn * sc);
-      }
-      c.stroke();
-    };
     const fl1 = Math.min(floorNo, BLD[bldKey].N) <= 1;
-    /* 床（黄）を上に重ねる。1階は地表と同じなので床だけ */
-    if (!fl1) env(mo.ax, 'rgba(110,200,255,.75)');
-    env(mo.fx, fl1 ? '#ffd800' : 'rgba(255,216,0,.85)');
+    /* Version 281：波形・P波とS波の線（下）と見出し・P/Sの文字（上）は、波形・大きさが変わったときだけ別の画像に描き、毎コマは
+       下の画像→経過の網かけと時刻の線→上の画像、の順に重ねるだけにする（以前は毎コマ全部を描き直していた。重なる順は以前と同じ） */
+    const wk = [cvw.width, cvw.height, dpr, W2, H2, t0, t1, sc, fl1, fontVer].join(',');
+    if (wk !== waveKey || !waveRef || waveRef.mo !== mo || waveRef.fx !== mo.fx || waveRef.ax !== mo.ax || waveRef.arr !== mo.arr) {
+      waveKey = wk;
+      waveRef = { mo, fx: mo.fx, ax: mo.ax, arr: mo.arr };
+      for (const L of [waveBg, waveFg]) {
+        L.width = cvw.width;
+        L.height = cvw.height;
+      }
+      {
+        const c = waveBg.getContext('2d');
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+            c.strokeStyle = 'rgba(138,153,177,.35)';
+            c.beginPath();
+            c.moveTo(0, H2 / 2);
+            c.lineTo(W2, H2 / 2);
+            c.stroke();
+            marks.forEach(q => {
+              c.fillStyle = 'rgba(90,170,255,.8)';
+              c.fillRect(xOf(q.tP), 0, 1, H2);
+              c.fillStyle = 'rgba(255,80,80,.8)';
+              c.fillRect(xOf(q.tS), 0, 1, H2);
+            });
+            c.lineWidth = 1;
+            const env = (arr, col) => {
+              c.strokeStyle = col;
+              c.beginPath();
+              for (let px = 0; px < W2; px++) {
+                const ta = t0 + (px / W2) * (t1 - t0),
+                  tb = t0 + ((px + 1) / W2) * (t1 - t0);
+                let mx = -1e9,
+                  mn = 1e9;
+                for (let k = Math.floor(ta / mo.DT); k <= Math.ceil(tb / mo.DT) && k < mo.n; k++) {
+                  const v = arr[k];
+                  if (v > mx) mx = v;
+                  if (v < mn) mn = v;
+                }
+                if (mx < mn) continue;
+                c.moveTo(px + 0.5, H2 / 2 - mx * sc);
+                c.lineTo(px + 0.5, H2 / 2 - mn * sc);
+              }
+              c.stroke();
+            };
+            /* 床（黄）を上に重ねる。1階は地表と同じなので床だけ */
+            if (!fl1) env(mo.ax, 'rgba(110,200,255,.75)');
+            env(mo.fx, fl1 ? '#ffd800' : 'rgba(255,216,0,.85)');
+      }
+      {
+        const c = waveFg.getContext('2d');
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+            c.font = '11px "BIZ UDPGothic",sans-serif';
+            /* Version 266：見出しの下に暗い帯（P波・S波の線や波形と文字が重ならないように） */
+            {
+              const lw = fl1 ? c.measureText('床の加速度（東西）　1階は地表とほぼ同じ').width : ['地表', 'と', '床', 'の加速度（東西）'].reduce((a, s) => a + c.measureText(s).width + 1, 0);
+              c.fillStyle = 'rgba(13,20,34,.78)';
+              c.fillRect(3, 1, lw + 6, 16);
+            }
+            c.fillStyle = '#8a99b1';
+            if (fl1) c.fillText('床の加速度（東西）　1階は地表とほぼ同じ', 6, 13);
+            else {
+              let lx = 6;
+              [['地表', 'rgba(110,200,255,.95)'], ['と', '#8a99b1'], ['床', '#ffd800'], ['の加速度（東西）', '#8a99b1']].forEach(([s, col]) => {
+                c.fillStyle = col;
+                c.fillText(s, lx, 13);
+                lx += c.measureText(s).width + 1;
+              });
+            }
+            const tag = q => (marks.length > 1 ? QNUM[q.k] : '');
+            marks.forEach(q => {
+              c.fillStyle = 'rgba(90,170,255,.95)';
+              c.fillText('P' + tag(q), xOf(q.tP) + 3, H2 - 5);
+              c.fillStyle = 'rgba(255,90,90,.95)';
+              c.fillText('S' + tag(q), xOf(q.tS) + 3, marks.length > 1 ? H2 - 18 : H2 - 5);
+            });
+      }
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(waveBg, 0, 0);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (t != null) {
       c.fillStyle = 'rgba(255,255,255,.12)';
       c.fillRect(0, 0, xOf(t), H2);
       c.fillStyle = '#fff';
       c.fillRect(xOf(t), 0, 2, H2);
     }
-    c.font = '11px "BIZ UDPGothic",sans-serif';
-    /* Version 266：見出しの下に暗い帯（P波・S波の線や波形と文字が重ならないように） */
-    {
-      const lw = fl1 ? c.measureText('床の加速度（東西）　1階は地表とほぼ同じ').width : ['地表', 'と', '床', 'の加速度（東西）'].reduce((a, s) => a + c.measureText(s).width + 1, 0);
-      c.fillStyle = 'rgba(13,20,34,.78)';
-      c.fillRect(3, 1, lw + 6, 16);
-    }
-    c.fillStyle = '#8a99b1';
-    if (fl1) c.fillText('床の加速度（東西）　1階は地表とほぼ同じ', 6, 13);
-    else {
-      let lx = 6;
-      [['地表', 'rgba(110,200,255,.95)'], ['と', '#8a99b1'], ['床', '#ffd800'], ['の加速度（東西）', '#8a99b1']].forEach(([s, col]) => {
-        c.fillStyle = col;
-        c.fillText(s, lx, 13);
-        lx += c.measureText(s).width + 1;
-      });
-    }
-    const tag = q => (marks.length > 1 ? QNUM[q.k] : '');
-    marks.forEach(q => {
-      c.fillStyle = 'rgba(90,170,255,.95)';
-      c.fillText('P' + tag(q), xOf(q.tP) + 3, H2 - 5);
-      c.fillStyle = 'rgba(255,90,90,.95)';
-      c.fillText('S' + tag(q), xOf(q.tS) + 3, marks.length > 1 ? H2 - 18 : H2 - 5);
-    });
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(waveFg, 0, 0);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawReso();
   }
   function absMax(a) {
@@ -24596,13 +24976,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       rc = resoRect || (resoRect = cv.getBoundingClientRect()),
       key = [bldKey, floorNo, Math.round(rc.width), Math.round(rc.height), RM.motion.n, RM.motion.pga].join(',');
     if (!force && key === resoKey) return;
-    const tg = $('resoTag');
-    tg.textContent = r.tag;
-    tg.className = 'rtag r' + Math.max(1, r.lv);
-    $('resoTxt').textContent = r.txt;
+    const tg = $('resoTag'),
+      cn = 'rtag r' + Math.max(1, r.lv);
+    /* Version 281：同じ文字なら書き換えない。見えていない間（大きさ0）も毎コマ測り直さない（以前は毎コマ文字を書き換えてから大きさを測り、
+       レイアウトの計算をさせていた）。見えるようになると ResizeObserver が測り直させる */
+    if (tg.textContent !== r.tag) tg.textContent = r.tag;
+    if (tg.className !== cn) tg.className = cn;
+    if ($('resoTxt').textContent !== r.txt) $('resoTxt').textContent = r.txt;
     if (rc.width < 10 || rc.height < 10) {
       resoKey = '';
-      resoRect = null;
       return;
     }
     resoKey = key;
@@ -25922,12 +26304,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const io = new IntersectionObserver(es => {
       if (es.some(e => e.isIntersecting)) {
         io.disconnect();
-        initRoom();
+        initRoom(true);
       }
     });
     io.observe($('room3d'));
     (window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 1500))(
-      () => initRoom()
+      () => initRoom(true)
     );
   }
   syncFloor();
