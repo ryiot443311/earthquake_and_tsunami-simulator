@@ -6226,12 +6226,30 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       heatID = heatCv.getContext('2d').createImageData(G.w, G.h);
       heat32 = new Uint32Array(heatID.data.buffer);
     }
+    if (t != null && cfg.rt === 'max' && paintHeatInc(t)) return;
+    heatInc = null;
     if (t != null && paintHeatFew(t)) return;
     const d = heat32,
       mx = cfg.rt === 'max',
-      evs = cellEv,
-      ne = evs.length;
-    const GW = G.w;
+      GW = G.w;
+    /* Version 283：まだ揺れの届いていない地震は飛ばし、「これまでの最大震度」で揺れの立ち上がりが全格子で終わった地震は、
+       その最終の値（rtShake と同じ式）を前もってまとめた表 FM から読む。結果は全地震を毎回計算するのと同じ */
+    let evs = cellEv,
+      FM = null;
+    if (t != null) {
+      const act = [];
+      let fin = '';
+      for (let j = 0; j < cellEv.length; j++) {
+        const E = cellEv[j];
+        if (E.finRel === undefined) heatSpan(E);
+        if (t < E.t0 + E.minTP) continue;
+        if (mx && t >= E.t0 + E.finRel + 1) fin += j + ',';
+        else act.push(E);
+      }
+      if (fin) FM = heatFin(fin);
+      evs = act;
+    }
+    const ne = evs.length;
     if (heatBB) for (let r = heatBB.y0; r <= heatBB.y1; r++) d.fill(0, r * GW + heatBB.x0, r * GW + heatBB.x1 + 1);
     let bx0 = 1e9,
       bx1 = -1,
@@ -6241,7 +6259,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (let i = 0; i < NC; i++) {
       let v = cellI[i];
       if (t != null) {
-        v = -9;
+        v = FM ? FM[i] : -9;
         for (let j = 0; j < ne; j++) {
           const E = evs[j],
             tp = E.TP[i] + E.t0;
@@ -6283,6 +6301,173 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     dirty = true;
   }
 
+  /* Version 283：「これまでの最大震度」で時刻が進むときは、前回の塗りに足すだけにする。
+     この塗り方では各格子の値は時刻とともに増えるだけ（rtShake は時刻について減らない）なので、
+     届いてから揺れの立ち上がりが終わるまでの格子（地震ごとの一覧 L）だけを計算し、上がった格子だけ塗る。
+     立ち上がりが終わった格子は値がもう変わらないので一覧から外す。時刻が戻った・地震や設定が変わったときは最初から。
+     結果（画像・転送する範囲・転送を省くかどうか）は paintHeat で全格子を毎回調べるのと同じ */
+  let heatInc = null;
+  function paintHeatInc(t) {
+    const evs = cellEv,
+      ne = evs.length;
+    let ok = true;
+    for (let j = 0; j < ne; j++) {
+      const E = evs[j];
+      if (!E.ordP) {
+        if (!E.ordJob) E.ordJob = jobAdd(null, 50, () => heatOrdG(E));
+        ok = false;
+      }
+    }
+    if (!ok) return false;
+    const d = heat32,
+      GW = G.w;
+    let H = heatInc,
+      fresh = false;
+    if (!(H && H.src === evs && H.ver === heatFinV && H.nc === NC && H.ne === ne && t >= H.t)) {
+      if (!H || H.nc !== NC || H.L.length < ne) {
+        H = { V: new Float64Array(NC), C: new Uint8Array(NC), L: [], n: [], pp: [] };
+        for (let j = 0; j < ne; j++) H.L.push(new Int32Array(NC));
+      }
+      H.src = evs;
+      H.ver = heatFinV;
+      H.nc = NC;
+      H.ne = ne;
+      H.V.fill(-9);
+      H.C.fill(0);
+      for (let j = 0; j < ne; j++) {
+        H.n[j] = 0;
+        H.pp[j] = 0;
+      }
+      H.bb = null;
+      heatInc = H;
+      fresh = true;
+      if (heatBB) for (let r = heatBB.y0; r <= heatBB.y1; r++) d.fill(0, r * GW + heatBB.x0, r * GW + heatBB.x1 + 1);
+    }
+    H.t = t;
+    const V = H.V,
+      C = H.C;
+    let bb = H.bb,
+      bx0 = bb ? bb.x0 : 1e9,
+      bx1 = bb ? bb.x1 : -1,
+      by0 = bb ? bb.y0 : 1e9,
+      by1 = bb ? bb.y1 : -1,
+      chg = false;
+    for (let j = 0; j < ne; j++) {
+      const E = evs[j],
+        L = H.L[j],
+        t0 = E.t0,
+        TP = E.TP,
+        TS = E.TS,
+        DU = E.Dur,
+        EI = E.I;
+      /* 新しく届いた（届きそうな）格子を一覧に足す（P波の到達時刻0.5秒刻みの順の表 E.ordP を使う） */
+      const eb = Math.min(HEAT_NB - 1, Math.floor((t - t0) * HEAT_BK) + 1);
+      let n = H.n[j];
+      if (eb >= H.pp[j]) {
+        const ord = E.ordP,
+          a = E.ordB[H.pp[j]],
+          b = E.ordB[eb + 1];
+        for (let k = a; k < b; k++) L[n++] = ord[k];
+        H.pp[j] = eb + 1;
+      }
+      let m = 0;
+      for (let k = 0; k < n; k++) {
+        const i = L[k],
+          tp = TP[i] + t0;
+        if (tp > t) {
+          L[m++] = i;
+          continue;
+        }
+        const ts = TS[i] + t0,
+          du = DU[i],
+          x = rtShake(EI[i], tp, ts, du, t, true);
+        if (x > V[i]) {
+          V[i] = x;
+          const c = cls(x);
+          if (c > C[i]) {
+            C[i] = c;
+            const pz = cellPix[i],
+              ry = (pz / GW) | 0,
+              rx = pz - ry * GW;
+            d[pz] = CLS_U32[c];
+            chg = true;
+            if (rx < bx0) bx0 = rx;
+            if (rx > bx1) bx1 = rx;
+            if (ry < by0) by0 = ry;
+            if (ry > by1) by1 = ry;
+          }
+        }
+        /* P波・S波の立ち上がりが両方終わった格子は、この先も値が変わらない（rtShake の min(1, …) が1のまま） */
+        if (!((t - tp) / 3 >= 1 && t >= ts && (t - ts) / Math.min(4, 0.5 + 0.15 * du) >= 1)) L[m++] = i;
+      }
+      H.n[j] = m;
+    }
+    H.bb = bx1 >= 0 ? { x0: bx0, x1: bx1, y0: by0, y1: by1 } : null;
+    dirty = true;
+    if (!chg && !fresh) return true;
+    /* 塗った結果の要約（paintHeat と同じ計算。前回と同じなら転送を省く） */
+    let hsh = 7;
+    for (let i = 0; i < NC; i++) {
+      const c = C[i];
+      if (c) hsh = (Math.imul(hsh, 31) + cellPix[i] * 16 + c) | 0;
+    }
+    const nb = H.bb;
+    if (hsh === heatHash && heatBB && nb && nb.x0 === heatBB.x0 && nb.x1 === heatBB.x1 && nb.y0 === heatBB.y0 && nb.y1 === heatBB.y1) return true;
+    heatHash = hsh;
+    const old = heatBB;
+    heatBB = nb ? { x0: nb.x0, x1: nb.x1, y0: nb.y0, y1: nb.y1 } : null;
+    if (old || heatBB) {
+      const ux0 = Math.min(old ? old.x0 : 1e9, heatBB ? heatBB.x0 : 1e9),
+        ux1 = Math.max(old ? old.x1 : -1, heatBB ? heatBB.x1 : -1),
+        uy0 = Math.min(old ? old.y0 : 1e9, heatBB ? heatBB.y0 : 1e9),
+        uy1 = Math.max(old ? old.y1 : -1, heatBB ? heatBB.y1 : -1);
+      heatCv.getContext('2d').putImageData(heatID, 0, 0, ux0, uy0, ux1 - ux0 + 1, uy1 - uy0 + 1);
+      landVer++;
+    }
+    return true;
+  }
+  /* Version 283：地震ごとの、揺れが最初に届く時刻（minTP）と、「これまでの最大震度」の値が全格子で変わらなくなる時刻（finRel）。
+     rtShake で P波の立ち上がり（3秒）と S波の立ち上がり（tr）が終われば値は一定。どちらも地震の発生からの秒 */
+  let heatFinK = '',
+    heatFinA = null,
+    heatFinV = 0;
+  function heatSpan(E) {
+    const TP = E.TP,
+      TS = E.TS,
+      DU = E.Dur;
+    let mn = Infinity,
+      mxT = -Infinity;
+    for (let i = 0; i < NC; i++) {
+      const tp = TP[i];
+      if (tp < mn) mn = tp;
+      const a = tp + 3,
+        b = TS[i] + Math.min(4, 0.5 + 0.15 * DU[i]),
+        f = a > b ? a : b;
+      if (!(f <= mxT)) mxT = f;
+    }
+    /* 比べる値に NaN があれば、まとめない（毎回計算する） */
+    E.minTP = mn === Infinity || mn !== mn ? -Infinity : mn - 1;
+    E.finRel = mxT === mxT ? mxT : Infinity;
+  }
+  /* 終わった地震（fin：cellEv の番号）の最終の値の最大。rtShake（wantMax）で時刻が十分たったときと同じ式・同じ比べ方 */
+  function heatFin(fin) {
+    const k = heatFinV + '|' + fin;
+    if (k === heatFinK && heatFinA && heatFinA.length === NC && heatFinA.src === cellEv) return heatFinA;
+    if (!heatFinA || heatFinA.length !== NC) heatFinA = new Float64Array(NC);
+    const A = heatFinA;
+    A.fill(-9);
+    for (const j of fin.split(',')) {
+      if (j === '') continue;
+      const I = cellEv[+j].I;
+      for (let i = 0; i < NC; i++) {
+        const x = Math.max(I[i] - 2.4 + 0.6 * 1, I[i] - 1.6 + 1.6 * 1);
+        if (x > A[i]) A[i] = x;
+      }
+    }
+    A.src = cellEv;
+    heatFinK = k;
+    return A;
+  }
   /* Version 281：揺れの始まり（P波が届いた格子が少ない間）は、届いた格子だけを調べて塗る。結果は paintHeat の全格子を調べる方法と同じ。
      格子を P波の到達時刻（0.5秒刻み）の順に並べた表を地震ごとに空き時間に作る（E.TP は作った後に書き換えないので使い回せる）。
      表がまだ無い・届いた格子が全体の6%を超えたら false（飛び飛びに読むので、それより多いと全格子を順に調べるほうが速い） */
@@ -7365,7 +7550,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 282;
+  const APP_VERSION = 283;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9916,6 +10101,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       evs = [e];
       cellI.fill(-9);
       cellEv.forEach(E => E.I.fill(-9));
+      heatFinV++;
       e.stTP.fill(1e9);
       e.stTS.fill(1e9);
       e.stI.fill(-9);
@@ -12002,16 +12188,32 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (s.type >= 2 || !(e.stI[i] >= 0.5)) return;
       pts.push([s.lon, s.lat, e.stI[i] - skmPred(q, s.lon, s.lat, s.arv), e.stI[i]]);
     });
+    /* Version 283：観測点の区画分けを Map から詰めた配列に変え、半径の外にしかない区画は丸ごと飛ばす（足す順番・結果は以前と同じ） */
     const BIN = 0.2,
-      bins = new Map();
+      n = pts.length,
+      PX = new Float64Array(n),
+      PY = new Float64Array(n),
+      PD = new Float64Array(n),
+      KX = new Int32Array(n),
+      KY = new Int32Array(n);
     let x0 = 1e9,
       x1 = -1e9,
       y0 = 1e9,
-      y1 = -1e9;
+      y1 = -1e9,
+      gx0 = 2147483647,
+      gx1 = -2147483647,
+      gy0 = 2147483647,
+      gy1 = -2147483647;
     pts.forEach((p, j) => {
-      const k = Math.floor(p[0] / BIN) * 10000 + Math.floor(p[1] / BIN);
-      if (!bins.has(k)) bins.set(k, []);
-      bins.get(k).push(j);
+      PX[j] = p[0];
+      PY[j] = p[1];
+      PD[j] = p[2];
+      const a = (KX[j] = Math.floor(p[0] / BIN)),
+        b = (KY[j] = Math.floor(p[1] / BIN));
+      if (a < gx0) gx0 = a;
+      if (a > gx1) gx1 = a;
+      if (b < gy0) gy0 = b;
+      if (b > gy1) gy1 = b;
       if (p[3] >= 3) {
         x0 = Math.min(x0, p[0]);
         x1 = Math.max(x1, p[0]);
@@ -12021,35 +12223,59 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     });
     const est = new Float32Array(NC).fill(-9);
     if (x1 < x0) return est;
+    /* 区画ごとの観測点の並び（元の順のまま） */
+    const GW = gx1 - gx0 + 1,
+      GH = gy1 - gy0 + 1,
+      BS = new Int32Array(GW * GH + 1),
+      BL = new Int32Array(n);
+    for (let j = 0; j < n; j++) BS[(KX[j] - gx0) * GH + KY[j] - gy0 + 1]++;
+    for (let k = 0; k < GW * GH; k++) BS[k + 1] += BS[k];
+    const BF = BS.slice(0, GW * GH);
+    for (let j = 0; j < n; j++) BL[BF[(KX[j] - gx0) * GH + KY[j] - gy0]++] = j;
     x0 -= 0.6;
     x1 += 0.6;
     y0 -= 0.5;
     y1 += 0.5;
-    const R2 = (2.5 * SKM_D) ** 2;
+    const R2 = (2.5 * SKM_D) ** 2,
+      DD = SKM_D * SKM_D,
+      RM = Math.sqrt(R2) * (1 + 1e-6) /* 区画を飛ばす判定は少し余裕を持たせる */;
     for (let i = 0; i < NC; i++) {
       const lon = cellLon[i],
         lat = cellLat[i];
       if (lon < x0 || lon > x1 || lat < y0 || lat > y1) continue;
       const kx = 111.32 * Math.cos(lat * D2R),
         bx = Math.floor(lon / BIN),
-        by = Math.floor(lat / BIN);
+        by = Math.floor(lat / BIN),
+        ux = lon / BIN,
+        uy = lat / BIN;
       let sw = 0,
         ws = 0;
-      for (let dx = -3; dx <= 3; dx++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const X = bx + dx;
+        if (X < gx0 || X > gx1) continue;
+        /* その列の区画で一番近い経度までの距離（km）が半径を超えるなら飛ばす */
+        const gxk = dx > 0 ? (X - ux) * BIN * kx : dx < 0 ? (ux - X - 1) * BIN * kx : 0;
+        if (gxk > RM) continue;
+        const base = (X - gx0) * GH - gy0;
         for (let dy = -3; dy <= 3; dy++) {
-          const L = bins.get((bx + dx) * 10000 + by + dy);
-          if (!L) continue;
-          for (const j of L) {
-            const p = pts[j],
-              ex = (p[0] - lon) * kx,
-              ey = (p[1] - lat) * 110.57,
+          const Y = by + dy;
+          if (Y < gy0 || Y > gy1) continue;
+          const gyk = dy > 0 ? (Y - uy) * BIN * 110.57 : dy < 0 ? (uy - Y - 1) * BIN * 110.57 : 0;
+          if (gyk > RM || (gxk > 0 && gyk > 0 && gxk * gxk + gyk * gyk > RM * RM)) continue;
+          const k = base + Y,
+            e1 = BS[k + 1];
+          for (let m = BS[k]; m < e1; m++) {
+            const j = BL[m],
+              ex = (PX[j] - lon) * kx,
+              ey = (PY[j] - lat) * 110.57,
               d2 = ex * ex + ey * ey;
             if (d2 > R2) continue;
-            const w = Math.exp(-d2 / (SKM_D * SKM_D));
-            sw += w * p[2];
+            const w = Math.exp(-d2 / DD);
+            sw += w * PD[j];
             ws += w;
           }
         }
+      }
       est[i] = skmPred(q, lon, lat, cellArv[i]) + sw / (ws + SKM_W0);
     }
     return est;
@@ -15126,7 +15352,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 海面の上下 eta（w×h の格子、南から北の順）を、格子を U×U の画素に分けて補間しながら色の画像（北が上）に書く。SG の中と外で同じ色 */
   let wvRowBuf = null,
-    wvEnvBuf = null;
+    wvEnvBuf = null,
+    wvActBuf = null;
   /* rg：書く格子の範囲（[列の最小, 最大, 行の最小, 最大]、行は南が0）。戻り値は書いた画素の範囲 [x, y, 幅, 高さ]。
      mk：海の格子（補間は海の格子だけで）、fill：海岸の陸の格子が値を借りる海の格子、KD：減り方の倍率 */
   function* wvColorG(img, w, h, U, rg, mk, F, fill, KD) {
@@ -15154,6 +15381,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (!wvRowBuf || wvRowBuf.length < W2) (wvRowBuf = new Float32Array(W2)), (wvEnvBuf = new Float32Array(W2));
     const row = wvRowBuf,
       envR = wvEnvBuf;
+    /* Version 283：波の無い格子（R・DA・DA2 がすべて0）の印。補間に使う4つの格子がすべてこれなら、mix は必ず0を返す（波の無い海の色）ので計算しない */
+    const NG = w * h;
+    if (!wvActBuf || wvActBuf.length < NG) wvActBuf = new Uint8Array(NG);
+    const AC = wvActBuf;
+    for (let q = 0; q < NG; q++) AC[q] = R[q] !== 0 || DA[q] !== 0 || DA2[q] !== 0 ? 1 : 0;
     /* その画素の波の振幅（来た波＋反射波。mix が書く） */
     let env = 0;
     /* 4つの格子 q0〜q3 を重み v0〜v3（合計 vs）で補間した海面の高さ */
@@ -15199,8 +15431,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           w3 = mk[j1] ? f * fy : 0,
           ws = w0 + w1 + w2 + w3;
         if (ws > 0) {
-          row[X] = mix(i0, i1, j0, j1, w0, w1, w2, w3, ws);
-          envR[X] = env;
+          if (AC[i0] | AC[i1] | AC[j0] | AC[j1]) {
+            row[X] = mix(i0, i1, j0, j1, w0, w1, w2, w3, ws);
+            envR[X] = env;
+          } else row[X] = envR[X] = 0;
           continue;
         }
         /* 4つとも陸の格子（地図では海の、格子の粗さで陸になった所。北方領土の周りなど）：
