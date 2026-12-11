@@ -7550,7 +7550,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 283;
+  const APP_VERSION = 284;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9666,6 +9666,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           SITE.lon = +(X / K).toFixed(3);
           SITE.lat = +(-Y).toFixed(3);
           siteChanged();
+          saveSite();
         }
       } else if (!sim) {
         P.lon = +(X / K).toFixed(2);
@@ -10022,6 +10023,39 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     else setPause(!sim.paused);
   };
   $('reset').onclick = reset;
+  /* Version 284：キーボード操作（PC）。スペース＝「地震発生」「一時停止」「続ける」のボタンと同じ、←→＝「−10秒」「+10秒」のボタンと同じ。
+     入力欄・ボタン・メニューなどにフォーカスがあるとき（下の例外を除く）や、レポート・クレジットを開いているときは、それぞれの操作を優先して何もしない */
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    const sp = e.key === ' ' || e.code === 'Space',
+      ar = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+    if (!sp && !ar) return;
+    if (sp && e.shiftKey) return;
+    const t = e.target;
+    /* 「地震発生」・リセット・時刻の送りボタンを押した直後（フォーカスがそこにある）でも ←→ は使える。スペースはボタン自身の操作になる */
+    const own = ar && t && t.closest && t.closest('#seekrow button,#go,#reset');
+    if (
+      !own &&
+      t &&
+      t !== document.body &&
+      t !== document.documentElement &&
+      t.closest &&
+      t.closest('input,textarea,select,button,a[href],summary,[contenteditable]:not([contenteditable="false"]),[tabindex],[role="dialog"],[role="menu"],[role="listbox"]')
+    )
+      return;
+    if (!$('rep').hidden || !$('cred').hidden || !$('hmList').hidden) return;
+    if (sp) {
+      e.preventDefault();
+      if (e.repeat) return;
+      const g = $('go');
+      if (!g.disabled) g.click();
+      return;
+    }
+    const b = $(e.key === 'ArrowLeft' ? 'skB10' : 'skF10');
+    if ($('seekrow').hidden || b.disabled) return;
+    e.preventDefault();
+    b.click();
+  });
   /* ログ用の地震番号（複数のときだけ） */
   function qTag(e) {
     return EQS.length > 1 && sim && !sim.fake
@@ -16601,6 +16635,28 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     floorNo = 1,
     /* 転倒防止対策（Version 150） */
     fixOn = false;
+  /* Version 284：揺れを見る地点と建物・階を覚えておき、次に開いたときも使う。自分で地図をタップ・建物や階を選んだときだけ保存する
+     （プリセット・共有URLで変わったときは保存しない）。共有URLで開いたときは共有の内容が優先。保存できない環境では何もしない */
+  const SITE_LS = 'eqsim-site';
+  try {
+    const o = JSON.parse(localStorage.getItem(SITE_LS) || 'null');
+    if (o && typeof o === 'object') {
+      const lon = +o.lon,
+        lat = +o.lat;
+      if (Number.isFinite(lon) && Number.isFinite(lat)) {
+        SITE.lon = +Math.min(SG.lon0 + SG.w * SG.d, Math.max(SG.lon0, lon)).toFixed(3);
+        SITE.lat = +Math.min(SG.lat0 + SG.h * SG.d, Math.max(SG.lat0, lat)).toFixed(3);
+      }
+      if (typeof o.b === 'string' && Object.prototype.hasOwnProperty.call(BLD, o.b)) bldKey = o.b;
+      const f = Math.round(+o.f);
+      if (Number.isFinite(f)) floorNo = Math.min(BLD[bldKey].N, Math.max(1, f));
+    }
+  } catch (e) {}
+  function saveSite() {
+    try {
+      localStorage.setItem(SITE_LS, JSON.stringify({ lon: SITE.lon, lat: SITE.lat, b: bldKey, f: floorNo }));
+    } catch (e) {}
+  }
   const GRAV = 9.81;
   const RM = {
     motion: null,
@@ -25329,11 +25385,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     bldKey = bldI.value;
     floorNo = Math.min(floorNo, BLD[bldKey].N);
     syncFloor();
+    saveSite();
   };
   flI.oninput = () => {
     floorNo = +flI.value;
     syncFloor();
   };
+  flI.onchange = saveSite;
   $('fix').onchange = () => {
     fixOn = $('fix').value === '1';
     if (!RM.R3 || RM.playing) return;
@@ -26546,6 +26604,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       () => initRoom(true)
     );
   }
+  bldI.value = bldKey;
   syncFloor();
   loadShareFromHash();
   /* ===== Version 249：地盤格子の PNG を JavaScript で読む =====
