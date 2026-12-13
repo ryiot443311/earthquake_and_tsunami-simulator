@@ -7550,7 +7550,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 284;
+  const APP_VERSION = 285;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -7580,6 +7580,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         bar.hidden = false;
       })
       .catch(() => {});
+  /* Version 285：オフラインでも開けるようにする（sw.js）。公開版（github.io）など https のページを直接開いたときだけ登録する。
+     埋め込み（Claude のアーティファクトなど、iframe の中）やファイルとして開いたときは登録しない。
+     sw.js?v=版 で登録するので、版を上げると新しい Service Worker にすぐ入れ替わり、古い保存は消える。
+     sw.js は通信を先に試すので、つながっているときは常に最新の版が開く（古い保存に固定されない） */
+  try {
+    if (
+      !updEmb &&
+      navigator.serviceWorker &&
+      (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) &&
+      !/(^|\.)(claude\.ai|claudeusercontent\.com|claude\.site)$/.test(location.hostname)
+    )
+    {
+      const swReg = () => navigator.serviceWorker.register('sw.js?v=' + APP_VERSION).catch(() => {});
+      if (document.readyState === 'complete') swReg();
+      else addEventListener('load', swReg);
+    }
+  } catch (e) {}
   renderRec();
   /* [v248] 公開版の一覧は軽いデータだけ：震源に関する情報（Destination）の震源と、震度速報（ScalePrompt）の最大震度を発生時刻で結ぶ。
      各地の震度（DetailScale）と USGS の発震機構は、その地震を押したときに recFetch で取る */
@@ -7700,6 +7717,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   [$('ptPre'), $('ptRec')].forEach(b =>
     b.addEventListener('keydown', e => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (kbPtrFocus(e.target)) return; /* Version 285：マウス・指で押した直後は ←→ を時刻の送りに使う */
       e.preventDefault();
       const rec = $('ptPre').getAttribute('aria-selected') === 'true';
       pastTab(rec);
@@ -8075,7 +8093,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   TABS.forEach((t, i) => {
     $('tab2-' + t).onclick = () => setTab2(t);
     $('tab2-' + t).onkeydown = e => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !kbPtrFocus(e.target)) {
         const n = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
         setTab2(n);
         $('tab2-' + n).focus();
@@ -8088,7 +8106,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       scrollToPane();
     };
     b.onkeydown = e => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !kbPtrFocus(e.target)) {
         const n = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
         setTab(n);
         $('tab-' + n).focus();
@@ -10024,7 +10042,26 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   };
   $('reset').onclick = reset;
   /* Version 284：キーボード操作（PC）。スペース＝「地震発生」「一時停止」「続ける」のボタンと同じ、←→＝「−10秒」「+10秒」のボタンと同じ。
-     入力欄・ボタン・メニューなどにフォーカスがあるとき（下の例外を除く）や、レポート・クレジットを開いているときは、それぞれの操作を優先して何もしない */
+     入力欄・ボタン・メニューなどにフォーカスがあるとき（下の例外を除く）や、レポート・クレジットを開いているときは、それぞれの操作を優先して何もしない
+     Version 285：マウス・指で押したボタンやタブにフォーカスが残っているときも、スペースと ←→ はここの操作にする（以前は画面の空いている所を
+     一度クリックするまで効かなかった）。その要素本来の操作（スペースでもう一度押される、←→ でタブが移る）は起こさない。
+     Tab キーでたどって来たときは、これまでどおり要素本来の操作を優先する。入力欄・セレクト・メニュー・一覧・ダイアログの中は対象外 */
+  let kbPtr = false, /* 最後の操作がマウス・指か（キーを押すと false） */
+    kbPtrEl = null, /* マウス・指の操作でフォーカスが移った要素 */
+    kbEat = null; /* スペースをここで使った要素（keyup のボタン本来の操作を止める） */
+  document.addEventListener('pointerdown', () => (kbPtr = true), { capture: true, passive: true });
+  document.addEventListener('keydown', () => (kbPtr = false), { capture: true, passive: true });
+  document.addEventListener('focusin', e => (kbPtrEl = kbPtr ? e.target : null), true);
+  /* マウス・指で押した後のフォーカスか（入力欄・メニューなどは除く）。タブの ←→ もこれが true のときはタブを移らない */
+  function kbPtrFocus(t) {
+    return !!(
+      t &&
+      t === kbPtrEl &&
+      t === document.activeElement &&
+      t.closest &&
+      !t.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"],[role="menu"],[role="listbox"],dialog')
+    );
+  }
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const sp = e.key === ' ' || e.code === 'Space',
@@ -10033,7 +10070,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (sp && e.shiftKey) return;
     const t = e.target;
     /* 「地震発生」・リセット・時刻の送りボタンを押した直後（フォーカスがそこにある）でも ←→ は使える。スペースはボタン自身の操作になる */
-    const own = ar && t && t.closest && t.closest('#seekrow button,#go,#reset');
+    const own = (ar && t && t.closest && t.closest('#seekrow button,#go,#reset')) || kbPtrFocus(t);
     if (
       !own &&
       t &&
@@ -10046,6 +10083,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (!$('rep').hidden || !$('cred').hidden || !$('hmList').hidden) return;
     if (sp) {
       e.preventDefault();
+      kbEat = t;
       if (e.repeat) return;
       const g = $('go');
       if (!g.disabled) g.click();
@@ -10055,6 +10093,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if ($('seekrow').hidden || b.disabled) return;
     e.preventDefault();
     b.click();
+  });
+  /* ボタン・開閉（summary）はスペースを離したときに押される（ブラウザによっては keydown を止めても起こる）ので、ここで使ったスペースは keyup も止める */
+  document.addEventListener('keyup', e => {
+    if (e.key !== ' ' && e.code !== 'Space') return;
+    if (kbEat && e.target === kbEat) e.preventDefault();
+    kbEat = null;
   });
   /* ログ用の地震番号（複数のときだけ） */
   function qTag(e) {
@@ -11850,6 +11894,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   });
   $('logTabs').addEventListener('keydown', ev => {
     if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    if (kbPtrFocus(ev.target)) return; /* Version 285 */
     const bs = [...$('logTabs').querySelectorAll('button')],
       i = bs.findIndex(b => b.dataset.ls === $('p-log').dataset.ls),
       n = bs[(i + (ev.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
