@@ -3494,8 +3494,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     } catch (e) {}
     return g;
   }
-  function metrics(p, lon, lat) {
-    const g = geo(p);
+  function metrics(p, lon, lat, g0) {
+    const g = g0 || geo(p);
     const kx = g.kx,
       ky = 110.57,
       x = (lon - p.lon) * kx,
@@ -3551,19 +3551,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   const TYPE_D = { crustal: 0, inter: -0.02, intra: 0.12 };
   /* 工学的基盤の最大速度（司・翠川1999）→地表 → 震度（藤本・翠川2005の2次式、低い震度は翠川ほか1999に接続） */
+  /* Version 286：地点ごとに変わらない部分（規模・深さ・種類だけで決まる値）は、前回と同じ地震なら計算し直さない（式・計算の順は同じなので結果も同じ） */
   function pgvBase(p, X, Mi) {
+    /* pgvBase.c：[0]＝地震のM、[1]＝Mwの補正（mwAdj）で使う別のM（関数の中に持つので、テストで関数だけを取り出しても動く） */
     const M0 = Mi != null ? Mi : p.M,
-      Mw = Math.min(M0, 8.3) + 0.15 * Math.max(0, M0 - 8.3),
-      Dc = Math.min(p.depth, 300),
-      Xc = Math.max(X, 3);
-    return (
-      0.58 * Mw +
-      0.0038 * Dc +
-      TYPE_D[p.type] -
-      1.29 -
-      Math.log10(Xc + 0.0028 * Math.pow(10, 0.5 * Mw)) -
-      0.002 * Xc
-    );
+      CC = pgvBase.c || (pgvBase.c = [{ M0: NaN }, { M0: NaN }]),
+      C = CC[Mi != null ? 1 : 0];
+    if (C.M0 !== M0 || C.d !== p.depth || C.t !== p.type) {
+      const Mw = Math.min(M0, 8.3) + 0.15 * Math.max(0, M0 - 8.3),
+        Dc = Math.min(p.depth, 300);
+      C.M0 = M0;
+      C.d = p.depth;
+      C.t = p.type;
+      C.a = 0.58 * Mw + 0.0038 * Dc + TYPE_D[p.type] - 1.29;
+      C.k = 0.0028 * Math.pow(10, 0.5 * Mw);
+    }
+    const Xc = Math.max(X, 3);
+    return C.a - Math.log10(Xc + C.k) - 0.002 * Xc;
   }
   function iFromLogV(lv) {
     if (lv < 0.6) return 2.68 + 1.72 * lv;
@@ -3714,7 +3718,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     let best = 1e9,
       sg = 0,
       li = -1,
-      end = false;
+      end = false,
+      bb = Infinity;
     const kx = 111.32 * Math.cos(lat * D2R);
     VF.forEach((L, j) => {
       for (let i = 0; i < L.length - 1; i++) {
@@ -3729,8 +3734,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         t = Math.max(0, Math.min(1, t));
         const px = ax + t * dx,
           py = ay + t * dy,
-          d = Math.hypot(px, py);
+          d2 = px * px + py * py;
+        /* Version 286：明らかに今の最短より遠い線分は Math.hypot（遅い）を呼ばずに飛ばす（余裕を持たせているので結果は同じ） */
+        if (d2 > bb) continue;
+        const d = Math.hypot(px, py);
         if (d < best) {
+          bb = d * d * 1.000001 + 1e-9;
           best = d;
           sg = Math.sign(dx * -ay - dy * -ax) || 1;
           li = j;
@@ -3852,9 +3861,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 周期の長い波の、地表の最大速度より緩い距離減衰（常用対数で足す分） */
   function lpFar(X, dep) {
-    const sh = 1 + LPK.sd * Math.max(0, Math.min(1, (40 - dep) / 30)) /* 浅い地震は表面波が強い */,
-      wd = Math.max(0, Math.min(1, (LPK.d1 - dep) / (LPK.d1 - 40))); /* 深い地震（深さ約150km以上）は表面波がほとんどできないので緩めない */
-    return wd * (LPK.k * X + LPK.sp * sh * Math.log10(Math.max(1, X / LPK.sx)));
+    const C = lpFar.c || (lpFar.c = { dep: NaN, wd: 0, ssh: 0 });
+    if (C.dep !== dep) {
+      const sh = 1 + LPK.sd * Math.max(0, Math.min(1, (40 - dep) / 30)) /* 浅い地震は表面波が強い */;
+      C.wd = Math.max(0, Math.min(1, (LPK.d1 - dep) / (LPK.d1 - 40))); /* 深い地震（深さ約150km以上）は表面波がほとんどできないので緩めない */
+      C.ssh = LPK.sp * sh;
+      C.dep = dep;
+    }
+    return C.wd * (LPK.k * X + C.ssh * Math.log10(Math.max(1, X / LPK.sx)));
   }
   /* 震源断層の近く（約60km以内）の大きな地震（M6.5超）の上乗せ：断層の近くでは周期の長いパルス状の揺れが強い（熊本・能登・福島県沖で階級4） */
   function lpNear(X, M) {
@@ -6099,17 +6113,53 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return { x0, y0, nx, ny, v: V, ex, exK, it, bad };
   }
   /* 入力（地震の一覧と設定）が前回と同じなら計算し直さない（Version 131。予想の表示で計算済みの結果を「地震発生」でそのまま使う） */
-  let cellsKey = '';
+  let cellsKey = '',
+    cellsFake = false;
+  /* Version 286：地震ごとの計算結果を覚えておき、複数の地震のうち一部だけを変えたとき・地震を足したときは、変えていない地震を計算し直さない。
+     キーは地震の内容（発生時刻 dt を除く）と、全体のキーと同じ設定。覚えるのは直前の一覧にあった地震だけ（メモリは増えない） */
+  let cellEvMemo = new Map();
+  const qKeyRep = (k, v) => (k === 'dt' ? undefined : v);
   function computeCells() {
     if (!NC) return;
+    /* Version 286：「誤報と取消報を試す」は震度を -9 で塗りつぶすので、その後（誤報の再生中を除く）は必ず計算し直す。
+       以前は同じ地震のまま「地震発生」を押すと、震度が全く出なかった */
+    if (cellsFake && !(sim && sim.fake)) {
+      cellsFake = false;
+      cellsKey = '';
+      cellEvMemo.clear();
+    }
     /* Version 274：震度の計算が使う設定（地盤の非線形・ばらつき・その分布・補正・異常震域）だけをキーにする。以前は表示の設定などを変えても「地震発生」で計算し直していた */
-    const ck = NC + '|' + JSON.stringify(EQS) + '|' + JSON.stringify([cfg.nl, cfg.sigma, cfg.seed, cfg.bias, cfg.arc]);
+    const sk = JSON.stringify([cfg.nl, cfg.sigma, cfg.seed, cfg.bias, cfg.arc]),
+      ck = NC + '|' + JSON.stringify(EQS) + '|' + sk;
     if (ck === cellsKey && cellI && cellLp && cellEv.length === EQS.length && EQS.every(q => !obsOf(q) || obsG.has(q))) return;
     cellsKey = ck;
     cellI = new Float32Array(NC).fill(-9);
     cellLp = new Float32Array(NC);
-    const base = Math.min(...EQS.map(q => q.dt || 0));
+    const base = Math.min(...EQS.map(q => q.dt || 0)),
+      old = cellEvMemo;
+    cellEvMemo = new Map();
     cellEv = EQS.map(q => {
+      const qk = obsOf(q) ? null : NC + '|' + JSON.stringify(q, qKeyRep) + '|' + sk,
+        o = qk && old.get(qk);
+      let E;
+      if (o) {
+        old.delete(qk);
+        o.t0 = (q.dt || 0) - base;
+        E = o;
+      } else E = cellEvOne(q, base);
+      if (qk && !cellEvMemo.has(qk)) cellEvMemo.set(qk, E);
+      for (let i = 0; i < NC; i++) {
+        if (E.I[i] > cellI[i]) cellI[i] = E.I[i];
+        if (E.Lp[i] > cellLp[i]) cellLp[i] = E.Lp[i];
+      }
+      return E;
+    });
+
+    paintLp();
+  }
+  /* 1つの地震の、全セルの震度・長周期・到達時刻・揺れの長さ */
+  function cellEvOne(q, base) {
+    {
       const E = {
         I: new Float32Array(NC),
         TS: new Float32Array(NC),
@@ -6131,7 +6181,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const lon = cellLon[i],
           lat = cellLat[i],
           arv = cellArv[i],
-          m = metrics(q, lon, lat),
+          m = metrics(q, lon, lat, g),
           nz = nzA[i],
           dt = dirTerm(q, m, g),
           aa = arcAdj(q, lon, lat, i);
@@ -6184,14 +6234,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           }
         }
       }
-      for (let i = 0; i < NC; i++) {
-        if (E.I[i] > cellI[i]) cellI[i] = E.I[i];
-        if (E.Lp[i] > cellLp[i]) cellLp[i] = E.Lp[i];
-      }
       return E;
-    });
-
-    paintLp();
+    }
   }
   function paintLp() {
     if (!cellLp) return;
@@ -7550,7 +7594,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 285;
+  const APP_VERSION = 286;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -10179,6 +10223,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       evs = [e];
       cellI.fill(-9);
       cellEv.forEach(E => E.I.fill(-9));
+      cellsFake = true;
+      cellEvMemo.clear();
       heatFinV++;
       e.stTP.fill(1e9);
       e.stTS.fill(1e9);
@@ -16293,6 +16339,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       setGoBtn();
       renderQList();
       if (!sim.tsuShown || sim.tsunami.regs[0].cat < 2) setStatus('idle', '終了・結果を表示中');
+      /* Version 286：津波注意報以上が発表中のまま終わったときは、状態表示を津波にする（以前は後の地震の「震度速報」が残ることがあった） */ else
+        setStatus('tsu', TSU_NAME[sim.tsunami.regs[0].cat] + ' 発表中');
     }
     setClock(clockStr(t));
     /* 地図の描き直しの要否は frame が決める（揺れの後は間引く）。シーク中だけここで立てる */
@@ -26503,9 +26551,29 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       try {
         if (location.hash.slice(1) !== h) location.hash = h;
       } catch (_) {}
+      const url = SHARE_BASE + '#' + h;
+      /* Version 286：スマホ・タブレット（指で操作する画面）では、OSの共有画面を開く（LINE などにそのまま送れる。ボタンは増やさない）。
+         共有画面に対応していない・使えない（埋め込みの画面で許可されていない等）ときは、これまでどおりURLの欄とコピーを出す。
+         共有画面を閉じた（キャンセルした）ときは何も出さない */
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        const data = { title: document.title, url };
+        let ok = true;
+        try {
+          ok = !navigator.canShare || navigator.canShare(data);
+        } catch (_) {}
+        if (ok) {
+          try {
+            await navigator.share(data);
+            $('shareBox').hidden = true;
+            return;
+          } catch (e) {
+            if (e && e.name === 'AbortError') return;
+          }
+        }
+      }
       showShareBox(
         'この設定のURL',
-        SHARE_BASE + '#' + h,
+        url,
         '地震（震源・規模・深さ・断層・複数地震）、詳細設定、室内の地点・建物・階が入ります。音の設定は含みません。'
       );
     } catch (e) {
