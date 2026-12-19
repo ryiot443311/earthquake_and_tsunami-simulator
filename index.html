@@ -7594,7 +7594,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 286;
+  const APP_VERSION = 288;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -8398,6 +8398,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         [129.7, 33.13]
       ]
     ],
+    /* 実在の海峡の通り道（Version 287）：0.1度の格子では両岸の陸（地盤の格子は海岸で陸側に太る）にふさがれ、津波が通れなかった海峡。
+       並んだ点の格子を順に、その向きだけ通れるようにする（すべての向きに通り抜ける SEA_LINK とは違い、両側の陸を越えては広がらない）。
+       明石海峡（幅約4km。以前は大阪湾から播磨灘へ紀伊水道・鳴門を回り、直線18kmが約170km）、
+       友ヶ島水道（紀淡海峡。以前は淡路島南東の由良の陸を越えて大阪湾に入っていた）、
+       早崎瀬戸（有明海の口、幅約4.5km。以前は有明海へ長島海峡・八代海・三角の陸を越えて入り、直線26kmが約240km） */
+    SEA_GATE = [
+      [
+        [134.95, 34.65],
+        [135.05, 34.65],
+        [135.15, 34.65]
+      ],
+      [
+        [135.05, 34.35],
+        [135.05, 34.25],
+        [135.05, 34.15]
+      ],
+      [
+        [130.15, 32.55],
+        [130.25, 32.55]
+      ]
+    ],
     STRAIT_BAND = [
       [139.95, 141.3, 41.1, 41.62, 0.022],
       [141.55, 142.25, 45.25, 45.8, 0.03],
@@ -8407,6 +8428,56 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       [130.21, 130.39, 32.11, 32.19, 0.075]
     ],
     KURIL_PEN = 0.075; /* 1kmあたりの減衰。列島を横切ると約1/4〜1/8に弱まる */
+  /* 陸の当たり判定を軽く（Version 287）：sgLand＝海の格子（SG）ごとに、その格子か周りの8格子に地盤の格子の陸があるか。
+     isSeaCell の点は格子の中（線は両端の格子の中）にあるので、両端の格子が 0 なら途中はすべて海で、細かく調べなくてよい（結果は同じ）。
+     sgLandS：その累積和（2点を囲む範囲に陸があるかを一度で調べる） */
+  let sgLand = null,
+    sgLandS = null;
+  function sgLandBuild() {
+    if (sgLand) return;
+    const W = SG.w,
+      H = SG.h,
+      a = new Uint8Array(W * H);
+    for (let r = 0; r < G.h; r++) {
+      const rr = Math.floor((G.lat1 - (r + 0.5) * G.dy - SG.lat0) / SG.d);
+      if (rr < 0 || rr >= H) continue;
+      for (let c = 0, o = r * G.w; c < G.w; c++)
+        if (gridVal[o + c]) {
+          const cc = Math.floor((G.lon0 + (c + 0.5) * G.dx - SG.lon0) / SG.d);
+          if (cc >= 0 && cc < W) a[rr * W + cc] = 1;
+        }
+    }
+    sgLand = new Uint8Array(W * H);
+    for (let r = 0; r < H; r++)
+      for (let c = 0; c < W; c++) {
+        if (!a[r * W + c]) continue;
+        for (let dr = -1; dr <= 1; dr++)
+          for (let dc = -1; dc <= 1; dc++) {
+            const R = r + dr,
+              C = c + dc;
+            if (R >= 0 && C >= 0 && R < H && C < W) sgLand[R * W + C] = 1;
+          }
+      }
+    const W1 = W + 1;
+    sgLandS = new Int32Array(W1 * (H + 1));
+    for (let r = 0; r < H; r++)
+      for (let c = 0; c < W; c++) sgLandS[(r + 1) * W1 + c + 1] = sgLand[r * W + c] + sgLandS[r * W1 + c + 1] + sgLandS[(r + 1) * W1 + c] - sgLandS[r * W1 + c];
+  }
+  /* 2点（経度・緯度）を囲む海の格子の範囲に、陸の近くの格子があるか（範囲が格子の外にかかるときは「ある」として細かく調べる） */
+  function sgLandBox(x0, y0, x1, y1) {
+    if (!sgLandS) return true;
+    const c0 = Math.floor((Math.min(x0, x1) - SG.lon0) / SG.d),
+      c1 = Math.floor((Math.max(x0, x1) - SG.lon0) / SG.d),
+      r0 = Math.floor((Math.min(y0, y1) - SG.lat0) / SG.d),
+      r1 = Math.floor((Math.max(y0, y1) - SG.lat0) / SG.d);
+    if (c0 < 0 || r0 < 0 || c1 >= SG.w || r1 >= SG.h) return true;
+    const W1 = SG.w + 1;
+    return sgLandS[(r1 + 1) * W1 + c1 + 1] - sgLandS[r0 * W1 + c1 + 1] - sgLandS[(r1 + 1) * W1 + c0] + sgLandS[r0 * W1 + c0] > 0;
+  }
+  /* 経度・緯度の点がある海の格子（SG）の番号 */
+  function sgCell(lon, lat) {
+    return Math.floor((lat - SG.lat0) / SG.d) * SG.w + Math.floor((lon - SG.lon0) / SG.d);
+  }
   function markLine(pts, fn) {
     for (let i = 1; i < pts.length; i++) {
       const [a, b] = pts[i - 1],
@@ -8429,15 +8500,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     seaG = new Uint8Array(SG.w * SG.h);
     const W3 = SG.w * 3;
     if (!fgnSgM) fgnSgM = fgnRle(FGN_SG, W3 * SG.h * 3);
+    sgLandBuild();
     for (let r = 0; r < SG.h; r++)
       for (let c = 0; c < SG.w; c++) {
         if (c === 0 && jobLate()) yield;
         const lo = SG.lon0 + (c + 0.5) * SG.d,
-          la = SG.lat0 + (r + 0.5) * SG.d;
+          la = SG.lat0 + (r + 0.5) * SG.d,
+          /* 近くに地盤の陸がない格子は、9点とも isSeaCell が海（調べるのを省く。Version 287） */
+          ld = sgLand[r * SG.w + c];
         let n = 0;
         for (let a = -1; a <= 1; a++)
           for (let b = -1; b <= 1; b++)
-            if (!fgnSgM[(3 * r + 1 + b) * W3 + 3 * c + 1 + a] && isSeaCell(lo + (a * SG.d) / 3, la + (b * SG.d) / 3)) n++;
+            if (!fgnSgM[(3 * r + 1 + b) * W3 + 3 * c + 1 + a] && (!ld || isSeaCell(lo + (a * SG.d) / 3, la + (b * SG.d) / 3))) n++;
         seaG[r * SG.w + c] = n >= 2 ? 1 : 0;
       }
     /* 周りの陸の点の表は海の格子を作るときだけ使う（約1MB。作り終えたら手放す） */
@@ -8450,6 +8524,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         seaG[n] = 1;
         seaLk[n] = 1;
       });
+    /* 海峡の通り道の格子は海にする（Version 287） */
+    for (const ln of SEA_GATE) for (const [lo, la] of ln) seaG[sgCell(lo, la)] = 1;
     /* 海の幅：4方向に続く海の長さの最小（海峡・湾の奥ほど小さい）。狭い所を通るほど津波は弱まる */
     seaPen = new Float32Array(SG.w * SG.h);
     const DIR = [
@@ -8528,7 +8604,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         for (let c = 0; c < W; c++) {
           if (c === 0 && jobLate()) yield;
           const n = r * W + c;
-          if (seaG[n] && !seaLk[n] && !isSeaCell(SG.lon0 + (c + 0.5) * SG.d, SG.lat0 + (r + 0.5) * SG.d)) lcen[n] = 1;
+          if (seaG[n] && !seaLk[n] && sgLand[n] && !isSeaCell(SG.lon0 + (c + 0.5) * SG.d, SG.lat0 + (r + 0.5) * SG.d)) lcen[n] = 1;
         }
       const par = new Int32Array(NC2);
       for (let n = 0; n < NC2; n++) par[n] = n;
@@ -8556,6 +8632,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
               back = 1 << ((-dr + 1) * 3 - dc + 1),
               km = dr ? (dc ? SKD[r] : SKY) : SK[r];
             let mx = 0;
+            /* 両端の格子の近くに陸がなければ、線はすべて海（Version 287） */
+            if (!sgLand[n] && !sgLand[m]) {
+              seaMv[n] |= bit;
+              seaMv[m] |= back;
+              par[find(n)] = find(m);
+              continue;
+            }
             if (seaLk[n] || seaLk[m]) {
               /* つなぐ水道に触れる線：以前と同じ（中心どうし、4.5km） */
               const k = Math.max(4, Math.ceil(km / 1));
@@ -8592,6 +8675,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             } else if (mx <= MV_BRIDGE) cand.push([mx, n, m, bit, back]);
           }
         }
+      /* 海峡の通り道（Version 287）：並んだ格子どうしを、その向きだけ通す */
+      for (const ln of SEA_GATE)
+        for (let i = 1; i < ln.length; i++) {
+          const n = sgCell(ln[i - 1][0], ln[i - 1][1]),
+            m = sgCell(ln[i][0], ln[i][1]),
+            dr = ((m / W) | 0) - ((n / W) | 0),
+            dc = (m % W) - (n % W);
+          seaMv[n] |= 1 << ((dr + 1) * 3 + dc + 1);
+          seaMv[m] |= 1 << ((-dr + 1) * 3 - dc + 1);
+          par[find(n)] = find(m);
+        }
       cand.sort((p, q) => p[0] - q[0]);
       for (const [, n, m, bit, back] of cand) {
         const a = find(n),
@@ -8618,15 +8712,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function* coastShapeG() {
     if (COAST.shaped) return;
     COAST.shaped = true;
+    /* Version 288：列・行の番号を先に1回ずつ求めて表から引く（isSeaCell と同じ式なので結果は同じ。以前は点ごとに isSeaCell） */
+    const fC = new Int32Array(64),
+      fR = new Int32Array(64);
     const frac = (lo, la, rad, kx, st) => {
       let n = 0,
-        sN = 0;
-      for (let y = -rad; y <= rad; y += st)
-        for (let x = -rad; x <= rad; x += st) {
+        sN = 0,
+        k = 0;
+      for (let x = -rad; x <= rad; x += st) fC[k++] = Math.floor((lo + x / kx - G.lon0) / G.dx);
+      k = 0;
+      for (let y = -rad; y <= rad; y += st) fR[k++] = Math.floor((G.lat1 - (la + y / 110.57)) / G.dy);
+      for (let y = -rad, ky = 0; y <= rad; y += st, ky++) {
+        const r = fR[ky],
+          rin = r >= 0 && r < G.h,
+          o = r * G.w;
+        for (let x = -rad, kx2 = 0; x <= rad; x += st, kx2++) {
           if (x * x + y * y > rad * rad) continue;
           n++;
-          if (isSeaCell(lo + x / kx, la + y / 110.57)) sN++;
+          const c = fC[kx2];
+          if (!rin || c < 0 || c >= G.w || !gridVal[o + c]) sN++;
         }
+      }
       return sN / n;
     };
     const N = COAST.length;
@@ -9385,10 +9491,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
          Version 253：ずれは「海岸の正面の断層の位置（断層の範囲に収めた cs）」から測る。以前は最も近い波源から測っていたため、
          正面のすべりが小さく波源（最大の1割以上）に入らない海岸（2011年の茨城など）では、遠くの大すべりが弱まらずに届いていた */
       const cs = wTapC ? Math.max(sr[0], Math.min(sr[1], (c.lon - P.lon) * kf * Math.sin(az) + (c.lat - P.lat) * 110.57 * Math.cos(az))) : 0;
-      const eMin = 0;
+      const eMin = 0,
+        /* Version 288：打ち切りの上限に、最も近い波源までの道のりでの弱まりも掛ける（どの波源もそれ以上離れているので、
+           残りは今の最大を超えられない。丸めの分の余裕 1e-9 を持たせているので結果は同じ）。遠い海岸ほど早く打ち切れる */
+        rmin = Math.max(5, D) * detour,
+        gcut = gmax * (Math.sqrt(S.a / (S.a + rmin)) / (1 + rmin / 800)) * (1 + 1e-9);
       for (const q of S.top) {
         const aq = Math.abs(q[2]);
-        if (aq * gmax <= HF) break;
+        if (aq * gcut <= HF) break;
         const dx = (c.lon - q[0]) * kx,
           dy = (c.lat - q[1]) * 110.57,
           r = Math.max(5, Math.sqrt(dx * dx + dy * dy)) * detour,
@@ -14044,11 +14154,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         dif = Math.exp(-(Math.max(0, Dp - Dq) + 150 * pathLoss(SP, nd)) / 150),
         hm = tsuHmax(st.lon, st.lat),
         hs = Math.min(hm, 30 + 25 * st.dC),
-        gmax = Math.sqrt(Math.sqrt(hm / hs));
+        gmax = Math.sqrt(Math.sqrt(hm / hs)),
+        /* Version 288：打ち切りの上限に、最も近い波源までの道のりでの弱まりも掛ける（海岸の ptOne と同じ。結果は同じ） */
+        rmin = Math.max(5, D) * detour,
+        gcut = gmax * (Math.sqrt(S.a / (S.a + rmin)) / (1 + rmin / 800)) * (1 + 1e-9);
       let HF = 0;
       for (const q of S.top) {
         const aq = Math.abs(q[2]);
-        if (aq * gmax <= HF) break;
+        if (aq * gcut <= HF) break;
         const dx = (st.lon - q[0]) * kx,
           dy = (st.lat - q[1]) * 110.57,
           r = Math.max(5, Math.sqrt(dx * dx + dy * dy)) * detour,
@@ -14580,6 +14693,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        以前は直線の距離だけで近くの海に種を置いていたため、半島（佐田岬半島など）の向こう側の海に、回り込む前から波が出ていた。
        置かなかった格子へは、陸をまたがない道（wvSpreadG）で届く */
     const wvSeen = (x0, y0, x1, y1, dd) => {
+      /* 2点を囲む範囲に陸がなければ見通せる（Version 287） */
+      if (!sgLandBox(x0, y0, x1, y1)) return true;
       const k = Math.max(2, Math.ceil(dd / 0.7));
       let run = 0;
       for (let i = 1; i < k; i++) {
