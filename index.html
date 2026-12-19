@@ -3494,7 +3494,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     } catch (e) {}
     return g;
   }
-  function metrics(p, lon, lat, g0) {
+  /* Version 289：out を渡すと、新しい入れ物を作らずにそこへ書いて返す（全格子を回す計算で、格子ごとの入れ物の確保とその片付けを省く。値は同じ） */
+  function metrics(p, lon, lat, g0, out) {
     const g = g0 || geo(p);
     const kx = g.kx,
       ky = 110.57,
@@ -3519,21 +3520,24 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       z = Math.max(3, p.depth + w * sd),
       uw = w * cd;
     const ds = s - sc,
-      du = u - uc,
       dw = u - uw,
+      /* Version 289：使っていなかった水平距離 Xh（Math.hypot）を計算しない */
       X = Math.sqrt(ds * ds + dw * dw + z * z),
-      R = Math.sqrt(x * x + y * y + p.depth * p.depth);
-    return {
-      X,
-      R,
-      s,
-      u,
-      sc,
-      uc,
-      Xh: Math.hypot(ds, du),
-      tP: R / vP(R, p.depth),
-      tS: Math.hypot(sc, uc) / VR + X / vS(X, p.depth)
-    };
+      R = Math.sqrt(x * x + y * y + p.depth * p.depth),
+      tP = R / vP(R, p.depth),
+      tS = Math.hypot(sc, uc) / VR + X / vS(X, p.depth);
+    if (out) {
+      out.X = X;
+      out.R = R;
+      out.s = s;
+      out.u = u;
+      out.sc = sc;
+      out.uc = uc;
+      out.tP = tP;
+      out.tS = tS;
+      return out;
+    }
+    return { X, R, s, u, sc, uc, tP, tS };
   }
   /* 地震波の平均速度（km/s）：遠く・深くなるほど速いマントルを通るため速くなる（JMA2001走時表に合わせた近似）。S波はP波の1/1.73 */
   function vP(R, d) {
@@ -6176,12 +6180,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         dur0 = g.fc,
         bias = cfg.bias,
         sw = swCheck(q),
-        AG = aspG(q);
+        AG = aspG(q),
+        /* Version 289：Mwの補正（mwAdj）に使うMwは地震ごとに1回だけ求め、工学的基盤の最大速度（pgvBase）は格子ごとに1回だけ計算して使い回す
+           （mwAdj と同じ式・同じ計算の順なので結果は同じ。以前は格子ごとに pgvBase を3回、mwRaw を1回計算していた） */
+        mwW = q.noFar ? q.M : mwRaw(q.M, q.type),
+        mo = { X: 0, R: 0, s: 0, u: 0, sc: 0, uc: 0, tP: 0, tS: 0 };
       for (let i = 0; i < NC; i++) {
         const lon = cellLon[i],
           lat = cellLat[i],
           arv = cellArv[i],
-          m = metrics(q, lon, lat, g),
+          m = metrics(q, lon, lat, g, mo),
           nz = nzA[i],
           dt = dirTerm(q, m, g),
           aa = arcAdj(q, lon, lat, i);
@@ -6193,9 +6201,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           aI = aT[0];
           aL = aT[1];
         }
-        const lb = pgvBase(q, m.X) + aa + aL,
+        const pb = pgvBase(q, m.X),
+          lb = pb + aa + aL,
           sl = siteLog(arv, lb),
-          lbI = lb - aL + aI + farAdj(q, m.X) + mwAdj(q, m.X) /* 震度だけ遠距離の補正（Version 240）・Mwの補正（Version 275）。長周期は lb・sl のまま */,
+          lbI = lb - aL + aI + farAdj(q, m.X) + (mwW < q.M ? pgvBase(q, m.X, mwW) - pb : 0) /* 震度だけ遠距離の補正（Version 240）・Mwの補正（Version 275＝mwAdj）。長周期は lb・sl のまま */,
           lv = lbI + 0.117 + (lbI === lb ? sl : siteLog(arv, lbI)),
           e = nz + dt + bias,
           lp = Math.pow(10, lb + 0.117 + siteLogLP(arv, lb, sl) + mk + lpFar(m.X, q.depth) + lpNear(m.X, q.M) + bsA[i] * bw + e * 0.38);
@@ -6369,8 +6378,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       fresh = false;
     if (!(H && H.src === evs && H.ver === heatFinV && H.nc === NC && H.ne === ne && t >= H.t)) {
       if (!H || H.nc !== NC || H.L.length < ne) {
-        H = { V: new Float64Array(NC), C: new Uint8Array(NC), L: [], n: [], pp: [] };
-        for (let j = 0; j < ne; j++) H.L.push(new Int32Array(NC));
+        H = { V: new Float64Array(NC), C: new Uint8Array(NC), L: [], W: [], n: [], pp: [], ps: [] };
+        for (let j = 0; j < ne; j++) {
+          H.L.push(new Int32Array(NC));
+          H.W.push(new Uint8Array(NC));
+        }
       }
       H.src = evs;
       H.ver = heatFinV;
@@ -6381,6 +6393,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       for (let j = 0; j < ne; j++) {
         H.n[j] = 0;
         H.pp[j] = 0;
+        H.ps[j] = 0;
+        H.W[j].fill(0);
       }
       H.bb = null;
       heatInc = H;
@@ -6403,7 +6417,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         TP = E.TP,
         TS = E.TS,
         DU = E.Dur,
-        EI = E.I;
+        EI = E.I,
+        W = H.W[j];
       /* 新しく届いた（届きそうな）格子を一覧に足す（P波の到達時刻0.5秒刻みの順の表 E.ordP を使う） */
       const eb = Math.min(HEAT_NB - 1, Math.floor((t - t0) * HEAT_BK) + 1);
       let n = H.n[j];
@@ -6414,6 +6429,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         for (let k = a; k < b; k++) L[n++] = ord[k];
         H.pp[j] = eb + 1;
       }
+      /* Version 289：P波の立ち上がりが終わってS波を待っている格子（値は一定）は一覧から外して待たせ（W）、
+         S波の到達時刻（0.5秒刻みの順の表 E.ordS）が近づいたら一覧に戻す。待っている間は計算しても値が変わらないので結果は同じ */
+      const Sk = E.ordSk;
+      if (Sk && eb >= H.ps[j]) {
+        const ord = E.ordS,
+          a = E.ordSB[H.ps[j]],
+          b = E.ordSB[eb + 1];
+        for (let k = a; k < b; k++) {
+          const i = ord[k];
+          if (W[i]) {
+            W[i] = 0;
+            L[n++] = i;
+          }
+        }
+        H.ps[j] = eb + 1;
+      }
+      const psj = H.ps[j];
       let m = 0;
       for (let k = 0; k < n; k++) {
         const i = L[k],
@@ -6442,22 +6474,30 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           }
         }
         /* P波・S波の立ち上がりが両方終わった格子は、この先も値が変わらない（rtShake の min(1, …) が1のまま） */
-        if (!((t - tp) / 3 >= 1 && t >= ts && (t - ts) / Math.min(4, 0.5 + 0.15 * du) >= 1)) L[m++] = i;
+        if (!((t - tp) / 3 >= 1 && t >= ts && (t - ts) / Math.min(4, 0.5 + 0.15 * du) >= 1)) {
+          /* S波を待つ格子（P波の立ち上がりが終わり、S波の区分がまだ一覧に戻す前）は待たせる */
+          if (Sk && (t - tp) / 3 >= 1 && t < ts && Sk[i] >= psj) W[i] = 1;
+          else L[m++] = i;
+        }
       }
       H.n[j] = m;
     }
     H.bb = bx1 >= 0 ? { x0: bx0, x1: bx1, y0: by0, y1: by1 } : null;
     dirty = true;
     if (!chg && !fresh) return true;
-    /* 塗った結果の要約（paintHeat と同じ計算。前回と同じなら転送を省く） */
-    let hsh = 7;
-    for (let i = 0; i < NC; i++) {
-      const c = C[i];
-      if (c) hsh = (Math.imul(hsh, 31) + cellPix[i] * 16 + c) | 0;
-    }
+    /* 塗った結果の要約（paintHeat と同じ計算。前回と同じなら転送を省く）。
+       Version 289：最初から塗り直したときだけ計算する。続きのコマで chg のときは、どこかの格子の色が上がっていて前回と必ず違うので、
+       全格子を調べずに転送する（要約は「不明」の NaN にしておき、次に比べるときは必ず転送する。画像は同じ） */
     const nb = H.bb;
-    if (hsh === heatHash && heatBB && nb && nb.x0 === heatBB.x0 && nb.x1 === heatBB.x1 && nb.y0 === heatBB.y0 && nb.y1 === heatBB.y1) return true;
-    heatHash = hsh;
+    if (fresh) {
+      let hsh = 7;
+      for (let i = 0; i < NC; i++) {
+        const c = C[i];
+        if (c) hsh = (Math.imul(hsh, 31) + cellPix[i] * 16 + c) | 0;
+      }
+      if (hsh === heatHash && heatBB && nb && nb.x0 === heatBB.x0 && nb.x1 === heatBB.x1 && nb.y0 === heatBB.y0 && nb.y1 === heatBB.y1) return true;
+      heatHash = hsh;
+    } else heatHash = NaN;
     const old = heatBB;
     heatBB = nb ? { x0: nb.x0, x1: nb.x1, y0: nb.y0, y1: nb.y1 } : null;
     if (old || heatBB) {
@@ -6519,25 +6559,34 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     HEAT_NB = 4096,
     HEAT_FEW = 0.06;
   function* heatOrdG(E) {
-    const TP = E.TP,
-      bk = new Int32Array(NC),
-      st = new Int32Array(HEAT_NB + 1);
-    for (let i = 0; i < NC; i++) {
-      const v = TP[i] * HEAT_BK;
-      const b = v >= 0 ? (v < HEAT_NB - 1 ? v | 0 : HEAT_NB - 1) : 0;
-      bk[i] = b;
-      st[b + 1]++;
-      if ((i & 8191) === 8191 && jobLate()) yield;
-    }
-    for (let b = 0; b < HEAT_NB; b++) st[b + 1] += st[b];
-    const at = st.slice(0, HEAT_NB),
-      ord = new Int32Array(NC);
-    for (let i = 0; i < NC; i++) {
-      ord[at[bk[i]]++] = i;
-      if ((i & 8191) === 8191 && jobLate()) yield;
-    }
-    E.ordP = ord;
-    E.ordB = st;
+    /* Version 289：P波の表を作った後に、S波の到達時刻の順の表（ordS・ordSB、格子ごとの区分 ordSk）も作る（paintHeatInc でS波を待つ格子を戻すため。
+       できるまでは待たせない） */
+    const one = function* (A) {
+      const bk = new Uint16Array(NC),
+        st = new Int32Array(HEAT_NB + 1);
+      for (let i = 0; i < NC; i++) {
+        const v = A[i] * HEAT_BK;
+        const b = v >= 0 ? (v < HEAT_NB - 1 ? v | 0 : HEAT_NB - 1) : 0;
+        bk[i] = b;
+        st[b + 1]++;
+        if ((i & 8191) === 8191 && jobLate()) yield;
+      }
+      for (let b = 0; b < HEAT_NB; b++) st[b + 1] += st[b];
+      const at = st.slice(0, HEAT_NB),
+        ord = new Int32Array(NC);
+      for (let i = 0; i < NC; i++) {
+        ord[at[bk[i]]++] = i;
+        if ((i & 8191) === 8191 && jobLate()) yield;
+      }
+      return [ord, st, bk];
+    };
+    const p = yield* one(E.TP);
+    E.ordP = p[0];
+    E.ordB = p[1];
+    const s = yield* one(E.TS);
+    E.ordS = s[0];
+    E.ordSB = s[1];
+    E.ordSk = s[2];
   }
   let heatV = null,
     heatS = null,
@@ -7196,6 +7245,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   let previewTimer = 0;
   function preview() {
     obsCutNote();
+    recMark();
     if (sim) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
@@ -7434,6 +7484,19 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   RECENT.forEach(r => (r.pts = obsParse(REC_OBS[r.t])));
   let recAt = '2026/11/19 時点';
   let recCur = -1;
+  /* [v291] 選んだ直近の地震の印は、いまの地震がその地震のままのときだけ付ける（想定・シナリオ・共有・地図のタップ・震源の設定で変えたら外す。
+     以前は別の地震にしても印が残った）。recSig：選んだときの地震、recBtns：一覧のボタン、recMarked：印を付けている行 */
+  let recSig = '',
+    recBtns = [],
+    recMarked = -1;
+  const recKeyOf = () => (EQS.length === 1 ? [EQS[0].lon, EQS[0].lat, EQS[0].depth, EQS[0].M, EQS[0].strike, EQS[0].type, EQS[0].dip, EQS[0].obs].join() : '');
+  const recOn = () => (recCur >= 0 && recSig && recKeyOf() === recSig ? recCur : -1);
+  function recMark() {
+    const on = recOn();
+    if (on === recMarked) return;
+    recMarked = on;
+    recBtns.forEach((b, i) => b.setAttribute('aria-pressed', i === on));
+  }
   const REC_SC = { 10: '1', 20: '2', 30: '3', 40: '4', 45: '5弱', 50: '5強', 55: '6弱', 60: '6強', 70: '7' };
   const REC_DIPS = [10, 20, 30, 45, 60, 75, 90];
   function recQuake(r) {
@@ -7467,7 +7530,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   function recCachePut(r) {
     const c = recCacheGet();
-    c[r.t] = { lat: r.lat, lon: r.lon, depth: r.depth, M: r.M, mx: r.mx, pts: r.pts, mt: r.mt || null };
+    /* [v290] mtd：発震機構の取得が終わったか（15秒で終わらなかったときは次に押したときにもう一度取る） */
+    c[r.t] = { lat: r.lat, lon: r.lon, depth: r.depth, M: r.M, mx: r.mx, pts: r.pts, mt: r.mt || null, mtd: !!(r.mtTried && !r.mtSg) };
     const ks = Object.keys(c).sort().reverse();
     for (let n = 60; n >= 10; n = Math.floor(n / 2)) {
       const o = {};
@@ -7485,7 +7549,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (!v || !Array.isArray(v.pts) || !v.pts.length) continue;
       Object.assign(r, { lat: v.lat, lon: v.lon, depth: v.depth, M: v.M, mx: v.mx, pts: v.pts });
       if (v.mt) r.mt = v.mt;
-      r.mtTried = r.got = r.tried = true;
+      r.got = r.tried = true;
+      r.mtTried = v.mtd !== false;
     }
   }
   /* 取得中の表示。fail：取れなかったことを2秒出す */
@@ -7514,6 +7579,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     let grp = null,
       gk = '';
     const curK = recCur >= 0 && RECENT[recCur] ? RECENT[recCur].t.slice(0, 7) : '';
+    recBtns = [];
+    recMarked = recOn();
     RECENT.forEach((r, i) => {
       const k = r.t.slice(0, 7);
       if (k !== gk) {
@@ -7540,7 +7607,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       const b = document.createElement('button');
       b.type = 'button';
-      b.setAttribute('aria-pressed', recCur === i);
+      b.setAttribute('aria-pressed', recMarked === i);
+      recBtns.push(b);
       b.innerHTML = '<b></b><span></span><small></small>';
       [r.name, 'M' + r.M.toFixed(1), '深さ' + (r.depth ? r.depth + 'km' : 'ごく浅い'), '最大震度' + (REC_SC[r.mx] || '?')].concat(r.mt ? ['発震機構 ' + r.mt.src] : []).forEach(x => {
         const it = document.createElement('i');
@@ -7556,31 +7624,44 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       b.querySelector('small').textContent = r.t.slice(5).replace('/', '月').replace(' ', '日 ');
       b.onclick = async () => {
         /* [v248] 公開版：各地の震度と発震機構は、その地震を押したときに取得（地図の中央に「取得中」） */
+        /* [v290] 各地の震度が一覧の取得で取れている地震でも、発震機構がまだなら取る */
         const tk = ++recTok,
-          need = r.live && !r.got;
+          need = r.live && (!r.got || !r.mtTried);
         if (recAbort) recAbort.abort();
         recAbort = null;
         recLoadShow(need);
+        /* [v291] 取得を待つ間に「地震発生」を押したり、ほかの地震（想定・シナリオ・地図のタップ・震源の設定）に変えたりしたときは、
+           取得が終わってもその地震に置き換えない（以前は走っているシミュレーションをリセットして置き換えた） */
+        const sim0 = sim,
+          eq0 = need ? JSON.stringify(EQS) : '';
         if (need) {
           const ac = window.AbortController ? new AbortController() : null;
           recAbort = ac;
           await recFetch(r, ac && ac.signal);
           if (tk !== recTok) return;
-          /* Version 274：15秒で取れなかったときは取得をやめる（次に押したときにもう一度取る。以前は裏で取り続け、取れても端末に残らなかった） */
-          if (!r.got && ac) ac.abort();
+          /* Version 274：15秒で取れなかったときは取得をやめる（次に押したときにもう一度取る。以前は裏で取り続け、取れても端末に残らなかった）。
+             [v290] 発震機構だけ終わっていないときもやめる（終わった取得をやめても何も起きない） */
+          if (ac) ac.abort();
           recAbort = null;
           r.tried = true;
           if (r.got) {
             recLoadShow(false);
             recCachePut(r);
           } else recLoadShow(true, true);
+          if (sim !== sim0 || JSON.stringify(EQS) !== eq0) {
+            recLoadShow(false);
+            return;
+          }
         }
         if (sim) reset();
         EQS.length = 0;
         EQS.push(Object.assign({ rup: 'bi', pre: 1 }, recQuake(r), { dt: 0 }));
         selQ = 0;
         P = EQS[0];
-        recCur = i;
+        /* [v290] 取得の間に一覧が新しくなっていても、押した地震の行に印を付ける */
+        recCur = RECENT.indexOf(r) >= 0 ? RECENT.indexOf(r) : RECENT.findIndex(x => x.t === r.t);
+        if (recCur >= 0 && RECENT[recCur] !== r) RECENT[recCur] = r;
+        recSig = recKeyOf();
         syncCfgUI();
         preview();
         renderRec();
@@ -7594,7 +7675,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 288;
+  const APP_VERSION = 291;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -7657,7 +7738,47 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* Version 269：取得できた一覧（軽いデータだけ）を端末に残す。取得できないときは、埋め込みの一覧より新しければ「保存データ」と明示して出す */
   const REC_LS = 'eqsim-rl-v1';
   let recSaved = false; /* いま出している一覧が保存データか */
+  let recSvAt = 0; /* 出している保存データを取った時刻 */
+  /* [v290] 最後に一覧を取れた時刻。2分以内に取った保存データは取り直さずに使い、10分たっていればタブを開き直したときに取り直す */
+  let recListAt = 0;
+  const REC_FRESH = 120000,
+    REC_STALE = 600000;
   const recAtTx = d => d.getMonth() + 1 + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  const REC_TRE = /^\d{4}\/\d\d\/\d\d \d\d:\d\d$/;
+  /* 発生時刻（'2026/11/19 02:22'）→ 分の通し番号 */
+  const recMin = t => Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13), +t.slice(14, 16)) / 60000;
+  const recHypo = h => !!h && h.magnitude >= 2 && h.depth >= 0 && h.latitude > 20 && h.latitude < 50 && h.longitude > 120 && h.longitude < 155;
+  const recItem = (t, h, mx) => ({ t, name: String(h.name || ''), lat: +h.latitude, lon: +h.longitude, depth: Math.min(700, Math.round(h.depth)), M: Math.min(10, +h.magnitude), mx, live: true });
+  /* 'YYYYMMDD' の n 日後 */
+  const recDay = (d, n) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + n)).toISOString().slice(0, 10).replace(/-/g, '');
+  /* [v290] その日の「各地の震度に関する情報」（DetailScale）を取る URL。23時半以降の地震は報告が翌日になることがあるので翌日まで */
+  const recDetUrl = (t, minSc, off) => {
+    const d = t.slice(0, 10).replace(/\//g, '');
+    return P2PQ + 'limit=100&offset=' + off + '&quake_type=DetailScale&min_scale=' + minSc + '&since_date=' + d + '&until_date=' + (t.slice(11) >= '23:30' ? recDay(d, 1) : d);
+  };
+  /* 各地の震度に関する情報の1件から観測点の一覧を作る */
+  const recPts = it => ((it && it.points) || []).filter(p => p && !p.isArea && OBS_RNG[p.scale]).map(p => [String(p.pref || ''), String(p.addr || ''), p.scale]);
+  /* 各地の震度に関する情報の震源・M（最終の値）と観測点を地震に入れる */
+  function recDetSet(r, q, pts) {
+    const h = q.hypocenter;
+    if (recHypo(h)) Object.assign(r, { lat: +h.latitude, lon: +h.longitude, depth: Math.min(700, Math.round(h.depth)), M: Math.min(10, +h.magnitude) });
+    if (q.maxScale >= 10) r.mx = q.maxScale;
+    r.pts = pts;
+    r.got = true;
+  }
+  /* 決まった時間で打ち切る（AbortController の無いブラウザでも待ち続けない） */
+  const recTimed = (p, ms, ac) => {
+    let tm = 0;
+    return Promise.race([
+      p,
+      new Promise((ok, no) => {
+        tm = setTimeout(() => {
+          if (ac) ac.abort();
+          no(new Error('timeout'));
+        }, ms);
+      })
+    ]).finally(() => clearTimeout(tm));
+  };
   function recLsPut(list) {
     try {
       localStorage.setItem(REC_LS, JSON.stringify({ at: Date.now(), list: list.map(r => ({ t: r.t, name: r.name, lat: r.lat, lon: r.lon, depth: r.depth, M: r.M, mx: r.mx })) }));
@@ -7668,7 +7789,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const o = JSON.parse(localStorage.getItem(REC_LS) || 'null');
       if (!o || !(o.at > 0) || !Array.isArray(o.list)) return null;
       const list = o.list.filter(
-        r => r && /^\d{4}\/\d\d\/\d\d \d\d:\d\d$/.test(r.t) && typeof r.name === 'string' && isFinite(r.lat) && isFinite(r.lon) && r.depth >= 0 && r.M >= 2 && r.M <= 10 && REC_SC[r.mx]
+        r => r && REC_TRE.test(r.t) && typeof r.name === 'string' && isFinite(r.lat) && isFinite(r.lon) && r.depth >= 0 && r.M >= 2 && r.M <= 10 && REC_SC[r.mx]
       );
       return list.length ? { at: o.at, list: list.slice(0, REC_N) } : null;
     } catch (e) {
@@ -7681,58 +7802,73 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     m.classList.toggle('err', !!err);
     m.hidden = !t;
   }
+  /* [v290] 一覧を差し替える。選んでいる地震の印と、前の一覧で取れていた各地の震度・発震機構は引き継ぐ */
+  function recListSet(list, at) {
+    const old = new Map(RECENT.map(r => [r.t, r])),
+      curT = recCur >= 0 && RECENT[recCur] ? RECENT[recCur].t : '';
+    recCacheApply(list);
+    for (const r of list) {
+      const o = old.get(r.t);
+      if (o && o.got && !r.got) Object.assign(r, { lat: o.lat, lon: o.lon, depth: o.depth, M: o.M, mx: o.mx, pts: o.pts, got: true, tried: true, mt: o.mt, mtTried: o.mtTried, mtSg: o.mtSg });
+    }
+    RECENT = list;
+    recCur = curT ? list.findIndex(r => r.t === curT) : -1;
+    recAt = at;
+    renderRec();
+  }
+  /* [v250] 一覧の取得は「過去の地震・想定から選ぶ」を開いたとき（開くたびではなく、取れるまで）。
+     15秒で取れない・通信がつながらないときは、その中に取得できなかった旨を出し、埋め込みの一覧のまま使う。閉じて開き直すともう一度取る。
+     [v251] 「直近の震度3以上」のタブを開いたとき（タブが選ばれていて、枠も開いているとき）に取る。タブを開き直してももう一度取る。
+     [v290] 震源に関する情報（Destination）と震度速報（ScalePrompt）で一覧を作り、片方しか無い地震（津波注意報以上が出た地震や、続けて起きた地震では
+     震源に関する情報が出ない）はその日の各地の震度に関する情報で補う。保存した一覧は通信を待たずにすぐ出す */
   function recListLoad() {
-    if (!REC_LIVE || recListSt === 1 || recListSt === 2) return;
+    if (!REC_LIVE || recListSt === 1 || (recListSt === 2 && Date.now() - recListAt < REC_STALE)) return;
+    const refresh = recListSt === 2;
+    if (!refresh && !recSaved) {
+      const sv = recLsGet();
+      if (sv && RECENT[0] && sv.list[0].t >= RECENT[0].t && !RECENT[0].live) {
+        const fresh = Date.now() - sv.at < REC_FRESH;
+        recSaved = !fresh;
+        recSvAt = sv.at;
+        recListSet(
+          sv.list.map(r => Object.assign({}, r, { live: true })),
+          (fresh ? '最新（' : '保存データ（') + recAtTx(new Date(sv.at)) + ' 取得）'
+        );
+        if (fresh) {
+          recListSt = 2;
+          recListAt = sv.at;
+          return;
+        }
+      }
+    }
     recListSt = 1;
-    recMsgSet('最新の一覧を取得中…');
-    const ac = window.AbortController ? new AbortController() : null,
-      sg = ac && ac.signal,
-      to = setTimeout(() => ac && ac.abort(), 15000);
-    Promise.all([recJson(P2PQ + 'limit=70&quake_type=Destination', sg), recJson(P2PQ + 'limit=100&quake_type=ScalePrompt&min_scale=30', sg)])
-      .then(([ds, sp]) => {
-        const mx = new Map();
-        for (const it of sp || []) {
-          const q = it && it.earthquake,
-            t = String((q && q.time) || '').slice(0, 16);
-          if (q && q.maxScale >= 30 && !(mx.get(t) >= q.maxScale)) mx.set(t, q.maxScale);
-        }
-        const out = [],
-          seen = new Set();
-        for (const it of ds || []) {
-          const q = it && it.earthquake,
-            h = q && q.hypocenter;
-          if (!h || !(h.magnitude >= 2) || !(h.depth >= 0) || !(h.latitude > 20 && h.latitude < 50) || !(h.longitude > 120 && h.longitude < 155)) continue;
-          const t = String(q.time || '').slice(0, 16);
-          if (!/^\d{4}\/\d\d\/\d\d \d\d:\d\d$/.test(t) || seen.has(t) || !mx.has(t)) continue;
-          seen.add(t);
-          out.push({ t, name: String(h.name || ''), lat: +h.latitude, lon: +h.longitude, depth: Math.min(700, Math.round(h.depth)), M: Math.min(10, +h.magnitude), mx: mx.get(t), live: true });
-          if (out.length >= REC_N) break;
-        }
-        if (!out.length) throw new Error('empty');
+    if (!refresh) recMsgSet('最新の一覧を取得中…');
+    recListFetch()
+      .then(out => {
         recListSt = 2;
+        recListAt = Date.now();
         recMsgSet('');
         recLsPut(out);
-        recCacheApply(out);
-        RECENT = out;
         recSaved = false;
-        recCur = -1;
-        recOpen.clear();
-        recAt = '最新（' + recAtTx(new Date()) + ' 取得）';
-        renderRec();
+        recListSet(out, '最新（' + recAtTx(new Date()) + ' 取得）');
       })
       .catch(() => {
+        if (refresh) {
+          /* 取り直しに失敗したときは、いまの一覧のまま何も出さない（次に開いたときにもう一度取る） */
+          recListSt = 2;
+          recListAt = Date.now() - REC_STALE;
+          return;
+        }
         recListSt = 3;
         /* 保存した一覧が埋め込みの一覧より新しければ、それを出す（すでに出していれば置き換えない） */
         const sv = recLsGet();
         if (!recSaved && sv && RECENT[0] && sv.list[0].t > RECENT[0].t) {
-          const L = sv.list.map(r => Object.assign({}, r, { live: true }));
-          recCacheApply(L);
-          RECENT = L;
           recSaved = true;
-          recCur = -1;
-          recOpen.clear();
-          recAt = '保存データ（' + recAtTx(new Date(sv.at)) + ' 取得）';
-          renderRec();
+          recSvAt = sv.at;
+          recListSet(
+            sv.list.map(r => Object.assign({}, r, { live: true })),
+            '保存データ（' + recAtTx(new Date(sv.at)) + ' 取得）'
+          );
         }
         if (!REC_PUB && !recSaved) {
           /* 公開版以外では、通信が許されていないこともあるので、注意ではなく案内として出す */
@@ -7741,12 +7877,101 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
         recMsgSet(
           '最新の一覧を取得できませんでした（通信の状態を確認してください）。' +
-            (recSaved ? '保存データを表示中（' + recAtTx(new Date(sv ? sv.at : Date.now())) + ' 取得）。' : '下は' + recAt + 'の一覧です。') +
+            (recSaved ? '保存データを表示中（' + recAtTx(new Date(recSvAt)) + ' 取得）。' : '下は' + recAt + 'の一覧です。') +
             'このタブを開き直すと、もう一度取得します。',
           true
         );
-      })
-      .finally(() => clearTimeout(to));
+      });
+  }
+  /* 一覧を取る。最初の2つ（震源に関する情報・震度速報）は15秒、補う分は8秒で打ち切り、補えなかった分は除くだけにする */
+  async function recListFetch() {
+    const ac = window.AbortController ? new AbortController() : null,
+      sg = ac && ac.signal;
+    const [ds, sp0] = await recTimed(
+      Promise.all([recJson(P2PQ + 'limit=70&quake_type=Destination', sg), recJson(P2PQ + 'limit=100&quake_type=ScalePrompt&min_scale=30', sg)]),
+      15000,
+      ac
+    );
+    /* 震源に関する情報：同じ地震は新しい発表（最初に来る方）を使う */
+    const dq = [],
+      dSeen = new Set();
+    for (const it of Array.isArray(ds) ? ds : []) {
+      const q = it && it.earthquake,
+        t = String((q && q.time) || '').slice(0, 16);
+      if (!recHypo(q && q.hypocenter) || !REC_TRE.test(t) || dSeen.has(t)) continue;
+      dSeen.add(t);
+      dq.push({ t, h: q.hypocenter, m: recMin(t) });
+    }
+    const dOld = dq.reduce((a, d) => Math.min(a, d.m), Infinity);
+    /* 震度速報：発生時刻ごとの最大震度 */
+    const mx = new Map();
+    let spOld = Infinity,
+      spN = 0;
+    const spAdd = sp => {
+      for (const it of Array.isArray(sp) ? sp : []) {
+        spN++;
+        const q = it && it.earthquake,
+          t = String((q && q.time) || '').slice(0, 16);
+        if (!q || !REC_TRE.test(t)) continue;
+        spOld = Math.min(spOld, recMin(t));
+        if (q.maxScale >= 30 && !(mx.get(t) >= q.maxScale)) mx.set(t, q.maxScale);
+      }
+    };
+    spAdd(sp0);
+    /* 震度速報の100件で震源に関する情報の古い方まで届かない（余震が多い時期）ときは、次の100件も取る */
+    if (spN >= 100 && spOld > dOld && dq.filter(d => mx.has(d.t)).length < REC_N) {
+      const ac2 = window.AbortController ? new AbortController() : null;
+      spAdd(await recTimed(recJson(P2PQ + 'limit=100&offset=100&quake_type=ScalePrompt&min_scale=30', ac2 && ac2.signal), 8000, ac2).catch(() => null));
+    }
+    const out = [],
+      gap = new Set();
+    for (const d of dq) {
+      if (mx.has(d.t)) out.push(recItem(d.t, d.h, mx.get(d.t)));
+      else if (d.m >= spOld) gap.add(d.t);
+    }
+    for (const t of mx.keys()) if (!dSeen.has(t) && recMin(t) >= dOld) gap.add(t);
+    /* 片方しか無い地震は、その日の各地の震度に関する情報（震度3以上）で補う（新しい日から3日分まで） */
+    const days = new Map();
+    for (const t of [...gap].sort().reverse()) {
+      const k = t.slice(0, 10);
+      if (!days.has(k) && days.size < 3) days.set(k, t);
+      else if (days.has(k) && t.slice(11) >= '23:30') days.set(k, t);
+    }
+    if (days.size) {
+      const ac3 = window.AbortController ? new AbortController() : null;
+      const res = await recTimed(
+        Promise.all([...days.values()].map(t => recJson(recDetUrl(t, 30, 0), ac3 && ac3.signal).catch(() => null))),
+        8000,
+        ac3
+      ).catch(() => []);
+      const best = new Map();
+      for (const js of res)
+        for (const it of Array.isArray(js) ? js : []) {
+          const q = it && it.earthquake,
+            t = String((q && q.time) || '').slice(0, 16);
+          if (!q || !(q.maxScale >= 30) || !recHypo(q.hypocenter) || !REC_TRE.test(t)) continue;
+          const pts = recPts(it),
+            b = best.get(t);
+          if (!b || pts.length > b.pts.length) best.set(t, { q, pts });
+        }
+      for (const [t, b] of best) {
+        let r = out.find(x => x.t === t);
+        if (!r) {
+          const m = recMin(t);
+          /* 発生時刻が1分ずれて別の地震に見えるものは足さない */
+          if (out.some(x => Math.abs(recMin(x.t) - m) <= 1 && Math.abs(x.lat - b.q.hypocenter.latitude) + Math.abs(x.lon - b.q.hypocenter.longitude) < 1)) continue;
+          r = recItem(t, b.q.hypocenter, b.q.maxScale);
+          out.push(r);
+        }
+        if (b.pts.length) {
+          recDetSet(r, b.q, b.pts);
+          r.tried = true;
+        }
+      }
+    }
+    if (!out.length) throw new Error('empty');
+    out.sort((a, b) => (a.t < b.t ? 1 : a.t > b.t ? -1 : 0));
+    return out.slice(0, REC_N);
   }
   function pastTab(rec) {
     $('ptPre').setAttribute('aria-selected', !rec);
@@ -7772,27 +7997,28 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if ($('pastSec').open && !$('ppRec').hidden) recListLoad();
   });
   /* その地震の各地の震度（その日の「各地の震度に関する情報」から同じ発生時刻で観測点の最も多いもの）と発震機構を取る。
-     最長15秒待つ。取れなかった分は補正なし（次に押したときにもう一度取る） */
+     最長15秒待つ。取れなかった分は補正なし（次に押したときにもう一度取る）。
+     [v290] 震度2以上が100件を超える日（大きな地震の後）は、新しい順の次の100件も見る（3回まで）。一覧の取得で各地の震度が取れていれば取らない */
+  async function recDet(r, sg) {
+    let best = null;
+    for (let off = 0; off < 300; off += 100) {
+      const js = await recJson(recDetUrl(r.t, 20, off), sg);
+      if (!Array.isArray(js)) return;
+      let older = false;
+      for (const it of js) {
+        const q = it && it.earthquake,
+          t = String((q && q.time) || '').slice(0, 16);
+        if (t < r.t) older = true;
+        if (!q || t !== r.t) continue;
+        const pts = recPts(it);
+        if (!best || pts.length > best.pts.length) best = { q, pts };
+      }
+      if (best || older || js.length < 100) break;
+    }
+    if (best && best.pts.length) recDetSet(r, best.q, best.pts);
+  }
   function recFetch(r, sg) {
-    const ymd = r.t.slice(0, 10).replace(/\//g, '');
-    const det = recJson(P2PQ + 'limit=100&quake_type=DetailScale&min_scale=20&since_date=' + ymd + '&until_date=' + ymd, sg)
-      .then(js => {
-        let best = null;
-        for (const it of js || []) {
-          const q = it && it.earthquake;
-          if (!q || String(q.time || '').slice(0, 16) !== r.t) continue;
-          const pts = (it.points || []).filter(p => p && !p.isArea && OBS_RNG[p.scale]).map(p => [String(p.pref || ''), String(p.addr || ''), p.scale]);
-          if (!best || pts.length > best.pts.length) best = { q, pts };
-        }
-        if (!best || !best.pts.length) return;
-        const h = best.q.hypocenter;
-        /* 震源・M は各地の震度に関する情報（最終の値）に合わせる */
-        if (h && h.magnitude >= 2 && h.depth >= 0 && h.latitude > 20 && h.longitude > 120) Object.assign(r, { lat: +h.latitude, lon: +h.longitude, depth: Math.min(700, Math.round(h.depth)), M: Math.min(10, +h.magnitude) });
-        if (best.q.maxScale >= 10) r.mx = best.q.maxScale;
-        r.pts = best.pts;
-        r.got = true;
-      })
-      .catch(() => {});
+    const det = r.got ? null : recDet(r, sg).catch(() => {});
     const to = new Promise(ok => setTimeout(ok, 15000));
     /* Version 274：取得中に同じ地震をもう一度押したとき、やめた方の発震機構の取得を「取得済み」とみなさない（以前は発震機構が取れないまま端末に残った） */
     const mtNeed = !r.mtTried || !!(r.mtSg && r.mtSg.aborted);
@@ -7826,10 +8052,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const rev = pl[0].rake > 30 && pl[0].rake < 150;
         r.mt = Object.assign(rev && pl[1].dip < pl[0].dip ? pl[1] : pl[0], { src: 'USGS' });
       })
-      .catch(() => {
-        /* やめたときは、次に押したときにもう一度取る */
-        if (sg && sg.aborted && r.mtSg === sg) r.mtTried = false;
-      });
+      .then(
+        () => {
+          /* [v290] 終わった（解が無かったときも）：あとでやめても取り直さない */
+          if (r.mtSg === sg) r.mtSg = null;
+        },
+        () => {
+          /* やめたときは、次に押したときにもう一度取る */
+          if (sg && sg.aborted && r.mtSg === sg) r.mtTried = false;
+          else if (r.mtSg === sg) r.mtSg = null;
+        }
+      );
   }
   function setLayer(key, on) {
     layers[key] = on;
@@ -26580,13 +26813,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         dipU: f && dips.includes(+f[1]) ? +f[1] : null,
         rupU: f ? (Number.isInteger(f[2]) && rup[f[2]]) || null : null,
         /* Version 221：遠地地震（地図をタップして置ける海外の震源）も共有できるよう、範囲を海の格子より広くとる（以前は格子の端に寄せられて別の場所になった） */
-        lon: clampN(a[0], 60, 260, 139.85, 2),
-        lat: clampN(a[1], -70, 85, 35.68, 2),
+        /* Version 289：小数3桁まで読む（シナリオの震央は小数3桁。以前は2桁に丸めて、共有した東日本大震災・能登・福島県沖2022 の震央が少しずれていた） */
+        lon: clampN(a[0], 60, 260, 139.85, 3),
+        lat: clampN(a[1], -70, 85, 35.68, 3),
         depth: Math.round(clampN(a[2], 0, 700, 30)),
         M: clampN(a[3], 2, 10, 7.3, 1),
         strike: Math.round(clampN(a[4], 0, 359, 45)),
         type: (Number.isInteger(a[5]) && ty[a[5]]) || 'crustal',
-        dip: pre && dips.includes(dip) ? dip : null,
+        /* Version 289：過去の地震・想定の傾斜角はデータの値（詳細設定の選択肢以外も。能登半島地震のシナリオは37°）。以前は選択肢にない値を捨て、共有すると傾斜角が変わっていた */
+        dip: pre && Number.isFinite(dip) && dip >= 1 && dip <= 90 ? Math.round(dip) : null,
         rup: pre ? (Number.isInteger(a[7]) && rup[a[7]]) || 'bi' : null,
         dt: Math.round(clampN(a[8], 0, DTMAX, 0)),
         /* Version 237：断層の長さ・震源の前の割合 */
