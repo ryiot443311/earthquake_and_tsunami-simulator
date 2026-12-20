@@ -4435,12 +4435,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* ctx は地図の描き先。地名・震度アイコンを別の画像に描いておくときだけ一時的に差し替える（draw の中） */
   let ctx = cv.getContext('2d');
   const ovCv = document.createElement('canvas'),
+    lbCv = document.createElement('canvas'),
     stCvs = [document.createElement('canvas'), null],
     mapStKey = [null, null];
   let mapStView = '',
     mapStLast = '',
     ovKey = '',
     ovSeen = '',
+    ovMvKey = '',
+    ovView = '',
+    lbKey = '',
+    ovMkSc = 1,
     fontVer = 0,
     obsVer = 0,
     landVer = 0;
@@ -4701,8 +4706,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const [x, y] = toScreen(lon * K, -lat);
         r.push([x - d, y - d, x + d, y + d]);
       };
-    for (const q of sim ? sim.evs.map(e => e.q) : EQS) add(q.lon, q.lat, 13);
-    add(SITE.lon, SITE.lat, 12);
+    for (const q of sim ? sim.evs.map(e => e.q) : EQS) add(q.lon, q.lat, 13 * ovMkSc);
+    add(SITE.lon, SITE.lat, 12 * ovMkSc);
     return r;
   }
   function drawLabels(alpha) {
@@ -5304,14 +5309,20 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     {
       const lbA = nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1,
         icoOn = !!(sim && sim.infoShown && !sim.fake && !tsuView),
-        key =
+        labK =
           view.cx + ',' + view.cy + ',' + view.s + ',' + cv.width + ',' + cv.height + ',' + layers.name + ',' + lbA + ',' + fontVer +
-          (layers.name ? ',' + ovMarks().map(m => Math.round(m[0]) + ':' + Math.round(m[1])).join(';') : '') +
-          (icoOn ? ',' + obsVer + (sim.t < sim.infoAt + 5 ? 'a' : 'b') : '');
+          (layers.name ? ',' + ovMarks().map(m => Math.round(m[0]) + ':' + Math.round(m[1])).join(';') : ''),
+        key = labK + (icoOn ? ',' + obsVer + (sim.t < sim.infoAt + 5 ? 'a' : 'b') : '');
+      const paintLab = () => {
+        drawIslandMarks();
+        if (layers.name) drawLabels(nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1);
+      };
       const paintOv = () => {
-      drawIslandMarks();
-      if (layers.name) drawLabels(nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1);
+        paintLab();
+        paintIco();
+      };
       // 震度アイコン（震度速報→各地の震度）
+      const paintIco = () => {
       if (sim && sim.infoShown && !sim.fake && !tsuView) {
         const city = view.s >= 140,
           sz = Math.max(13, Math.min(22, view.s / (city ? 14 : 9)));
@@ -5336,18 +5347,89 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(ovCv, 0, 0);
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      } else if (key === ovSeen) {
+      } else if (baseRef) {
+        /* Version 293：自動で寄せている間・手で動かしている間は、地名・震度アイコンも下地と同じ位置（baseRef）・同じ余白で1枚に描いておき、
+           毎コマは下地と同じ変換で写すだけにする（以前は動いている間、毎コマ地名の文字を全部描き直していて、寄せている間のコマが重かった）。
+           止まったら従来どおり正確な位置で描き直す */
+        const sx = view.cx,
+          sy = view.cy,
+          ss = view.s,
+          sW = W,
+          sH = H;
+        view.cx = baseRef.cx;
+        view.cy = baseRef.cy;
+        view.s = baseRef.s;
+        W = sW + (2 * baseRef.mx) / DPR;
+        H = sH + (2 * baseRef.my) / DPR;
+        /* 印（震源の×・地点の印）は画面の上で同じ大きさなので、写すときの縮め方の分だけ広く避ける */
+        ovMkSc = Math.max(1, baseRef.s / ss);
+        try {
+          const mk =
+            baseKey + '|' + layers.name + ',' + lbA + ',' + fontVer +
+            (layers.name ? ',' + ovMarks().map(m => Math.round(m[0]) + ':' + Math.round(m[1])).join(';') : '') +
+            (icoOn ? ',' + obsVer + (sim.t < sim.infoAt + 5 ? 'a' : 'b') : '');
+          if (mk !== ovMvKey) {
+            ovMvKey = mk;
+            if (ovCv.width !== baseCv.width || ovCv.height !== baseCv.height) {
+              ovCv.width = baseCv.width;
+              ovCv.height = baseCv.height;
+            }
+            const main = ctx;
+            ctx = ovCv.getContext('2d');
+            try {
+              ctx.setTransform(1, 0, 0, 1, 0, 0);
+              ctx.clearRect(0, 0, ovCv.width, ovCv.height);
+              ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+              paintOv();
+            } finally {
+              ctx = main;
+            }
+          }
+        } finally {
+          view.cx = sx;
+          view.cy = sy;
+          view.s = ss;
+          W = sW;
+          H = sH;
+          ovMkSc = 1;
+        }
+        ovKey = ovSeen = '';
+        blitBase(ctx, ovCv);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      } else if (key === ovSeen || ovView === view.cx + ',' + view.cy + ',' + view.s + ',' + cv.width + ',' + cv.height) {
+        /* Version 293：位置が前のコマと同じで中身（震度アイコン・地名の表示など）だけが変わったときも、すぐ画像に描く
+           （以前は変わった最初のコマで直接描き、次のコマで画像に描き直していたため、地名の文字を2回描いていた） */
+        ovMvKey = '';
         if (ovCv.width !== cv.width || ovCv.height !== cv.height) {
           ovCv.width = cv.width;
           ovCv.height = cv.height;
         }
         const main = ctx;
-        ctx = ovCv.getContext('2d');
         try {
+          /* Version 293：震度アイコンが出ている間は、地名だけを別の画像（lbCv）にも持つ。アイコンだけが変わったとき（各地の震度の更新など）は
+             地名の文字を描き直さず、その画像を写してからアイコンを描く */
+          if (icoOn && !(labK === lbKey && lbCv.width === cv.width && lbCv.height === cv.height)) {
+            if (lbCv.width !== cv.width || lbCv.height !== cv.height) {
+              lbCv.width = cv.width;
+              lbCv.height = cv.height;
+            }
+            ctx = lbCv.getContext('2d');
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, lbCv.width, lbCv.height);
+            ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+            paintLab();
+            lbKey = labK;
+          } else if (!icoOn && lbCv.width) {
+            lbCv.width = lbCv.height = 0;
+            lbKey = '';
+          }
+          ctx = ovCv.getContext('2d');
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, ovCv.width, ovCv.height);
+          if (icoOn) ctx.drawImage(lbCv, 0, 0);
           ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-          paintOv();
+          if (icoOn) paintIco();
+          else paintOv();
         } finally {
           ctx = main;
         }
@@ -5360,6 +5442,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ovKey = '';
         paintOv();
       }
+      ovView = view.cx + ',' + view.cy + ',' + view.s + ',' + cv.width + ',' + cv.height;
     }
     /* 津波表示：警報・注意報が出ている予報区に、予想の高さと第1波の予想時刻を書く（重ならない範囲で。Version 105） */
     if (tsuView && sim.tsunami && sim.tsuShown) {
@@ -6136,6 +6219,62 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* Version 286：地震ごとの計算結果を覚えておき、複数の地震のうち一部だけを変えたとき・地震を足したときは、変えていない地震を計算し直さない。
      キーは地震の内容（発生時刻 dt を除く）と、全体のキーと同じ設定。覚えるのは直前の一覧にあった地震だけ（メモリは増えない） */
   let cellEvMemo = new Map();
+  /* Version 293：start の地震ごとの観測点・市区町村の trueAt の覚え（start の説明） */
+  let startTA = new Map(),
+    startTAJob = null;
+  /* 予想を出した後の空き時間に、「地震発生」で使う観測点・市区町村の揺れを先に計算しておく（押したときに止まらないように。結果は start で計算するのと同じ） */
+  function startTAPrefetch() {
+    if (startTAJob) jobCancel(j => j === startTAJob);
+    const sk = cellsSk(),
+      qs = EQS.slice();
+    startTAJob = jobAdd(null, 1e9, () => startTAG(qs, sk), () => (startTAJob = null));
+  }
+  function* startTAG(qs, sk) {
+    const keep = new Set(qs.map(q => (obsOf(q) ? null : cellQk(q, sk))));
+    for (const k of [...startTA.keys()]) if (!keep.has(k)) startTA.delete(k);
+    for (const q of qs) {
+      if (sim) return;
+      if (obsOf(q)) continue;
+      const k = cellQk(q, sk);
+      if (startTA.has(k)) continue;
+      const n = ST.length,
+        m = CITIES.length,
+        T = { tP: new Float64Array(n), tS: new Float64Array(n), I: new Float64Array(n), I0: new Float64Array(n), dur: new Float64Array(n), cI: null, cS: null, cL: null };
+      for (let i = 0; i < n; i++) {
+        if ((i & 63) === 63 && jobLate()) {
+          yield;
+          if (sim) return;
+        }
+        const s = ST[i],
+          r = trueAt(s.lon, s.lat, s.arv || 1, q);
+        T.tP[i] = r.m.tP;
+        T.tS[i] = r.m.tS;
+        T.I[i] = r.I;
+        T.I0[i] = r.I0;
+        T.dur[i] = r.dur;
+      }
+      const cI = new Float64Array(m),
+        cS = new Float64Array(m),
+        cL = new Float64Array(m);
+      for (let i = 0; i < m; i++) {
+        if ((i & 63) === 63 && jobLate()) {
+          yield;
+          if (sim) return;
+        }
+        const c = CITIES[i],
+          r = trueAt(c.lon, c.lat, c.arv, q);
+        cI[i] = r.I;
+        cS[i] = r.m.tS;
+        cL[i] = r.lp;
+      }
+      T.cI = cI;
+      T.cS = cS;
+      T.cL = cL;
+      /* 計算の間に地震・設定が変わっていたら覚えない */
+      if (sim || obsOf(q) || cellQk(q, cellsSk()) !== k) return;
+      startTA.set(k, T);
+    }
+  }
   const qKeyRep = (k, v) => (k === 'dt' ? undefined : v);
   function computeCells() {
     if (!NC) return;
@@ -7442,6 +7581,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         paintHeat(null);
         showLegend(layers.lp ? 'lp' : 'int');
         updatePre();
+        startTAPrefetch();
       });
     }, 60);
     syncUI();
@@ -7864,7 +8004,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 292;
+  const APP_VERSION = 293;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9605,7 +9745,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     let mx = 0,
       mxN = 0;
     for (let r = r0; r <= r1; r++) {
-      if (ns > 1 && jobLate()) yield;
+      /* Version 293：アスペリティの無い断層（ns＝1）でも行ごとに区切る（M9級で1回に約20〜40ms止まっていた。結果は同じ） */
+      if (jobLate()) yield;
       for (let c = c0; c <= c1; c++) {
         if (r >= 0 && c >= 0 && r < SG.h && c < SG.w && !seaG[r * SG.w + c]) continue;
         const lo = SG.lon0 + (c + 0.5) * SG.d,
@@ -9981,6 +10122,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     /* 近くの海岸どうしをなだらかにする（Version 179）：海峡・岬の先で回り込んだ波は数kmで広がるので、近くの点の高さ×exp(−距離/5km)より低くしない（上げるだけ）。
        以前は海峡の内と外で6km離れただけの点が5倍以上違うことがあった。到達時刻は近くの点＋距離÷30m/秒 */
+    /* Version 293：海岸の点の計算の後の仕上げ（近くの点・湾・予報区）も途中で区切る（地震1つで最大30〜70ms止まっていた） */
+    if (jobLate()) yield;
     const anyJS = [...srcJS.values()].some(Boolean),
       H0 = ptH.slice(),
       A0 = ptA.slice();
@@ -10004,6 +10147,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        湾の中の高さの目安：2011年型 約2m（観測点で1〜1.6m）、南海トラフM9.1（内閣府の想定）2.5〜3m、元禄型 約2m、大正関東型 約1m（湾口の外の中央値の0.25〜0.7倍）。
        湾の外で起きた地震では、湾の中の高さをこの値にする（以前の経路の回り込みの計算では、2011年型で1割前後まで下がり、
        相模湾の地震（元禄型・大正関東型）では逆に記録（約2m・約1m）の2〜3倍になっていた） */
+    if (jobLate()) yield;
     for (const B of BAY_TX) {
       const hs = [];
       let Aref = 1e9,
@@ -10064,7 +10208,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       })
       .filter(r => r.cat > 0)
       .sort((a, b) => b.cat - a.cat || b.H - a.H);
-    const OF = tsuOffshore(S, SP, kx, src, ptH, farK);
+    if (jobLate()) yield;
+    const OF = yield* tsuOffshoreG(S, SP, kx, src, ptH, farK);
     return { gen: regs.length > 0, regs, ptH, ptA, ptS, oH: OF.oH, oA: OF.oA, oS: OF.oS, a: S.a, geo: GS, gk, farK };
   }
 
@@ -10247,6 +10392,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     gesture = {
       moved: false,
+      /* Version 293：押したボタン（マウスの右ボタンはタップ扱いにしない） */
+      btn: e.button,
       t0: performance.now(),
       x0: e.offsetX,
       y0: e.offsetY,
@@ -10299,6 +10446,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       !gesture.moved &&
       !gesture.multi &&
       !gesture.lp &&
+      /* Version 293：右クリックで震源・地点を置かない（Windows は右ボタンを離した後に contextmenu が来るため、長押しの印がまだ付いておらず、
+         右クリックで予想の小窓を出すと同時に震源も動いていた） */
+      !(gesture.btn > 0) &&
       ptr.size === 0 &&
       performance.now() - gesture.t0 < LP_MS
     ) {
@@ -10933,12 +11083,38 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       });
     } else {
       evs = EQS.map(mkEv);
+      /* Version 293：観測点・市区町村ごとの揺れ（trueAt）は地震の内容と設定だけで決まるので、地震ごとに覚えて使い回す（startTA）。
+         時刻を戻すたび（最初からやり直す）・同じ地震でもう一度「地震発生」を押したときに、全地震×約3900か所を計算し直していた
+         （8つの地震のシナリオで1回0.5秒以上止まっていた）。覚えるのは今の地震の一覧にある地震だけ。観測の補正がある地震は覚えない */
+      const tsk = cellsSk(),
+        oldTA = startTA;
+      startTA = new Map();
+      const taOf = q => {
+        const k = obsOf(q) ? null : cellQk(q, tsk);
+        let T = k && (startTA.get(k) || oldTA.get(k));
+        if (!T) {
+          const n = ST.length;
+          T = { tP: new Float64Array(n), tS: new Float64Array(n), I: new Float64Array(n), I0: new Float64Array(n), dur: new Float64Array(n), cI: null, cS: null, cL: null };
+          ST.forEach((s, i) => {
+            const r = trueAt(s.lon, s.lat, s.arv || 1, q);
+            T.tP[i] = r.m.tP;
+            T.tS[i] = r.m.tS;
+            T.I[i] = r.I;
+            T.I0[i] = r.I0;
+            T.dur[i] = r.dur;
+          });
+        }
+        if (k) startTA.set(k, T);
+        return T;
+      };
+      const tas = evs.map(e => taOf(e.q));
       for (const e of evs) {
         /* P波の検知時刻：読み取りの遅れと観測点から処理装置までの伝送の遅れ（観測点ごとに約0.1〜0.6秒） */
         const rp = rng(runSeed + e.k * 1009 + 77);
-        const useT = !obsOf(e.q);
+        const useT = !obsOf(e.q),
+          T = tas[e.k];
         ST.forEach((s, i) => {
-          const r = trueAt(s.lon, s.lat, s.arv || 1, e.q),
+          const r = { m: { tP: T.tP[i], tS: T.tS[i] }, I: T.I[i], I0: T.I0[i], dur: T.dur[i] },
             lag = 0.1 + 0.5 * rp(),
             sx = useT && s.type < 2 ? stTerm(i) : 0;
           e.stTP[i] = r.m.tP;
@@ -10962,16 +11138,30 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const cm = evs.map(e => cityMax(cellEv[e.k] && cellEv[e.k].I, false, [e.q]));
       const cl = evs.map(e => cityMax(cellEv[e.k] && cellEv[e.k].Lp, true));
       /* 市区町村の震度＝区域内で最も強く揺れる場所（気象庁の市区町村震度は区域内の観測点の最大） */
+      /* Version 293：市区町村の trueAt も地震ごとに覚える（計算する順は以前と同じ：市区町村ごとに全地震） */
+      const cNew = tas.map(T => !T.cI);
+      for (const T of tas)
+        if (!T.cI) {
+          T.cI = new Float64Array(CITIES.length);
+          T.cS = new Float64Array(CITIES.length);
+          T.cL = new Float64Array(CITIES.length);
+        }
       CITIES.forEach((c, ci) => {
         c.Iq = [];
         c.tSq = [];
         c.lpq = [];
         c.dlq = [];
         for (const e of evs) {
-          const r = trueAt(c.lon, c.lat, c.arv, e.q);
-          c.Iq.push(Math.max(r.I, cm[e.k] ? cm[e.k][ci] : -9));
-          c.tSq.push(e.t0 + r.m.tS);
-          c.lpq.push(Math.max(r.lp, cl[e.k] ? cl[e.k][ci] : 0));
+          const T = tas[e.k];
+          if (cNew[e.k]) {
+            const r = trueAt(c.lon, c.lat, c.arv, e.q);
+            T.cI[ci] = r.I;
+            T.cS[ci] = r.m.tS;
+            T.cL[ci] = r.lp;
+          }
+          c.Iq.push(Math.max(T.cI[ci], cm[e.k] ? cm[e.k][ci] : -9));
+          c.tSq.push(e.t0 + T.cS[ci]);
+          c.lpq.push(Math.max(T.cL[ci], cl[e.k] ? cl[e.k][ci] : 0));
         }
         c.I = c.Ip = -9;
         c.lp = c.lpP = 0;
@@ -14320,6 +14510,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const by = new Map();
     let raw = null;
     for (const [lon, lat] of pts) {
+      if (jobLate()) yield;
       const P = { lon, lat, M, depth: E.depth, strike: q.strike, type: q.type, dip: 45, rup: 'bi' };
       const T = yield* computeTsunamiG(P, false);
       if (T && T.pending) return T;
@@ -14694,15 +14885,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return TS;
   }
   /* 沖合の観測点に届く津波（高さ・到達時間・押し引き）。computeTsunami0 の中で、波源と海の経路が求まった後に呼ぶ */
-  function tsuOffshore(S, SP, kx, src, ptH, farK) {
+  /* Version 293：ジェネレーター（沖合の観測点ごとに区切れる。M9級で1回20〜30ms止まっていた）。結果は同じ */
+  function* tsuOffshoreG(S, SP, kx, src, ptH, farK) {
     const T = tstnInit(),
       n = T.off.length,
       oH = new Float32Array(n),
       oA = new Float32Array(n),
       oS = new Int8Array(n);
-    T.off.forEach((st, j) => {
-      const nd = st.nd;
-      if (nd < 0 || SP.lab[nd] < 0) return;
+    for (let j = 0; j < n; j++) {
+      if ((j & 7) === 7 && jobLate()) yield;
+      const st = T.off[j],
+        nd = st.nd;
+      if (nd < 0 || SP.lab[nd] < 0) continue;
       let D = 1e18;
       for (const q of src) {
         const dx = (st.lon - q[0]) * kx,
@@ -14736,7 +14930,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 沖合の値は、最も近い海岸の津波（検潮所相当）を水深で小さくした値を上限にする（沖合が沿岸より高くならないように） */
       const cH = st.ci >= 0 ? ptH[st.ci] / 1.4 : 0,
         H = Math.min(20, HF * dif, cH > 0 ? cH * Math.min(1, Math.sqrt(Math.sqrt(50 / hs))) : 0.3);
-      if (H < 0.01) return;
+      if (H < 0.01) continue;
       let bestR = Dp,
         bq = q0;
       for (const q of S.arrs) {
@@ -14755,7 +14949,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       oA[j] = tsuTime(bestR + st.dC, ha) - tsuTime(st.dC, ha);
       if (oA[j] > SIM_MAX) oH[j] = 0;
       oS[j] = bq[2] < 0 ? -1 : 1;
-    });
+    }
     return { oH, oA, oS };
   }
   /* ---- 津波の波の広がり（地図の「津波」表示のときだけ描く。Version 184） ----
@@ -14789,7 +14983,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       for (let q = 0; q < add.length; q += 2) F[add[q]] = add[q + 1];
     }
   }
-  function wvPrep() {
+  /* Version 293：ジョブの中で行ごとに区切れるよう、ジェネレーターにした（最初の津波の表示で1回、約80ms止まっていた）。
+     途中で別のジョブが同じ準備を始めても、出来上がるまで wvDc などは入れないので、半端な表を使うことはない */
+  function* wvPrepG() {
     if (wvDc) return;
     const w = SG.w,
       h = SG.h,
@@ -14800,6 +14996,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 海岸（陸の格子）からの距離（km）：2回のなめ（前向き・後ろ向き）の近似 */
     const dxOf = r => SG.d * 111.32 * Math.cos((SG.lat0 + (r + 0.5) * SG.d) * D2R);
     for (let r = 0; r < h; r++) {
+      if ((r & 15) === 15 && jobLate()) yield;
       const dx = dxOf(r),
         dd = Math.hypot(dx, dy);
       for (let c = 0; c < w; c++) {
@@ -14816,6 +15013,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     for (let r = h - 1; r >= 0; r--) {
+      if ((r & 15) === 15 && jobLate()) yield;
       const dx = dxOf(r),
         dd = Math.hypot(dx, dy);
       for (let c = w - 1; c >= 0; c--) {
@@ -14831,10 +15029,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         D[n] = Math.min(v, 3000);
       }
     }
-    wvDc = D;
+    if (jobLate()) yield;
     /* 海岸の陸の格子には隣の海の値を写す（地図の海岸線との間に隙間を作らない。陸の上は描くときに切り抜く） */
     const f = [];
-    for (let r = 0; r < h; r++)
+    for (let r = 0; r < h; r++) {
+      if ((r & 15) === 15 && jobLate()) yield;
       for (let c = 0; c < w; c++) {
         const n = r * w + c;
         if (seaG[n]) continue;
@@ -14849,11 +15048,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
         if (m >= 0) f.push(n, m);
       }
-    wvFill = Int32Array.from(f);
+    }
+    if (jobLate()) yield;
     /* 陸の格子 → 値を借りる海の格子（なければ -1） */
-    wvFillI = new Int32Array(N).fill(-1);
-    for (let k = 0; k < f.length; k += 2) wvFillI[f[k]] = f[k + 1];
-    wvFillGrow(wvFillI, seaG, w, h, 2);
+    const fi = new Int32Array(N).fill(-1);
+    for (let k = 0; k < f.length; k += 2) fi[f[k]] = f[k + 1];
+    wvFillGrow(fi, seaG, w, h, 2);
+    if (wvDc) return; /* 別のジョブが先に作り終えた */
+    wvFill = Int32Array.from(f);
+    wvFillI = fi;
+    wvDc = D;
   }
   /* 波の広がりの表示に使う外洋の水深（m。Version 185）。予報・観測の計算（tsuHmax の3500m）は変えず、表示だけ実際の深さに近づける：
      日本海溝・千島海溝・伊豆小笠原海溝より東の太平洋は約6000m、南海トラフ・南西諸島海溝より外のフィリピン海は約4500m */
@@ -14911,10 +15115,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const WV_ST32 = wvStencil(3),
     WV_ST16 = wvStencil(2);
   /* 箱型のならし（m：使う格子。半径 rad の平均を2回） */
+  /* Version 293：ジョブの中から yield* wvBlurG で呼べば、32行（列）ごとに区切れる（1回で数十ms止まっていた）。結果は wvBlur と同じ */
   function wvBlur(F, w, h, rad, m, pass) {
+    jobDrain(wvBlurG(F, w, h, rad, m, pass));
+  }
+  function* wvBlurG(F, w, h, rad, m, pass) {
     const tmp = new Float32Array(F.length);
     for (let k = 0; k < pass; k++) {
       for (let r = 0; r < h; r++) {
+        if ((r & 31) === 31 && jobLate()) yield;
         let s = 0,
           c0 = 0;
         const o = r * w;
@@ -14927,6 +15136,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
       }
       for (let c = 0; c < w; c++) {
+        if ((c & 31) === 31 && jobLate()) yield;
         let s = 0,
           c0 = 0;
         for (let r = -rad; r < h; r++) {
@@ -15193,7 +15403,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const R = e.tsunami && e.tsunami.gen && e.tsunami.raw,
       GS = R && R.geo;
     if (!GS || !GS.S || !GS.SP || !seaG) return null;
-    wvPrep();
+    yield* wvPrepG();
     const SP = GS.SP,
       src = GS.S.src,
       a = GS.S.a,
@@ -15214,10 +15424,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         HM[n] = fk && hm > 3000 ? Math.max(4500, hm) : hm;
       }
       if (jobLate()) yield;
-      wvBlur(HM, w, h, 4, seaG, 2);
+      yield* wvBlurG(HM, w, h, 4, seaG, 2);
       const sp = new Float32Array(N),
         S = new Float32Array(N);
       for (let n = 0; n < N; n++) {
+        if ((n & 16383) === 16383 && jobLate()) yield;
         const hs = Math.min(HM[n], 30 + 25 * wvDc[n]);
         sp[n] = Math.sqrt(9.8 * Math.max(10, hs));
         /* 浅い所での増幅（グリーンの法則。最大3倍。Version 235 で表にした：反射波・外側の格子でも同じ値を使う） */
@@ -15457,9 +15668,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     if (jobLate()) yield;
     /* 湾・内海の中の長引き：囲まれ具合を近くでならしてから（格子の段で縞の減り方が変わらないように） */
-    wvBlur(enc, w, h, 1, sea, 2);
+    yield* wvBlurG(enc, w, h, 1, sea, 2);
     for (let n = 0; n < N; n++) if (sea[n]) kd[n] = 1 - 0.6 * Math.max(0, Math.min(1, (enc[n] - 0.55) / 0.4));
-    wvBlur(kd, w, h, 1, sea, 1);
+    yield* wvBlurG(kd, w, h, 1, sea, 1);
     return { rc, kd };
   }
   /* 反射波の道のりによる弱まり（海岸の長さ WV_RL km の線から広がる形＋外洋の減衰） */
@@ -15534,7 +15745,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* Version 259：反射波は格子ごとに「跳ね返った海岸の格子」が1つなので、元の海岸が切り替わる所で振幅が急に変わり、海の上に細い線・段が出ていた
        （オホーツク海・日本海など）。ならす回数を増やす（16→48回。外側の格子は 1格子×2回→2格子×3回） */
     if (o.mv) yield* wvDiffuseG(A2, n => has[n] === 1, w, h, 48);
-    else wvBlur(A2, w, h, 2, has, 3);
+    else yield* wvBlurG(A2, w, h, 2, has, 3);
     const { bs, order, nOk } = wvOrder(ta2);
     return nOk ? { ta: ta2, A: A2, D: D2, order, bs } : null;
   }
@@ -15547,6 +15758,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     WVO_C1 = (SG.lon0 + SG.w * SG.d - WVO.lon0) / WVO.d,
     WVO_R0 = (SG.lat0 - WVO.lat0) / WVO.d,
     WVO_R1 = (SG.lat0 + SG.h * SG.d - WVO.lat0) / WVO.d;
+  const WVO_HM = [null, null];
   function* wvBuildOutG(R, src, a, taIn, AIn, DkIn, SIn, RfIn, Tp, spIn) {
     if (!wvOS) wvOS = yield* wvPrepOG();
     const OS = wvOS,
@@ -15558,9 +15770,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       Bs = new Float32Array(N),
       Dk = new Float32Array(N),
       L = new Int32Array(N).fill(-1),
-      sp = new Float32Array(N),
-      HM = new Float32Array(N),
-      S = new Float32Array(N),
       inSG = (r, c) => c >= WVO_C0 && c < WVO_C1 && r >= WVO_R0 && r < WVO_R1,
       rowDx = r => d * 111.32 * Math.cos((WVO.lat0 + (r + 0.5) * d) * D2R),
       dy = d * 110.57,
@@ -15568,25 +15777,38 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       latOf = m => WVO.lat0 + (((m / w) | 0) + 0.5) * d,
       /* 波源からの道のり x での弱まり（SG の中と同じ式） */
       f = x => Math.sqrt(a / (a + x)) / (1 + x / 800);
-    /* 水深（SG の中と同じ。海溝の線がない緯度は5000m）をならす。SG の縁で波の速さが変わらないよう、SG の中と同じ関数（Version 198） */
-    for (let r = 0; r < h; r++) {
-      if ((r & 15) === 15 && jobLate()) yield;
-      const lat = WVO.lat0 + (r + 0.5) * d;
-      for (let c = 0; c < w; c++) {
-        const lon = WVO.lon0 + (c + 0.5) * d;
-        let hm = lat >= 9.5 && lat <= 55.5 ? wvDepth(lon, lat) : 5000;
-        if (hm < 3000) hm = 3500;
-        if (R.farK && hm > 3000) hm = Math.max(4500, hm);
-        HM[r * w + c] = hm;
+    /* Version 293：外側の格子の水深・波の速さ・浅い所での増幅は地震によらない（遠地かどうか R.farK だけで決まる）ので、作ったら使い回す（SG の中の WV_HM と同じ。
+       以前は外側の波を作るたびに約14万格子の水深を引き、ならし直していた） */
+    const fk = R.farK ? 1 : 0;
+    if (!WVO_HM[fk]) {
+      const HM = new Float32Array(N),
+        sp = new Float32Array(N),
+        S = new Float32Array(N);
+      /* 水深（SG の中と同じ。海溝の線がない緯度は5000m）をならす。SG の縁で波の速さが変わらないよう、SG の中と同じ関数（Version 198） */
+      for (let r = 0; r < h; r++) {
+        if ((r & 15) === 15 && jobLate()) yield;
+        const lat = WVO.lat0 + (r + 0.5) * d;
+        for (let c = 0; c < w; c++) {
+          const lon = WVO.lon0 + (c + 0.5) * d;
+          let hm = lat >= 9.5 && lat <= 55.5 ? wvDepth(lon, lat) : 5000;
+          if (hm < 3000) hm = 3500;
+          if (fk && hm > 3000) hm = Math.max(4500, hm);
+          HM[r * w + c] = hm;
+        }
       }
+      yield* wvBlurG(HM, w, h, 2, null, 2);
+      /* 海岸近くの陸棚（海岸からの距離で浅く。SG の中と同じ形）：以前は外側の格子はすべて深い外洋で、カムチャツカなどの沿岸で波が速すぎ、SG の縁で縞がずれていた（Version 235） */
+      for (let n = 0; n < N; n++) {
+        if ((n & 16383) === 16383 && jobLate()) yield;
+        const hs = Math.min(HM[n], 30 + 25 * OS.dc[n]);
+        sp[n] = Math.sqrt(9.8 * Math.max(10, hs));
+        S[n] = Math.min(3, Math.sqrt(Math.sqrt(HM[n] / Math.max(10, hs))));
+      }
+      if (jobLate()) yield;
+      WVO_HM[fk] = { sp, S };
     }
-    wvBlur(HM, w, h, 2, null, 2);
-    /* 海岸近くの陸棚（海岸からの距離で浅く。SG の中と同じ形）：以前は外側の格子はすべて深い外洋で、カムチャツカなどの沿岸で波が速すぎ、SG の縁で縞がずれていた（Version 235） */
-    for (let n = 0; n < N; n++) {
-      const hs = Math.min(HM[n], 30 + 25 * OS.dc[n]);
-      sp[n] = Math.sqrt(9.8 * Math.max(10, hs));
-      S[n] = Math.min(3, Math.sqrt(Math.sqrt(HM[n] / Math.max(10, hs))));
-    }
+    const sp = WVO_HM[fk].sp,
+      S = WVO_HM[fk].S;
     if (jobLate()) yield;
     /* SG の縁の海の格子から、すぐ外の粗い格子へ種を置く（Version 235）。
        以前は SG の中の細かい格子を、それを含む粗い格子（SG と重なる）に集めてから広げていたため、粗い格子が海峡・岬をまたぐ所（カムチャツカの南端など）で
@@ -15732,7 +15954,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       for (let k = 0; k < keep.length; k += 2) F[keep[k]] = keep[k + 1];
     };
     ringMix(A, has, taIn, AIn, ta2);
-    wvBlur(A, w, h, 1, has, 2);
+    yield* wvBlurG(A, w, h, 1, has, 2);
     /* Version 259：外側の格子の到達時刻もならす（以前はならしておらず、0.25度の最短経路の段で縞がぎざぎざだった。SG の中は wvDiffuseG で6回）。
        SG の縁から6格子以内は ringMix で SG の値に合わせてあるので、ならさない（縁で縞がずれないように） */
     wvBlurOut(ta2, has);
@@ -15821,7 +16043,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (jobLate()) yield;
     const sea = new Uint8Array(N),
       okO = new Uint8Array(N);
-    for (let r = 0; r < h; r++)
+    for (let r = 0; r < h; r++) {
+      if ((r & 15) === 15 && jobLate()) yield;
       for (let c = 0; c < w; c++) {
         const m = r * w + c;
         if (c >= WVO_C0 && c < WVO_C1 && r >= WVO_R0 && r < WVO_R1) {
@@ -15835,9 +16058,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         sea[m] = n >= 2 ? 1 : 0;
         okO[m] = sea[m];
       }
+    }
     /* 海岸の陸の格子は隣の海の格子の値を借りて描く（地図の海岸線との間に隙間を作らない。陸の上は地図の陸で隠れる） */
     const fill = new Int32Array(N).fill(-1);
-    for (let r = 0; r < h; r++)
+    for (let r = 0; r < h; r++) {
+      if ((r & 15) === 15 && jobLate()) yield;
       for (let c = 0; c < w; c++) {
         const m = r * w + c;
         if (sea[m]) continue;
@@ -15849,6 +16074,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           break;
         }
       }
+    }
     wvFillGrow(fill, sea, w, h, 2);
     if (jobLate()) yield;
     /* 海岸からの距離（km）：2回のなめの近似（wvPrep と同じ） */
@@ -15857,6 +16083,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       dxOf = r => d * 111.32 * Math.cos((WVO.lat0 + (r + 0.5) * d) * D2R);
     for (let n = 0; n < N; n++) dc[n] = sea[n] ? 1e9 : 0;
     for (let r = 0; r < h; r++) {
+      if ((r & 15) === 15 && jobLate()) yield;
       const dx = dxOf(r),
         dd = Math.hypot(dx, dyk);
       for (let c = 0; c < w; c++) {
@@ -15873,6 +16100,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     for (let r = h - 1; r >= 0; r--) {
+      if ((r & 15) === 15 && jobLate()) yield;
       const dx = dxOf(r),
         dd = Math.hypot(dx, dyk);
       for (let c = w - 1; c >= 0; c--) {
