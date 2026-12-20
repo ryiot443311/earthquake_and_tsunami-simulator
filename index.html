@@ -252,6 +252,7 @@ header.top h1 {
 /* ===== TV screen ===== */
 .tv {
   position: relative;
+  -webkit-touch-callout: none;
   width: 100%;
   max-width: 100%;
   aspect-ratio: 16/9;
@@ -2478,6 +2479,18 @@ html, body { overflow-x: hidden; overflow-x: clip; }
   .seekrow .skst, .seekrow #skNext { order: 3; flex: 1 1 0; min-width: 0; padding: 7px 2px; }
 }
 /* ===== Version 262：おすすめの体験（2b）・室内の被害のまとめ（3a）・レポート（5b） ===== */
+/* Version 292：地図の長押し（PCは右クリック）で出す、その場所の予想震度と揺れが届くまでの秒数 */
+#probe { position: absolute; z-index: 30; left: 0; top: 0; transform: translate(-50%, calc(-100% - 12px)); display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; max-width: min(300px, 92%); border: 1px solid var(--line2); border-radius: 10px; background: rgba(11, 20, 36, 0.94); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); color: var(--fg); font-family: var(--ui); font-size: 0.85rem; line-height: 1.4; }
+#probe[hidden] { display: none; }
+#probe::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: rgba(11, 20, 36, 0.94); border-right: 1px solid var(--line2); border-bottom: 1px solid var(--line2); }
+#probe.below { transform: translate(-50%, 12px); }
+#probe.below::after { top: -7px; bottom: auto; transform: rotate(225deg); }
+#probe .pbh { display: flex; align-items: center; gap: 6px; }
+#probe .pbn { flex: 1; color: var(--muted); font-size: 0.78rem; }
+#probe .pbx { min-width: 28px; min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
+#probe .pbv { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+#probe .pbi { padding: 1px 8px; border-radius: 5px; font-weight: 700; }
+#probe .pbs { min-height: 34px; padding: 4px 10px; font-size: 0.82rem; }
 .qk { position: absolute; left: 50%; bottom: calc(2.4 * var(--u) + 30px); transform: translateX(-50%); z-index: 9; width: min(560px, 94%); padding: 8px 10px 10px; border: 1px solid var(--line2); border-radius: 10px; background: rgba(11, 20, 36, 0.92); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); font-family: var(--ui); }
 .qk .qh { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 0.85rem; font-weight: 700; color: var(--fg); }
 .qk .qh span { flex: 1; }
@@ -2703,6 +2716,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         <div class="ov legend" id="legend"></div>
         <div class="ov wmark" id="wmark" aria-hidden="true">SIMULATION｜模擬情報</div>
         <div class="pipslot" id="pipslot"></div>
+        <div id="probe" role="dialog" aria-label="この場所の予想" hidden><div class="pbh"><span class="pbn" id="probeN"></span><button type="button" class="pbx" id="probeX" aria-label="閉じる">✕</button></div><div class="pbv" id="probeV"></div><button type="button" class="pbs" id="probeSite">ここを揺れを見る地点にする</button></div>
         <div class="qk" id="qk" role="region" aria-label="おすすめの体験" hidden><div class="qh"><span>おすすめの体験（押すとすぐ始まります）</span><button type="button" class="qx" id="qkX" aria-label="おすすめの体験を閉じる">✕</button></div><div class="qg" id="qkG"></div></div>
       </div>
 
@@ -2743,7 +2757,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         <span class="stime" id="stime">0:00 / 0:00</span>
       </div>
       <div class="tlrow" id="tlRow" role="group" aria-label="主な出来事の時刻へ移動" hidden></div>
-      <div class="hintline" id="hint">地図をタップして震源を置きます。ドラッグで移動、ピンチ・ホイールで拡大。</div>
+      <div class="hintline" id="hint">地図をタップして震源を置きます。長押し（右クリック）でその場所の予想震度。ドラッグで移動、ピンチ・ホイールで拡大。</div>
     </section>
 
     <aside class="side">
@@ -6150,6 +6164,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         old.delete(qk);
         o.t0 = (q.dt || 0) - base;
         E = o;
+        /* Version 292：観測の補正が外れた地震（直近の地震の震源などを変えた）に古い補正の格子を残さない（cellEvOne と同じ。Worker の結果を使うときも外す） */
+        obsG.delete(q);
       } else E = cellEvOne(q, base);
       if (qk && !cellEvMemo.has(qk)) cellEvMemo.set(qk, E);
       for (let i = 0; i < NC; i++) {
@@ -6163,6 +6179,38 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 1つの地震の、全セルの震度・長周期・到達時刻・揺れの長さ */
   function cellEvOne(q, base) {
+    {
+      /* Version 292：観測の補正がある地震（直近の地震）も、補正の前までは Worker で計算済みならそれを使う（cellCoreMemo。1回使ったら捨てる） */
+      const ck = cellCoreMemo.size ? 'o|' + cellQk(q, cellsSk()) : '',
+        pre = ck && cellCoreMemo.get(ck);
+      let E;
+      if (pre) {
+        cellCoreMemo.delete(ck);
+        pre.t0 = (q.dt || 0) - base;
+        E = pre;
+      } else E = cellEvCore(q, base);
+      /* 実際の観測震度への補正（Version 186） */
+      obsG.delete(q);
+      const ob = obsOf(q);
+      if (ob) {
+        const g = obsBuild(q, ob, E.I);
+        if (g) {
+          obsG.set(q, g);
+          for (let i = 0; i < NC; i++) {
+            const e = g.exK.get(i),
+              a = e !== undefined ? e : obsGrid(g, cellLon[i], cellLat[i]);
+            if (a) {
+              E.I[i] += a;
+              E.Lp[i] *= Math.pow(10, a * 0.38);
+            }
+          }
+        }
+      }
+      return E;
+    }
+  }
+  /* Version 292：観測の補正の前までの計算（画面に触れないので、裏側の別処理 Web Worker でも同じコードを動かす。cellWk を参照） */
+  function cellEvCore(q, base) {
     {
       const E = {
         I: new Float32Array(NC),
@@ -6226,25 +6274,161 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         E.TP[i] = m.tP;
         E.Dur[i] = du;
       }
-      /* 実際の観測震度への補正（Version 186） */
-      obsG.delete(q);
-      const ob = obsOf(q);
-      if (ob) {
-        const g = obsBuild(q, ob, E.I);
-        if (g) {
-          obsG.set(q, g);
-          for (let i = 0; i < NC; i++) {
-            const e = g.exK.get(i),
-              a = e !== undefined ? e : obsGrid(g, cellLon[i], cellLat[i]);
-            if (a) {
-              E.I[i] += a;
-              E.Lp[i] *= Math.pow(10, a * 0.38);
-            }
-          }
-        }
-      }
       return E;
     }
+  }
+  /* ===== Version 292：震度の計算（cellEvCore）を裏側の別処理（Web Worker）で動かす =====
+     地震を変えたときの予想（computeCells）は、地震1つで約10万の格子を計算するので、スマホでは1秒以上画面が止まることがあった。
+     同じ関数のソース（Function.prototype.toString）と同じデータで Worker を作り（blob: の URL。アーティファクトの枠でも github.io でも使える）、
+     地震ごとの結果（Float32Array）を受け取って computeCells の地震ごとの覚え（cellEvMemo）に入れる。computeCells はそれを組み合わせるだけになる。
+     同じコードを同じ順で計算するので結果は同じ。Worker を作れない・エラーになる・最初の答えが来ない環境では、今までどおりその場で計算する。
+     cellEvCore が使う関数・定数を増やしたときは、下の一覧にも足す（test/simulation.test.js の「Worker の一覧」で確かめる） */
+  const WK_FN = [
+    cellEvCore, swAt, gcKm, durOf, cornerF, iFromLogV, lpNear, lpFar, siteLogLP, siteLog, farAdj, pgvBase, aspTerm, aspG, metrics, vS, vP, geo,
+    sRange, rupOf, qRnd, fwrOf, fLen, faultLen, dipOf, aspCover, aspRects, aspRnd, aspDb, arcAdj, arcSide, arcSide0, cellArcAt, dirTerm, mwRaw,
+    swCheck, nearCity, kmDist, basinW, lpMk, cellBasin, cellNoise, noiseAt, vnoise, hash2
+  ];
+  /* 値を渡す定数（構造化複製で送る）。関数の定数（clamp01）はソースで渡す */
+  const wkVals = () => ({
+    BL_SHAPE, D2R, LPK, NL, FAR_X1, FAR_K, FAR_X0, TYPE_D, VR, HW_A, DIR_A, DIP_RND, WMAX, DIP, ST, ASP_M1, ASP_LP, ASP_SP, ASP_D, ASP_F,
+    ASP_DB, ASP_NANKAI_S, ASP_M0, VF, MW_CR, MW_K, FAR_KM, CITIES, BASIN
+  });
+  function cellWkSrc() {
+    const vn = Object.keys(wkVals());
+    return (
+      "'use strict';\n" +
+      "let cfg = null, NC = 0, cellLon = null, cellLat = null, cellArv = null, cellTopo = null, cellArcD = null, cellArcL = null, cellNz = null, cellNzKey = '', cellBs = null;\n" +
+      'const arcMemo = new Map(), swMemo = new Map(), ASP_OUT = [0, 0];\n' +
+      'const clamp01 = ' + clamp01 + ';\n' +
+      'let ' + vn.join(', ') + ';\n' +
+      WK_FN.map(f => String(f)).join('\n') +
+      '\nonmessage = e => {\n' +
+      '  const d = e.data;\n' +
+      '  if (d.init) {\n' +
+      vn.map(n => '    ' + n + ' = d.init.' + n + ';\n').join('') +
+      '    NC = d.NC; cellLon = d.lon; cellLat = d.lat; cellArv = d.arv; cellTopo = d.topo;\n' +
+      '    postMessage({ ready: 1 });\n' +
+      '    return;\n' +
+      '  }\n' +
+      '  try {\n' +
+      '    cfg = d.cfg;\n' +
+      '    const out = [], tr = [];\n' +
+      '    for (const q of d.qs) {\n' +
+      '      const E = cellEvCore(q, 0);\n' +
+      '      out.push(E);\n' +
+      '      tr.push(E.I.buffer, E.TS.buffer, E.TP.buffer, E.Dur.buffer, E.Lp.buffer);\n' +
+      '    }\n' +
+      '    postMessage({ id: d.id, E: out }, tr);\n' +
+      '  } catch (err) {\n' +
+      '    postMessage({ id: d.id, err: String(err && err.stack || err) });\n' +
+      '  }\n' +
+      '};\n'
+    );
+  }
+  /* w：Worker、off：使わない（作れない・壊れた）、ok：Worker が動き始めた（最初の合図が来た）、run：計算中の依頼、wait：その後に送る依頼（最新の1つだけ）、id：依頼の番号 */
+  const cellWk = { w: null, off: false, ok: false, run: null, wait: null, id: 0, url: '' };
+  /* 観測の補正がある地震の、補正の前までの結果（キーは 'o|'＋地震ごとの覚えのキー） */
+  const cellCoreMemo = new Map();
+  function cellWkInit() {
+    if (cellWk.w || cellWk.off) return cellWk.w;
+    try {
+      if (typeof Worker !== 'function' || typeof Blob !== 'function' || !window.URL || !URL.createObjectURL) throw 0;
+      cellWk.url = URL.createObjectURL(new Blob([cellWkSrc()], { type: 'text/javascript' }));
+      const w = new Worker(cellWk.url);
+      w.onmessage = cellWkMsg;
+      w.onerror = e => {
+        if (e && e.preventDefault) e.preventDefault();
+        cellWkFail();
+      };
+      w.postMessage({ init: wkVals(), NC, lon: cellLon, lat: cellLat, arv: cellArv, topo: cellTopo });
+      cellWk.w = w;
+    } catch (e) {
+      cellWkFail();
+    }
+    return cellWk.w;
+  }
+  /* Worker をやめ、待っている依頼はその場の計算で済ませる */
+  function cellWkFail() {
+    cellWk.off = true;
+    if (cellWk.w) {
+      try {
+        cellWk.w.terminate();
+      } catch (e) {}
+      cellWk.w = null;
+    }
+    if (cellWk.url) {
+      try {
+        URL.revokeObjectURL(cellWk.url);
+      } catch (e) {}
+      cellWk.url = '';
+    }
+    const r = cellWk.wait || cellWk.run;
+    cellWk.run = cellWk.wait = null;
+    if (r) r.done();
+  }
+  /* 震度の計算が使う設定のキーと、地震ごとの覚えのキー（computeCells と同じ） */
+  const cellsSk = () => JSON.stringify([cfg.nl, cfg.sigma, cfg.seed, cfg.bias, cfg.arc]);
+  const cellQk = (q, sk) => NC + '|' + JSON.stringify(q, qKeyRep) + '|' + sk;
+  /* 予想の表示用：まだ覚えていない地震の計算を Worker に頼み、届いたら done()（computeCells は覚えから組み立てるだけになる）。
+     Worker が使えないとき・頼むものが無いときは done() をすぐ呼ぶ（computeCells がその場で計算する）。新しい依頼が来たら古い依頼の done は呼ばない */
+  function cellsAsync(done) {
+    const id = ++cellWk.id;
+    if (!NC || cellWk.off || (cellsFake && !(sim && sim.fake))) return done();
+    const sk = cellsSk(),
+      need = [];
+    for (const q of EQS) {
+      const ob = !!obsOf(q),
+        qk = (ob ? 'o|' : '') + cellQk(q, sk);
+      if (!(ob ? cellCoreMemo : cellEvMemo).has(qk) && !need.some(n => n.qk === qk)) need.push({ qk, q, ob });
+    }
+    if (!need.length || !cellWkInit()) return done();
+    const req = { id, need, done };
+    if (cellWk.run) {
+      cellWk.wait = req;
+      return;
+    }
+    cellWkSend(req);
+  }
+  function cellWkSend(req) {
+    try {
+      cellWk.w.postMessage({ id: req.id, cfg, qs: req.need.map(n => n.q) });
+    } catch (e) {
+      /* 送れない地震（複製できない値など）はその場で計算する */
+      req.done();
+      return;
+    }
+    cellWk.run = req;
+    /* Worker が動き始めた合図が来ないとき（Worker が動かない環境）は、その場の計算に切り替える */
+    if (!cellWk.ok)
+      setTimeout(() => {
+        if (!cellWk.ok && cellWk.run === req) cellWkFail();
+      }, 8000);
+  }
+  function cellWkMsg(e) {
+    const d = e.data,
+      req = cellWk.run;
+    if (d.ready) {
+      cellWk.ok = true;
+      return;
+    }
+    if (!req || d.id !== req.id) return;
+    if (d.err) {
+      cellWkFail();
+      return;
+    }
+    cellWk.run = null;
+    /* いまの地震の一覧にあるものだけ覚える（別の地震に変わった後に届いた古い結果は捨てる） */
+    const sk = cellsSk(),
+      cur = new Set(EQS.map(q => (obsOf(q) ? 'o|' : '') + cellQk(q, sk)));
+    for (const k of cellCoreMemo.keys()) if (!cur.has(k)) cellCoreMemo.delete(k);
+    req.need.forEach((n, i) => {
+      const M = n.ob ? cellCoreMemo : cellEvMemo;
+      if (cur.has(n.qk) && !M.has(n.qk)) M.set(n.qk, d.E[i]);
+    });
+    const nx = cellWk.wait;
+    cellWk.wait = null;
+    if (nx) cellsAsync(nx.done);
+    else if (req.id === cellWk.id) req.done();
   }
   function paintLp() {
     if (!cellLp) return;
@@ -7246,14 +7430,19 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function preview() {
     obsCutNote();
     recMark();
+    probeHide();
     if (sim) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
       if (sim) return;
-      computeCells();
-      paintHeat(null);
-      showLegend(layers.lp ? 'lp' : 'int');
-      updatePre();
+      /* Version 292：重い震度の計算は Worker で済ませてから描く（その間も画面は動く） */
+      cellsAsync(() => {
+        if (sim) return;
+        computeCells();
+        paintHeat(null);
+        showLegend(layers.lp ? 'lp' : 'int');
+        updatePre();
+      });
     }, 60);
     syncUI();
     if (!RM.playing) {
@@ -7675,7 +7864,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* Version 268：出典の「確認中」の行を消す（CREDITS.md に合わせる） */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 291;
+  const APP_VERSION = 292;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9904,6 +10093,29 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return ts;
   }
   /* 震源タブの「この震源での予想」 */
+  /* Version 292：市区町村ごとの、地震ごとの予想（trueAt の震度と長周期）。観測の補正が無い地震は、地震ごとの覚え（cellEvMemo の E.cI・E.cL）に
+     置いて使い回す。以前は予想を出し直すたび（津波の予想が終わったとき・複数の地震の1つを変えたときも）全地震×約1900か所を計算していた。
+     Worker では計算しない：trueAt が使う前弧・背弧の覚え（arcSide の arcMemo）は近い地点の値を使い回すので、計算する順でごくわずかに値が変わるため */
+  function cityQ() {
+    const sk = cellsSk();
+    return EQS.map(q => {
+      const E = obsOf(q) ? null : cellEvMemo.get(cellQk(q, sk));
+      if (E && E.cI) return { I: E.cI, L: E.cL };
+      const n = CITIES.length,
+        I = new Float64Array(n),
+        L = new Float64Array(n);
+      CITIES.forEach((c, i) => {
+        const r = trueAt(c.lon, c.lat, c.arv, q);
+        I[i] = r.I;
+        L[i] = r.lp;
+      });
+      if (E) {
+        E.cI = I;
+        E.cL = L;
+      }
+      return { I, L };
+    });
+  }
   function updatePre() {
     if (!cellI) return;
     let mx = -9,
@@ -9911,11 +10123,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       lpMax = 0;
     const seen = new Set();
     const cmI = cityMax(cellI),
-      cmL = cityMax(cellLp, true);
+      cmL = cityMax(cellLp, true),
+      CQ = cityQ();
     CITIES.forEach((c, ci) => {
-      const r = trueAll(c.lon, c.lat, c.arv),
-        I = Math.max(r.I, cmI ? cmI[ci] : -9),
-        lp = Math.max(r.lp, cmL ? cmL[ci] : 0);
+      /* trueAll と同じ（地震の順に最大）。Version 292：地震ごとの値は cityQ で覚えたものを使う */
+      let rI = -9,
+        rL = 0;
+      for (const a of CQ) {
+        if (a.I[ci] > rI) rI = a.I[ci];
+        if (a.L[ci] > rL) rL = a.L[ci];
+      }
+      const I = Math.max(rI, cmI ? cmI[ci] : -9),
+        lp = Math.max(rL, cmL ? cmL[ci] : 0);
       if (I > mx) mx = I;
       if (I >= 4.5 && !seen.has(c.area)) {
         seen.add(c.area);
@@ -9991,7 +10210,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const ptr = new Map();
   let gesture = null;
   /* 地図の上のボタン類は地図の操作（ドラッグ・タップ）に取り込まない。「震度｜津波」の切替（.isw）と縦テロップの閉じるボタン（.vx）が抜けていて押せなかった（Version 124） */
-  const onOv = e => e.target.closest && e.target.closest('#room3d,#info,#tsu,.esw,.isw,.vx,#qk');
+  const onOv = e => e.target.closest && e.target.closest('#room3d,#info,#tsu,.esw,.isw,.vx,#qk,#probe');
   /* スマホ：地図の下の説明文は、一度操作したら消す（「揺れを見る地点」を選んだときは次の操作まで出す） */
   let hintSeen = false;
   try {
@@ -10011,8 +10230,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   tv.addEventListener('pointerdown', () => hintOff(true));
   tv.addEventListener('pointerdown', e => {
     if (onOv(e)) return;
+    probeHide();
     tv.setPointerCapture(e.pointerId);
     ptr.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    clearTimeout(lpTimer);
+    /* Version 292：動かさずに約0.5秒押し続けたら（長押し）、その場所の予想震度と揺れが届くまでの秒数を出す。マウスの右ボタンは contextmenu で出す */
+    if (ptr.size === 1 && e.button === 0) {
+      const x = e.offsetX,
+        y = e.offsetY;
+      lpTimer = setTimeout(() => {
+        if (gesture && !gesture.moved && !gesture.multi && ptr.size === 1) {
+          gesture.lp = true;
+          probeShow(x, y);
+        }
+      }, LP_MS);
+    }
     gesture = {
       moved: false,
       t0: performance.now(),
@@ -10048,7 +10280,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const dx = e.offsetX - gesture.x0,
       dy = e.offsetY - gesture.y0;
     if (Math.hypot(dx, dy) > 6) gesture.moved = true;
-    if (gesture.moved) autoView.on = false;
+    if (gesture.moved) {
+      autoView.on = false;
+      clearTimeout(lpTimer);
+    }
     if (gesture.moved && !gesture.multi) {
       [view.cx, view.cy] = panTo(view.cx, view.cy, gesture.cx - dx / view.s, gesture.cy - dy / view.s);
       manualMove();
@@ -10058,12 +10293,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function endPtr(e) {
     if (!ptr.has(e.pointerId)) return;
     ptr.delete(e.pointerId);
+    clearTimeout(lpTimer);
     if (
       gesture &&
       !gesture.moved &&
       !gesture.multi &&
+      !gesture.lp &&
       ptr.size === 0 &&
-      performance.now() - gesture.t0 < 500
+      performance.now() - gesture.t0 < LP_MS
     ) {
       const [X, Y] = toWorld(e.offsetX, e.offsetY);
       if (tapMode === 'site') {
@@ -10084,6 +10321,100 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   tv.addEventListener('pointerup', endPtr);
   tv.addEventListener('pointercancel', endPtr);
+  /* ===== Version 292：地図の長押し・右クリック：その場所の予想震度と、揺れが届くまでの秒数。「ここを揺れを見る地点にする」で地点にできる =====
+     値は「揺れを見る地点」の欄と同じ計算（trueAt：全ての地震で最も強い揺れ）。秒数はその地震の発生からS波（遠地の巨大地震は表面波）が届くまで。
+     地図を動かす・地震を変える・✕・Esc で閉じる。地図の位置に付いて動く */
+  const LP_MS = 500;
+  let lpTimer = 0,
+    probeAt = null;
+  function probeShow(x, y) {
+    const [X, Y] = toWorld(x, y),
+      lon = +(X / K).toFixed(3),
+      lat = +(-Y).toFixed(3);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+    /* スマホの長押しは contextmenu も来ることがある：同じ場所で出したばかりなら何もしない */
+    if (probeAt && !$('probe').hidden && Math.abs(probeAt.x - x) < 8 && Math.abs(probeAt.y - y) < 8) return;
+    const arv = siteArv(lon, lat);
+    let I = -9,
+      tS = 0,
+      k = 0;
+    EQS.forEach((q, i) => {
+      const r = trueAt(lon, lat, arv || 1, q);
+      if (r.I > I) {
+        I = r.I;
+        tS = r.m.tS;
+        k = i;
+      }
+    });
+    const c = cls(I),
+      n = nearestArea(lon, lat),
+      ch = document.createElement('span'),
+      sec = !Number.isFinite(tS) ? '' : tS < 1 ? '1秒未満' : '約' + Math.round(tS) + '秒';
+    $('probeN').textContent = (arv ? n.area.name + '付近' : (epiArea(lon, lat) || prefName[n.area.pref] + '沖') + '（海上）') + '・予想';
+    ch.className = 'pbi';
+    ch.textContent = c ? '震度' + CLS_LABEL[c] : '震度0';
+    ch.style.background = CLS_COLOR[c] || '#2a3a55';
+    ch.style.color = c ? CLS_TXT[c] : '#cfd8e6';
+    const tx = document.createElement('span');
+    tx.textContent = sec ? (EQS.length > 1 ? QNUM[k] + 'の発生から' : '発生から') + '揺れが届くまで ' + sec : '';
+    $('probeV').replaceChildren(ch, tx);
+    const b = $('probeSite');
+    b.hidden = !!(sim && sim.running);
+    b.disabled = false;
+    b.textContent = 'ここを揺れを見る地点にする';
+    probeAt = { x, y, X, Y, lon, lat, s: '', vx: NaN };
+    $('probe').hidden = false;
+    probePos();
+  }
+  function probeHide() {
+    if (probeAt) {
+      probeAt = null;
+      $('probe').hidden = true;
+    }
+  }
+  /* 地図の位置に付けて置く（地図が動いたときだけ置き直す）。地図の外へ出たら閉じる。上に余裕が無ければ下に出す */
+  function probePos() {
+    const a = probeAt;
+    if (!a) return;
+    if (a.vx === view.cx && a.vy === view.cy && a.vs === view.s && a.W === W && a.H === H) return;
+    a.vx = view.cx;
+    a.vy = view.cy;
+    a.vs = view.s;
+    a.W = W;
+    a.H = H;
+    const [x, y] = toScreen(a.X, a.Y);
+    if (!(x >= 0 && x <= W && y >= 0 && y <= H)) return probeHide();
+    const el = $('probe'),
+      w = el.offsetWidth || 220,
+      h = el.offsetHeight || 90;
+    el.classList.toggle('below', y < h + 18);
+    el.style.left = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x)) + 'px';
+    el.style.top = y + 'px';
+  }
+  tv.addEventListener('contextmenu', e => {
+    if (onOv(e)) return;
+    e.preventDefault();
+    if (gesture && gesture.moved) return;
+    clearTimeout(lpTimer);
+    if (gesture) gesture.lp = true;
+    probeShow(e.offsetX, e.offsetY);
+  });
+  $('probeX').onclick = probeHide;
+  $('probeSite').onclick = () => {
+    const a = probeAt;
+    if (!a || (sim && sim.running)) return;
+    SITE.lon = a.lon;
+    SITE.lat = a.lat;
+    siteChanged();
+    saveSite();
+    const b = $('probeSite');
+    b.textContent = '揺れを見る地点にしました';
+    b.disabled = true;
+    setTimeout(() => probeAt === a && probeHide(), 1500);
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && probeAt) probeHide();
+  });
   /* 地図を動かせる範囲（Version 158）：手で動かすとき（ドラッグ・ズーム）、画面の中心は日本の陸・島（市区町村と南鳥島・沖ノ鳥島）から2000km以内。
      縮小の限度は変えない。自動で震央へ寄せるとき（遠地地震など）は制限しない。範囲の外にいるときは、近づく向きには動かせる */
   const PAN_KM = 2000;
@@ -17038,6 +17369,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       } else if (insetDark(nb) !== insetDk) drawInset();
     }
     syncSeek();
+    if (probeAt) probePos();
     roomFrame(dt);
     /* スマホ等は、シミュレーションの進行だけによる地図の描き直しを毎秒約30回に抑える（操作中の描き直しは間引かない。Version 103） */
     if (simDirty && !dirty && (!MAP_LOWP || now - lastMapDraw >= 31 || now < lastMapDraw)) dirty = true;
@@ -25800,7 +26132,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       $('hint').textContent =
         m === 'site'
           ? '地図をタップすると「揺れを見る地点」（家の印）が移動します。室内の揺れタブで確認できます。'
-          : '地図をタップして震源を置きます。ドラッグで移動、ピンチ・ホイールで拡大。表示中の色は想定震度です。';
+          : '地図をタップして震源を置きます。長押し（右クリック）でその場所の予想震度。ドラッグで移動、ピンチ・ホイールで拡大。表示中の色は想定震度です。';
   }
   $('tapEpi').onclick = () => setTapMode('epi');
   $('tapSite').onclick = () => {
