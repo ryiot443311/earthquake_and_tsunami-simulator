@@ -271,3 +271,61 @@ test('selectK・jmaI：並べ替えたときの k 番目と同じ値（Version 2
     if (n > m) assert.equal(S.jmaI(a, DT), 2 * Math.log10(Math.max(1e-9, s[n - m])) + 0.94);
   }
 });
+
+test('Worker の一覧（Version 292）：WK_FN の関数と wkVals の定数だけで cellEvCore が動く', () => {
+  /* 裏側の別処理（Web Worker）には index.html の WK_FN・wkVals に書いた関数・定数しか渡らない。
+     cellEvCore が一覧に無い名前を使うと Worker の中でエラーになる（その場の計算に戻るが遅くなる）ので、ここで確かめる */
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const { pick } = require('./load.js');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const src = html.match(/<script>\s*\(function \(\) \{\s*'use strict';([\s\S]*?)\}\)\(\);\s*<\/script>/)[1];
+  const names = re =>
+    src
+      .match(re)[1]
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+  const fn = names(/const WK_FN = \[([\s\S]*?)\];/),
+    vals = names(/const wkVals = \(\) => \(\{([\s\S]*?)\}\);/);
+  /* 定数は元のコードの順に評価する（ST・CITIES は data/map.js の B から作る）。
+     「const A = 1,\n    B = 2;」の B は、その名前の前の最上位の const から、最上位の字下げ（2文字）で終わる ; までを1つの宣言として取り出す */
+  const pickC = n => {
+    const m = new RegExp('\\n  (const|let) ' + n + ' = |\\n    ' + n + ' = ').exec(src);
+    assert.ok(m, '宣言が見つかりません: ' + n);
+    const st = m[1] ? m.index : src.lastIndexOf('\n  const ', m.index);
+    const re = /;(?: *\/\*.*?\*\/)?\n {2}(?![ })\]])/g;
+    re.lastIndex = m.index;
+    return src.slice(st + 1, re.exec(src).index + 1);
+  };
+  const decl = [...new Set(vals.concat('clamp01').map(pickC))].sort((a, b) => src.indexOf(a) - src.indexOf(b));
+  const ctx = vm.createContext({ Math, JSON, Map, Set, Float32Array, Int8Array, Int32Array, Uint8Array, Object, Array, Number, String, isFinite, Infinity, NaN });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'data', 'map.js'), 'utf8').replace(/^\s*const B\b/m, 'var B'), ctx);
+  const cells = [];
+  for (let lat = 31; lat <= 43; lat += 0.5) for (let lon = 129; lon <= 145; lon += 0.5) cells.push([lon, lat]);
+  ctx.NC_ = cells.length;
+  ctx.LON_ = Float32Array.from(cells.map(c => c[0]));
+  ctx.LAT_ = Float32Array.from(cells.map(c => c[1]));
+  ctx.ARV_ = Float32Array.from(cells.map((c, i) => 1 + (i % 7) * 0.2));
+  const code =
+    '"use strict";\n' +
+    decl.join('\n') +
+    "\nlet cfg = { nl: true, sigma: 0.45, seed: 1, bias: 0, arc: true }, NC = NC_, cellLon = LON_, cellLat = LAT_, cellArv = ARV_, cellTopo = null, cellArcD = null, cellArcL = null, cellNz = null, cellNzKey = '', cellBs = null;\n" +
+    'const arcMemo = new Map(), swMemo = new Map(), ASP_OUT = [0, 0];\n' +
+    fn.map(pick).join('\n') +
+    '\n({ cellEvCore });';
+  const { cellEvCore } = vm.runInContext(code, ctx, { filename: 'worker(一覧だけ)' });
+  const qs = [
+    { lon: 139.85, lat: 35.68, depth: 30, M: 7.3, strike: 45, type: 'crustal', dip: null, rup: 'bi', dt: 0, pre: 1 },
+    { lon: 135.8, lat: 33.3, depth: 20, M: 9.1, strike: 250, type: 'inter', dip: null, rup: 'bi', dt: 0, pre: 1 },
+    { lon: 137.27, lat: 37.5, depth: 15, M: 7.6, mw: 7.5, strike: 55, type: 'crustal', dip: 45, len: 120, fwr: 0.42, dt: 0, pre: 1 },
+    { lon: 140.5, lat: 27, depth: 680, M: 8.1, strike: 0, type: 'intra', dip: null, rup: 'bi', dt: 0, pre: 0 },
+    { lon: 178, lat: -18, depth: 20, M: 8.8, strike: 0, type: 'inter', dip: null, rup: 'bi', dt: 0, pre: 0 }
+  ];
+  for (const q of qs) {
+    const E = cellEvCore(q, 0);
+    for (const k of ['I', 'TS', 'TP', 'Dur', 'Lp']) assert.ok(E[k].every(Number.isFinite), `M${q.M} ${k}`);
+  }
+});
