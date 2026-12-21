@@ -9,7 +9,7 @@ const { load } = require('./load.js');
 
 const cfg = { nl: true };
 const T = load(
-  ['clamp01', 'TYPE_D', 'pgvBase', 'iFromLogV', 'NL', 'siteLog', 'siteLogLP', 'FAR_X0', 'farAdj', 'MW_CR', 'mwRaw', 'mwAdj', 'intensity', 'vP', 'vS', 'faultLen', 'mwOf', 'tsuCatJ', 'okadaUz'],
+  ['clamp01', 'TYPE_D', 'pgvBase', 'iFromLogV', 'NL', 'siteLog', 'siteLogLP', 'FAR_X0', 'farAdj', 'MW_CR', 'mwRaw', 'mwAdj', 'intensity', 'vP', 'vS', 'faultLen', 'mwOf', 'tsuCatJ', 'okadaUz', 'vFar', 'VF_D'],
   { cfg }
 );
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, (msg || '') + ` 実際 ${a}、期待 ${b}（±${eps}）`);
@@ -175,14 +175,22 @@ test('intensity：おおよその大きさ（目安の範囲）', () => {
 });
 
 /* ---------- 地震波の速さ・断層の長さ・Mw ---------- */
-test('vP・vS：P波は約6.3〜8.8km/s、S波はP波の1/1.73（docs 2.3）', () => {
-  for (const R of [0, 50, 300, 2000])
+test('vP・vS：P波は約6.3〜8.8km/s、S波はP波の1/1.73。震央距離400km超は iasp91 に合わせて補正（docs 2.3、Version 297）', () => {
+  const base = (R, d) => 6.3 + 1.6 * (1 - Math.exp(-R / 350)) + 0.9 * Math.min(1, d / 500);
+  for (const R of [0, 50, 300, 400])
     for (const d of [0, 100, 600]) {
       const v = T.vP(R, d);
       assert.ok(v >= 6.3 - 1e-12 && v <= 8.8 + 1e-12, `R=${R} d=${d}`);
+      near(v, base(R, d), 1e-12);
       near(T.vS(R, d), v / 1.73, 1e-12);
     }
   assert.ok(T.vP(500, 10) > T.vP(10, 10) && T.vP(100, 400) > T.vP(100, 10));
+  /* 浅い地震は震央距離1500kmまで、S波は2000kmまで補正しない */
+  for (const R of [800, 1200, 1500]) near(T.vP(R, 10), base(R, 10), 1e-12);
+  for (const R of [800, 1500, 2000]) near(T.vS(R, 10), base(R, 10) / 1.73, 1e-12);
+  /* 遠い所は速くなる（到達が早まる）。補正は距離とともに増える */
+  assert.ok(T.vP(3000, 10) > base(3000, 10) * 1.05 && T.vP(6000, 10) > T.vP(3000, 10));
+  assert.ok(T.vP(2000, 680) > base(2000, 680) && T.vS(3000, 10) > base(3000, 10) / 1.73);
 });
 test('faultLen：10^(0.5M−1.85)km、上限1500km（M10.15超。入力の上限 M10.0 では約1413km）', () => {
   near(T.faultLen(7), 10 ** 1.65, 1e-9);

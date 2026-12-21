@@ -8,6 +8,8 @@
 - **震央地名の境界**: [0Quake/JMA_Region](https://github.com/0Quake/JMA_Region)（CC0、出典：気象庁）を0.02度の格子に加工。
 - **津波観測点**: 気象庁防災情報XMLのコード表と、[ingen084/jma-code-dictionary](https://github.com/ingen084/jma-code-dictionary) の `derived/TsunamiStationLocation.csv`（MIT License）。一部の観測点は [0Quake/Zero-Quake](https://github.com/0Quake/Zero-Quake) の `TsunamiStations.json` で補完。
 - **日本の周りの陸（地図と津波の計算）**: [Natural Earth](https://www.naturalearthdata.com/)（パブリックドメイン）の 1:50m 国境データ（[world-atlas](https://github.com/topojson/world-atlas) 経由）から日本を除き、簡略化して作成。
+- **海の深さ（津波の到達時刻と地図の波の広がり）**: [Natural Earth](https://www.naturalearthdata.com/)（パブリックドメイン）の 1:10m 水深（bathymetry）を0.1度の海の格子に加工。
+- **港・湾の奥の海岸線（「室内の揺れ」タブの地点の津波の行）**: 国土交通省 国土数値情報（行政区域データ）を加工（[smartnews-smri/japan-topography](https://github.com/smartnews-smri/japan-topography) の簡略化データから作成）。
 - **緊急警報放送の信号**: 昭和60年郵政省告示第405号（緊急警報信号の構成）に基づいてその場で合成（録音ではありません）。
 
 ## 過去の地震・想定と、計算の調整に使った情報
@@ -21,6 +23,7 @@
 - 揺れの強さ: 司・翠川（1999）、等価震源距離 Ohno ほか（1993）
 - 震度への換算: 藤本・翠川（2005）、翠川ほか（1999）
 - 津波: Okada（1985）、グリーンの法則、気象庁の津波予報データベース方式（簡略化）
+- 遠い所の地震波の到達時刻: iasp91 走時表（Kennett & Engdahl 1991、ObsPy の TauP で計算）
 - 室内の揺れ: 気象庁 震度階級関連解説表に合わせて調整
 
 詳しくは [docs/simulation.md](docs/simulation.md) を見てください。
