@@ -9,7 +9,7 @@ const { load } = require('./load.js');
 
 const cfg = { nl: true };
 const T = load(
-  ['clamp01', 'TYPE_D', 'pgvBase', 'iFromLogV', 'NL', 'siteLog', 'siteLogLP', 'FAR_X0', 'farAdj', 'MW_CR', 'mwRaw', 'mwAdj', 'intensity', 'vP', 'vS', 'faultLen', 'mwOf', 'tsuCatJ', 'okadaUz', 'vFar', 'VF_D'],
+  ['clamp01', 'TYPE_D', 'pgvBase', 'iFromLogV', 'NL', 'siteLog', 'siteLogLP', 'FAR_X0', 'farAdj', 'MW_CR', 'mwRaw', 'mwAdj', 'intensity', 'vP', 'vS', 'faultLen', 'mwOf', 'tsuCatJ', 'okadaC', 'okadaUz', 'vFar', 'VF_D'],
   { cfg }
 );
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, (msg || '') + ` 実際 ${a}、期待 ${b}（±${eps}）`);
@@ -336,4 +336,248 @@ test('Worker の一覧（Version 292）：WK_FN の関数と wkVals の定数だ
     const E = cellEvCore(q, 0);
     for (const k of ['I', 'TS', 'TP', 'Dur', 'Lp']) assert.ok(E[k].every(Number.isFinite), `M${q.M} ${k}`);
   }
+});
+
+/* 停電（Version 299）：計測震度5.5（震度6弱）に達した揺れだけで、達した瞬間に停電する。達しなければ停電しない */
+test('停電：震度6弱に達した瞬間だけ', () => {
+  const { outageT, jmaI, OUT_I } = load(['OUT_I', 'outageT', 'selectK', 'selRange', 'swapF', 'jmaI']);
+  const DT = 0.02,
+    n = 2000,
+    fa = new Float32Array(n);
+  for (let k = 0; k < n; k++) fa[k] = Math.abs(Math.sin(k * 0.37) + 0.5 * Math.sin(k * 0.83)) * Math.exp(-Math.pow((k - 800) / 250, 2));
+  const raw = jmaI(fa, DT);
+  for (const I of [3, 5.0, 5.4, 5.49, 5.5, 5.51, 6, 6.5, 7]) {
+    const sc = Math.pow(10, (I - raw) / 2),
+      t = outageT(fa, sc, I, DT);
+    assert.equal(Number.isFinite(t), I >= OUT_I, `震度${I}`);
+    if (Number.isFinite(t)) {
+      /* その瞬間までの揺れで、震度がちょうど6弱に届いている（1コマ前までは届いていない） */
+      const k = Math.round(t / DT),
+        at = m => jmaI(fa.slice(0, m).map(v => v * sc), DT);
+      assert.ok(at(k + 1) >= OUT_I - 1e-3 && at(k) < OUT_I + 1e-3, `震度${I} の時刻`);
+    }
+  }
+});
+
+/* ---------- 過去の地震・想定の一覧（Version 303） ---------- */
+test('過去の地震・シナリオの名前は、1行の左（名前）と右（規模・内容）に分けられる', () => {
+  const { PRESETS } = load(['PRESETS']);
+  const re = /^(.*?)(?: (M[\d.]+)|（(.*)）)$/;
+  assert.equal(PRESETS.length, 9);
+  for (const [n, q] of PRESETS) assert.equal(n.match(re)[2], 'M' + q.M.toFixed(1), n);
+  assert.deepEqual(Array.from(PRESETS.filter(x => x[2]), x => x[0]), ['南海トラフ M9.1', '東北沖 M9.0', '能登半島 M7.6', '十勝沖 M8.0', '福島県沖 M7.4']);
+});
+/* ---------- 5.3 津波の波（水の動きの式。Version 304） ---------- */
+/* 深さ1000mの四角い海（80×60格子、1格子0.1度）。wall の列（細かい格子の番号）を陸にする */
+function sweTank(wall, wasm) {
+  const S = load(['sweGrid', 'sweMem', 'sweArrOf', 'sweState', 'sweStep'], { WebAssembly });
+  const W = 80,
+    H = 60,
+    K = 2,
+    face = new Uint8Array(W * H * K * K).fill((3 << 6) | (7 << 3) | 7),
+    sea0 = new Uint8Array(W * H).fill(1);
+  if (wall != null) for (let r = 0; r < H * K; r++) face[r * W * K + wall] = 0;
+  const g = S.sweGrid({ W, H, d0: 0.1, lat0: 33, dep0: new Float32Array(W * H).fill(1000), face, sea0, K, LV: 0.02, wasm });
+  /* 南北に長い、幅4格子・高さ1mの盛り上がり（東西へ進む波になる） */
+  const U = { r0: 0, c0: 34, w: 4, h: H, a: new Float32Array(4 * H).fill(1) };
+  return { S, g, s: S.sweState(g, U) };
+}
+test('津波の波：深さ1000mの海を約99m/秒で進む', () => {
+  const { S, g, s } = sweTank();
+  const r = 60,
+    c = 100,
+    X = [];
+  for (let k = 0; k * g.dt <= 1500; k++) {
+    X.push(s.e[r * g.w + c]);
+    S.sweStep(g, s, 1);
+  }
+  /* 山の頂上は、盛り上がりの中心（列72）から列100までの距離÷速さで来る */
+  const i = X.indexOf(Math.max(...X)),
+    km = (100.5 - 72) * 0.05 * 111.19 * Math.cos((36 * Math.PI) / 180);
+  near((km * 1000) / (i * g.dt), Math.sqrt(9.8 * 1000), 8, '波の速さ');
+  near(Math.max(...X), 0.5, 0.08, '左右に分かれるので高さは半分');
+});
+test('津波の波：広がっても水の量は変わらない', () => {
+  const { S, g } = sweTank(),
+    s = S.sweState(g, { r0: 28, c0: 38, w: 4, h: 4, a: new Float32Array(16).fill(1) });
+  const vol = () => {
+    let v = 0;
+    for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) v += (s.e[r * g.w + c] / g.ia[r * g.w + c]) * Math.cos(((g.lat0 + (r + 0.5) * g.d) * Math.PI) / 180);
+    return v;
+  };
+  const v0 = vol();
+  for (let k = 0; k * g.dt <= 900; k++) S.sweStep(g, s, 1);
+  near(vol() / v0, 1, 0.005, '水の量');
+});
+test('津波の波：陸は通り抜けず、岸で跳ね返って高くなる', () => {
+  const a = sweTank(90),
+    b = sweTank();
+  let hi = 0,
+    hi0 = 0,
+    ref = 0,
+    ref0 = 0;
+  const at = (t, c) => t.s.e[60 * t.g.w + c];
+  for (let k = 0; k * a.g.dt <= 1500; k++) {
+    a.S.sweStep(a.g, a.s, 1);
+    b.S.sweStep(b.g, b.s, 1);
+    hi = Math.max(hi, at(a, 89));
+    hi0 = Math.max(hi0, at(b, 89));
+    if (k * a.g.dt > 1100) {
+      ref = Math.max(ref, at(a, 80));
+      ref0 = Math.max(ref0, at(b, 80));
+    }
+  }
+  for (let r = 0; r < a.g.h; r++) for (let c = 90; c < a.g.w; c++) assert.equal(a.s.e[r * a.g.w + c], 0);
+  near(hi / hi0, 2, 0.3, '岸では約2倍');
+  assert.ok(ref > 0.35 && ref0 < 0.15, `跳ね返った波が戻る（岸あり ${ref}、なし ${ref0}）`);
+});
+/* 1刻みの計算の WebAssembly 版（SWE_WASM） */
+const sweWasm = () => Buffer.from(require('./load.js').pick('SWE_WASM').match(/'([^']+)'/)[1], 'base64');
+test('津波の波：WebAssembly 版は JavaScript 版と同じ結果（Version 305）', () => {
+  const a = sweTank(90),
+    b = sweTank(90, sweWasm());
+  assert.ok(!a.g.step && b.g.step, 'WebAssembly が動く');
+  for (let k = 0; k < 40; k++) {
+    a.S.sweStep(a.g, a.s, 3);
+    b.S.sweStep(b.g, b.s, 3);
+  }
+  let m = 0,
+    d = 0;
+  for (let i = 0; i < a.g.N; i++) {
+    m = Math.max(m, Math.abs(a.s.e[i]));
+    d = Math.max(d, Math.abs(a.s.e[i] - b.s.e[i]));
+  }
+  assert.ok(m > 0.3 && d < 1e-5, `高さ ${m}、差 ${d}`);
+});
+test('sweQ：表から引いても、asinh の式の四捨五入と同じ段になる（Version 305）', () => {
+  const { sweQ } = load(['sweQ']),
+    q = sweQ(0.02, 40),
+    k = 127 / Math.asinh(40 / 0.02);
+  for (let i = 0; i < 20000; i++) {
+    const z = Math.fround((i & 1 ? -1 : 1) * 10 ** (-5 + (i / 20000) * 7));
+    const want = Math.min(127, Math.round(k * Math.asinh(Math.abs(z) / 0.02)));
+    assert.equal(Math.abs(q(z)), want, '高さ ' + z);
+    if (want) assert.equal(Math.sign(q(z)), Math.sign(z));
+  }
+  assert.equal(q(0), 0);
+});
+test('第1波：最大の7%か3cm、海底が上下した所ではその25%（20cmまで）を超えた時刻', () => {
+  const { sweArr } = load(['sweArr']);
+  const nk = 41,
+    X = new Float32Array(nk * 3);
+  for (let k = 0; k < nk; k++) {
+    X[k * 3] = k < 10 ? 0 : (k - 10) * 0.1;
+    /* 0.7m下がった海岸：15cmだけゆっくり戻り、20番目から大きく上がる */
+    X[k * 3 + 1] = -0.7 + (k < 20 ? Math.min(0.15, k * 0.015) : 0.15 + (k - 20) * 0.1);
+    X[k * 3 + 2] = k * 0.0005;
+  }
+  const { A, Z } = sweArr(X, 3, nk);
+  assert.ok(A[0] >= 10 * 30 && A[0] <= 13 * 30, '普通の海岸 ' + A[0]);
+  assert.ok(A[1] >= 20 * 30 && A[1] <= 22 * 30, '沈んだ海岸 ' + A[1]);
+  assert.equal(A[2], -1);
+  assert.equal(Z[0], 1);
+});
+test('津波の波の Worker：SWE_FN の関数だけで動く', () => {
+  const vm = require('node:vm'),
+    { pick } = require('./load.js'),
+    out = [];
+  const names = pick('SWE_FN').match(/\[([^\]]*)\]/)[1].split(',').map(s => s.trim());
+  const ctx = vm.createContext({ Math, Date, Float32Array, Float64Array, Int8Array, Uint8Array, Int32Array, ArrayBuffer, WebAssembly, postMessage: d => out.push(d), setTimeout: f => f() });
+  vm.runInContext("'use strict';\n" + names.map(pick).join('\n') + '\n(' + pick('sweWkMain') + ')();', ctx);
+  const W = 60,
+    H = 60,
+    N = W * H;
+  ctx.onmessage({ data: { init: { W, H, d0: 0.1, lat0: 33, dep0: new Float32Array(N).fill(1000), face: new Uint8Array(N * 4).fill(255), sea0: new Uint8Array(N).fill(1), K: 2, LV: 0.02, wasm: sweWasm() } } });
+  assert.ok(out[0].ready && out[0].wasm);
+  ctx.onmessage({
+    data: { id: 1, tMax: 1800, DT: 90, MX: 40, evs: [{ t0: 0, U: { r0: 28, c0: 28, w: 4, h: 4, a: new Float32Array(16).fill(1) } }], pts: Int32Array.from([60 * 120 + 60, 60 * 120 + 75, -1]) }
+  });
+  assert.ok(!out.some(d => d.err), String((out.find(d => d.err) || {}).err));
+  const q = out.filter(d => d.q).flatMap(d => d.q),
+    arr = out.find(d => d.arr).arr[0];
+  assert.equal(q.length, 21);
+  assert.ok(q[0].some(v => v > 0), '初めの形');
+  assert.ok(arr.A[1] > 0 && arr.A[1] < 1200, '到達 ' + arr.A[1]);
+  assert.equal(arr.A[2], -1);
+});
+test('sweArr：最大が6cmに満たない波は、時刻だけで向きははっきりしない（0）', () => {
+  const nk = 60,
+    X = new Float32Array(nk * 2);
+  for (let k = 0; k < nk; k++) {
+    X[k * 2] = Math.min(0.05, Math.max(0, k - 10) * 0.01);
+    X[k * 2 + 1] = -Math.min(0.5, Math.max(0, k - 10) * 0.1);
+  }
+  const { A, Z } = load(['sweArr']).sweArr(X, 2, nk);
+  assert.ok(A[0] > 0);
+  assert.equal(Z[0], 0);
+  assert.equal(Z[1], -1);
+});
+test('公表されている断層の値：地震モーメントが論文の値と合う', () => {
+  const { FLT_2011, FLT_2003 } = load(['FLT_2011', 'FLT_2003']);
+  const mo = (F, mu) => F.reduce((s, f) => s + f[4] * f[5] * 1e6 * f[9] * mu, 0);
+  /* Satake ほか（2013）：4.2×10^22 N·m（剛性率 40 GPa）、Mw 9.0 */
+  near(mo(FLT_2011, 4e10) / 1e22, 4.2, 0.1);
+  /* Tanioka ほか（2004）：1.0×10^21 N·m（剛性率 65 GPa）、Mw 8.0 */
+  near(mo(FLT_2003, 6.5e10) / 1e21, 1.0, 0.05);
+  for (const f of [...FLT_2011, ...FLT_2003]) assert.ok(f.length === 10 && f.every(Number.isFinite) && f[0] % 30 === 0, String(f));
+});
+test('sweFlt：小断層の海底の上下は okadaUz と同じで、時刻ごとに分かれる', () => {
+  const { sweFlt, okadaUz } = load(['sweFlt', 'okadaC', 'okadaUz']);
+  const W = 60,
+    H = 50,
+    g = { W, H, sea0: new Uint8Array(W * H).fill(1), K: 2, d: 0.05, lat0: 36 };
+  const f = [30, 121, 38, 5, 50, 40, 0, 15, 90, 2],
+    R = sweFlt(g, [f, [0, 121, 38, 5, 50, 40, 0, 15, 90, 1]]);
+  assert.deepEqual(Array.from(R, r => r.t), [0, 30]);
+  const sd = Math.sin((15 * Math.PI) / 180),
+    cd = Math.cos((15 * Math.PI) / 180);
+  for (const [c, r] of [[22, 22], [18, 21], [30, 25]]) {
+    const U = R[1].U,
+      x = (119 + (c + 0.5) * 0.1 - 121) * 111.32 * Math.cos((38 * Math.PI) / 180),
+      y = (36 + (r + 0.5) * 0.1 - 38) * 110.57,
+      /* 走向0度：走向の向き＝北。okadaUz の原点は断層の下端の真上で、2つ目の座標は上端の側へ正 */
+      want = okadaUz(y, 40 * cd - x, 50, 40, sd, cd, 5 + 40 * sd, 0, 2),
+      v = U.a[(r - U.r0) * U.w + c - U.c0];
+    near(v, want, 1e-4, `${c},${r}`);
+    near(v, 2 * R[0].U.a[(r - R[0].U.r0) * R[0].U.w + c - R[0].U.c0], 1e-4);
+  }
+});
+test('海岸の区間への差し込み・海の水深・陸の形のデータが読める長さ', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  for (const n of ['SEA_DEP', 'SEA_FACE']) {
+    const m = html.match(new RegExp(n + "\\s*=\\s*'([A-Za-z0-9+/=]+)'"));
+    assert.ok(m, n);
+    const b = Buffer.from(m[1], 'base64');
+    assert.equal(b.toString('latin1', 1, 4), 'PNG');
+    const w = b.readUInt32BE(16),
+      h = b.readUInt32BE(20);
+    assert.deepEqual([w, h], n === 'SEA_DEP' ? [380, 320] : [760, 640]);
+  }
+});
+test('裏の計算の見張り（wkWatch）：返事が無いまま続いたときだけ、あきらめて切り替える（Version 309）', () => {
+  const run = (msgs, hidden, n) => {
+    const q = [];
+    let seen = 0,
+      failed = 0,
+      live = true;
+    const doc = { hidden: false },
+      { wkWatch } = load(['wkWatch'], { document: doc, setTimeout: f => q.push(f) });
+    wkWatch(() => live, () => seen, n, () => {
+      failed++;
+      live = false;
+    });
+    let i = 0;
+    for (; i < 20 && q.length; i++) {
+      if (msgs(i)) seen++;
+      doc.hidden = hidden(i);
+      q.shift()();
+    }
+    return { failed, i };
+  };
+  const no = () => false,
+    yes = () => true;
+  assert.deepEqual(run(no, no, 3), { failed: 1, i: 3 }); /* 返事なし：3回目で切り替える */
+  assert.deepEqual(run(yes, no, 3), { failed: 0, i: 20 }); /* 返事が続く間は待つ */
+  assert.deepEqual(run(no, yes, 3), { failed: 0, i: 20 }); /* 画面を裏にしている間は数えない */
+  assert.deepEqual(run(i => i === 1, no, 3), { failed: 1, i: 5 }); /* 途中で止まった */
 });
