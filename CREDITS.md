@@ -8,8 +8,8 @@
 - **震央地名の境界**: [0Quake/JMA_Region](https://github.com/0Quake/JMA_Region)（CC0、出典：気象庁）を0.02度の格子に加工。
 - **津波観測点**: 気象庁防災情報XMLのコード表と、[ingen084/jma-code-dictionary](https://github.com/ingen084/jma-code-dictionary) の `derived/TsunamiStationLocation.csv`（MIT License）。一部の観測点は [0Quake/Zero-Quake](https://github.com/0Quake/Zero-Quake) の `TsunamiStations.json` で補完。
 - **日本の周りの陸（地図と津波の計算）**: [Natural Earth](https://www.naturalearthdata.com/)（パブリックドメイン）の 1:50m 国境データ（[world-atlas](https://github.com/topojson/world-atlas) 経由）から日本を除き、簡略化して作成。
-- **海の深さ（津波の到達時刻と地図の波の広がり）**: [Natural Earth](https://www.naturalearthdata.com/)（パブリックドメイン）の 1:10m 水深（bathymetry）を0.1度の海の格子に加工。
-- **港・湾の奥の海岸線（「室内の揺れ」タブの地点の津波の行）**: 国土交通省 国土数値情報（行政区域データ）を加工（[smartnews-smri/japan-topography](https://github.com/smartnews-smri/japan-topography) の簡略化データから作成）。
+- **海の深さ（津波の到達時刻と波の広がり）**: NOAA ETOPO1（パブリックドメイン）を加工（AWS Terrain Tiles の標高タイルから作成）。
+- **港・湾の海岸線（地図の海岸の形、津波の波の当たり判定、海岸からの距離）**: 国土交通省 国土数値情報（行政区域データ）を加工（[smartnews-smri/japan-topography](https://github.com/smartnews-smri/japan-topography) の簡略化データから作成）。
 - **緊急警報放送の信号**: 昭和60年郵政省告示第405号（緊急警報信号の構成）に基づいてその場で合成（録音ではありません）。
 
 ## 過去の地震・想定と、計算の調整に使った情報
@@ -17,6 +17,7 @@
 - 震源・規模・発震機構・震度・緊急地震速報の発表状況: 気象庁
 - 観測点ごとの計測震度: 気象庁「地震・火山月報（防災編）」（[iku55/shindodb](https://github.com/iku55/shindodb) 経由）、気象庁 震度データベース
 - 断層のすべりのムラ（強震動生成域・大すべり域）: 各地震の研究、内閣府（中央防災会議）の想定などの図から読み取った近似値
+- 2011年・2003年の津波の波源: 津波の波形から求めた断層のすべりの値。Satake ほか（2013、BSSA）、Tanioka ほか（2004、Earth, Planets and Space）
 
 ## 計算に使っている主な式・方法
 
@@ -30,8 +31,9 @@
 
 ## 開くときに取得する情報（公開版だけ）
 
-- 直近の地震: [P2P地震情報](https://www.p2pquake.net/) API（気象庁の地震情報）
+- 直近の地震: [P2P地震情報](https://www.p2pquake.net/) API（[気象庁](https://www.jma.go.jp/)の地震情報）
 - 発震機構: 米国地質調査所（[USGS](https://earthquake.usgs.gov/)）
+- 直近の地震をまとめたファイル（`quake-data` ブランチの `quakes.json`）: 上の気象庁の地震情報と USGS の発震機構を、このリポジトリで編集・加工して作成。気象庁・USGS が作成したものではありません。
 - 文字: Google Fonts（BIZ UDPGothic、Zen Kaku Gothic New、Noto Sans JP。SIL Open Font License）
 
 ## ライブラリ

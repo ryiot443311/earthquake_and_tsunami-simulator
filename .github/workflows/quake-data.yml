@@ -1,0 +1,65 @@
+# 直近の震度3以上の地震50件を quakes.json にまとめ、quake-data ブランチに置く（main には書き込まない）。
+# 変化があったときだけ更新する。公開版（github.io）のアプリがこのファイルを読む。取れないときはこれまでどおり直接取得する。
+# APIキーなどの秘密の値は使わない。書き込みは GitHub が自動で用意する、この実行の間だけの権限で行う。
+name: 直近の地震のデータを更新
+
+on:
+  schedule:
+    - cron: '17 * * * *' # 毎時17分ごろ（混み合う毎時0分を避ける。GitHub の都合で遅れることがある）
+  workflow_dispatch: # Actions の画面から手で動かすとき
+  push: # この仕組みを main に取り込んだとき・直したときに、すぐ1回動かす
+    branches: [main]
+    paths: ['.github/workflows/quake-data.yml', 'tools/quake-data.mjs']
+
+permissions:
+  contents: write # quake-data ブランチに置くためだけに使う
+
+concurrency:
+  group: quake-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'ryiot443311/earthquake_and_tsunami-simulator'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BRANCH: quake-data
+      REPO: https://github.com/${{ github.repository }}
+    steps:
+      - name: 取り出す
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --filter=blob:none --sparse --branch main "$REPO" src
+          git -C src sparse-checkout set tools
+          # 前のファイル。ブランチがまだ無い（2）ときだけ最初から作る。確かめられないときは止めて、何も変えない
+          rc=0; line=$(git ls-remote --exit-code --heads "$REPO" "refs/heads/$BRANCH") || rc=$?
+          if [ "$rc" = 0 ]; then
+            git clone -q --depth 1 --single-branch --branch "$BRANCH" "$REPO" prev
+            echo "OLD=$(git -C prev rev-parse HEAD)" >> "$GITHUB_ENV"
+          elif [ "$rc" = 2 ]; then
+            mkdir prev; echo "OLD=" >> "$GITHUB_ENV"
+          else
+            exit "$rc"
+          fi
+      - name: まとめる
+        run: node src/tools/quake-data.mjs --in prev/quakes.json --out new.json
+      - name: quake-data ブランチに置く（変化があったときだけ）
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ -f new.json ] || exit 0
+          mkdir out && cd out
+          mv ../new.json quakes.json
+          printf '%s\n' '# 直近の地震のデータ' '' \
+            '自動で作られるファイルです（手で直しても次の更新で消えます）。' '' \
+            '出典：[気象庁](https://www.jma.go.jp/)の地震情報（[P2P地震情報](https://www.p2pquake.net/) API 経由）、[USGS](https://earthquake.usgs.gov/)（米国地質調査所）の発震機構。このリポジトリで編集・加工したもので、気象庁・USGS が作成したものではありません。防災の判断には使えません。' > README.md
+          git init -q -b "$BRANCH"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add quakes.json README.md
+          git commit -q -m '直近の地震のデータを更新'
+          # 履歴をためない（リポジトリが太らないよう、いつも1つのコミットだけ）。ほかの人が先に変えていたら上書きしない
+          git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo "password=$TOKEN"; }; f' \
+            push -q --force-with-lease="refs/heads/$BRANCH:$OLD" "$REPO" "HEAD:refs/heads/$BRANCH"
