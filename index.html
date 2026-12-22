@@ -51,6 +51,9 @@ details.grp.past summary small { font-weight: 400; }
   .layers.pop { position: fixed; z-index: 60; flex-direction: column; flex-wrap: nowrap; gap: 6px; padding: 10px; min-width: 120px;
     background: var(--panel, #111a2b); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
   .layers.pop button { width: 100%; text-align: center; }
+  .layers.pop .fill, .layers.pop .lay2 { flex-direction: column; }
+  .layers.pop .fill { margin-bottom: 4px; }
+  .layers.pop .fill button + button { border-left: 0; border-top: 1px solid var(--line2); }
 }
 /* Layout: PCは左に放送画面（追従）、右にタブ式の操作卓。スマホは画面→操作バー→タブの順に縦積み。放送用地図の世界観に合わせ、ダーク基調で固定 */
 :root {
@@ -2030,6 +2033,11 @@ details.grp .grpb h2 { margin-top: 4px; }
 /* 放送画面：時計・凡例に下地を付け、地図の上でも読めるようにする */
 .clock { background: rgba(4, 10, 22, 0.55); padding: 0.15em 0.5em; border-radius: 4px; }
 .legend { background: rgba(4, 10, 22, 0.55); padding: 3px 4px; border-radius: 4px; }
+.legend i { font-style: normal; color: #fff; }
+.legend .dot { margin-left: 0.4em; }
+.legend .dot::before { content: ''; display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.25em; border-radius: 50%; background: #ff8a4c; border: 1px solid #000; vertical-align: -0.05em; }
+.legend .ramp { display: flex; align-items: center; gap: 5px; }
+.legend .ramp s { width: 7em; height: 1em; background: linear-gradient(90deg, var(--g)); }
 .legend .wvlg { display: flex; gap: 2px; align-items: center; margin-left: 0.6em; font-style: normal; }
 @media (max-width: 999px) { .legend .wvlg { display: none; } }
 @media (max-width: 999px) {
@@ -2240,7 +2248,7 @@ details.grp .grpb h2 { margin-top: 4px; }
 }
 /* ===== 津波を伴う地震で震度速報→津波情報へ切り替え。左上に「震度／津波」の切替ボタン ===== */
 .tv {
-  --isw: calc(max(26px, calc(3.2 * var(--u))) + calc(1 * var(--u)));
+  --isw: calc(max(30px, calc(3.2 * var(--u))) + calc(1 * var(--u)));
 }
 .isw {
   top: calc(2 * var(--u));
@@ -2256,7 +2264,7 @@ details.grp .grpb h2 { margin-top: 4px; }
   z-index: 3;
 }
 .isw button {
-  min-height: max(26px, calc(3.2 * var(--u)));
+  min-height: max(30px, calc(3.2 * var(--u)));
   padding: 0 max(12px, calc(1.4 * var(--u)));
   font-size: max(12px, calc(1.5 * var(--u)));
   font-weight: 700;
@@ -2378,8 +2386,14 @@ details.grp + .sec { border-top: 1px solid var(--line); padding-top: 14px; }
 /* ===== UI改善（表示切替ボタン・状態表示・ボタンの文字・待ちの欄・音・凡例・説明文） ===== */
 /* 表示切替：オンは塗りつぶし、オフは控えめな文字色 */
 .layers button { color: var(--muted); }
-.layers button[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #111; font-weight: 700; }
-.layers button[aria-pressed="true"]:hover { background: #ffe44d; }
+.lay2 { display: flex; gap: 6px; }
+.lay2 button[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #111; font-weight: 700; }
+.lay2 button[aria-pressed="true"]:hover { background: #ffe44d; }
+.lay2 button:disabled { background: none; border-color: var(--line); color: var(--dim); font-weight: 400; opacity: 0.6; }
+/* 地図の塗り（震度・長周期・停電・地盤）はどれか1つなので、つながった1本の切替にして、重ねるもの（観測点・断層・地名）と見分ける */
+.layers .fill button { border: 0; border-radius: 0; }
+.layers .fill button + button { border-left: 1px solid var(--line2); }
+.layers .fill button[aria-pressed="true"] { color: #fff; font-weight: 700; }
 .seekrow .sks { display: none; }
 /* 速報・震度タブ：発表前の欄（津波・震度・長周期）は1行にまとめる */
 #pendSec { display: none; }
@@ -2399,10 +2413,14 @@ details.grp + .sec { border-top: 1px solid var(--line); padding-top: 14px; }
   #p-log[data-ls="lp"] .sec[data-ls="lp"] { display: grid !important; border-top: 0; padding-top: 0; }
 }
 @media (max-width: 999px) {
-  /* 表示切替は折り返して、6つを1行に等分（横スクロールをやめる） */
-  .stage > .tv + .bar + .bar { flex-wrap: wrap; overflow-x: visible; }
-  .stage > .tv + .bar + .bar .layers { flex: 1 1 100%; gap: 5px; }
-  .stage > .tv + .bar + .bar .layers button { flex: 1 1 0; min-width: 0; padding: 5px 2px; font-size: 0.78rem; white-space: nowrap; }
+  /* 表示切替は2行（横スクロールしない）：地図のすぐ下に塗りの切替を幅いっぱいに、その下に「タップで置くもの」と重ねるものを並べる */
+  .stage > .tv + .bar + .bar { flex-wrap: wrap; overflow-x: visible; gap: 8px; }
+  .stage > .tv + .bar + .bar .layers { display: contents; }
+  .stage > .tv + .bar + .bar .fill { order: -1; flex: 1 1 100%; }
+  .stage > .tv + .bar + .bar .lay2 { flex: 1 1 0; min-width: 0; gap: 5px; }
+  .stage > .tv + .bar + .bar .layers button { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 5px 1px; font-size: 0.84rem; white-space: nowrap; }
+  .lyrow .tapgrp .taplab { display: none; }
+  .lyrow .tapgrp .seg button { padding: 8px 9px; min-height: 38px; font-size: 0.84rem; white-space: nowrap; }
   .morebtn { font-size: 0.9rem; font-weight: 400; letter-spacing: 0; }
   body.hintoff #hint { display: none; }
   /* 「その他」は開いても文字を変えず、矢印の向きと色で開閉を示す。
@@ -2551,6 +2569,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
 #p-adv p.qtip[hidden] { display: none; }
 .advtop .preset .qb { margin-left: -2px; }
 .rvsw { display: none; }
+/* 時刻の途中で折り返さない */
+.nb { white-space: nowrap; }
+@media (max-width: 620px) {
+  /* 詳細設定：スマホの幅では、選択肢の文字が切れ、つまみの幅が約40pxしか無かったので、項目名の下に幅いっぱいに置く */
+  #p-adv .opt .ctl { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  #p-adv .opt .ctl > .lb { grid-column: 1; }
+  #p-adv .opt .ctl > output { grid-column: 2; grid-row: 1; }
+  #p-adv .opt .ctl > select, #p-adv .opt .ctl > input, #p-adv .opt .ctl > .nets { grid-column: 1 / -1; }
+}
+@media (max-width: 999px) {
+  /* 指で押しやすい大きさに */
+  .ctl input[type="range"], .rg input[type="range"] { height: 28px; }
+  header.top .hmbtn { min-height: 32px; }
+  .log .r .adbtn { padding: 4px 10px; }
+  #p-log .logTabs button.nw::after { top: 3px; right: 3px; }
+}
 @media (max-width: 999px) {
   .qb { width: 26px; height: 26px; font-size: 0.8rem; }
   .rvsw { display: flex; order: 0; gap: 0; }
@@ -2674,6 +2708,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
 <li>震源・規模・発震機構・震度・緊急地震速報の発表状況：気象庁</li>
 <li>観測点ごとの計測震度：気象庁「地震・火山月報（防災編）」（iku55/shindodb 経由）、気象庁 震度データベース</li>
 <li>断層のすべりのムラ（強震動生成域・大すべり域）：各地震の研究、内閣府（中央防災会議）の想定などの図から読み取った近似値</li>
+<li>停電：電力の供給区域、停電の軒数、発電所の出力、復旧の手順は、東京電力パワーグリッド・資源エネルギー庁・経済産業省・内閣府・電力広域的運営推進機関などの公表資料。変電所・配電線の区画の分け方は推定</li>
 <li>2011年・2003年の津波の波源：津波の波形から求めた断層のすべりの値。Satake ほか（2013、BSSA）、Tanioka ほか（2004、Earth, Planets and Space）</li>
 </ul>
 <h3>計算に使っている主な式・方法</h3><ul>
@@ -2768,12 +2803,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         <span class="tapgrp" id="tapGrp"><span class="hintline taplab">タップで置く：</span>
         <div class="seg" role="group" aria-label="地図のタップで置くもの" title="地図をタップしたときに置くもの"><button id="tapEpi" aria-pressed="true">震源</button><button id="tapSite" aria-pressed="false">揺れを見る地点</button></div></span>
         <div class="layers" id="layers" aria-label="表示レイヤー">
-          <button id="Lheat" aria-pressed="true">震度</button>
-          <button id="Llp" aria-pressed="false">長周期</button>
-          <button id="Lamp" aria-pressed="false">地盤</button>
-          <button id="Lst" aria-pressed="true">観測点</button>
-          <button id="Lflt" aria-pressed="true">断層</button>
-          <button id="Lname" aria-pressed="true">地名</button>
+          <div class="seg fill" role="group" aria-label="地図の塗り（どれか1つ）"><button id="Lheat" aria-pressed="true">震度</button><button id="Llp" aria-pressed="false">長周期</button><button id="Lout" aria-pressed="false">停電</button><button id="Lamp" aria-pressed="false">地盤</button></div>
+          <div class="lay2" role="group" aria-label="地図に重ねるもの"><button id="Lst" aria-pressed="true">観測点</button><button id="Lflt" aria-pressed="true">断層</button><button id="Lname" aria-pressed="true">地名</button></div>
         </div>
       </div>
       <!-- 地震発生の前は押せない時刻バーを隠す（syncSeek が表示を切り替える） -->
@@ -4640,7 +4671,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     RATE_T = 30;
   const autoView = { on: false, t: null };
   const view = { cx: 137.6 * K, cy: -37.2, s: 0 };
-  const layers = { heat: true, amp: false, st: true, flt: true, lp: false, name: true };
+  const layers = { heat: true, amp: false, st: true, flt: true, lp: false, name: true, out: false };
   let sim = null,
     speed = 1,
     seeking = false,
@@ -4899,14 +4930,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function Occ(cell) {
     const m = new Set();
     return {
-      take(x0, y0, x1, y1) {
+      /* force：先に置いた物と重なっていても、そこを使用中にする */
+      take(x0, y0, x1, y1, force) {
         const a = Math.floor(x0 / cell),
           b = Math.floor(y0 / cell),
           c = Math.floor(x1 / cell),
           d = Math.floor(y1 / cell);
         /* 範囲が異常に広い・数値でないときは置かない（縮尺が壊れたときに終わらないループになるのを防ぐ） */
         if (!(c - a < 600 && d - b < 600)) return false;
-        for (let i = a; i <= c; i++) for (let j = b; j <= d; j++) if (m.has(i * 4096 + j)) return false;
+        for (let i = a; i <= c; i++) for (let j = b; j <= d; j++) if (!force && m.has(i * 4096 + j)) return false;
         for (let i = a; i <= c; i++) for (let j = b; j <= d; j++) m.add(i * 4096 + j);
         return true;
       }
@@ -4953,7 +4985,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     add(SITE.lon, SITE.lat, 12 * ovMkSc);
     return r;
   }
-  function drawLabels(alpha) {
+  function drawLabels(alpha, ut) {
     const s = view.s;
     const occ = Occ(8),
       mk = ovMarks();
@@ -4996,6 +5028,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       ctx.fillText(txt, x, yy);
     };
     const ps = Math.max(10, Math.min(15, s / 9));
+    /* 停電の表示中は、電力会社の名前を先に置く */
+    if (ut) {
+      ctx.globalAlpha = 1;
+      for (const u of OUT_UT) put(u[1], u[2], u[0], ps + 1, 700, '#8fe3ff', true);
+      ctx.globalAlpha = alpha;
+      if (!layers.name) return ctx.restore();
+    }
     for (const L of PREFLAB) put(L.lon, L.lat, L.name, ps, 700, '#ffffff', true);
     /* 島の名前：離島は全国表示から、そのほかは少し拡大したら。島の少し下に置き、陸地に重ねない */
     const is = Math.max(10, Math.min(12, s / 14));
@@ -5027,7 +5066,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 自動で寄せている間（警報の第1報で震源・対象地域へ寄せるときなど）は、下地を「少し先の位置」で画面より一回り大きく描いておき、
        毎コマはそれを今の位置へ拡大・移動して写す。画面を覆えなくなるか、拡大で粗くなる前にだけ描き直す。
        止まったら正確な位置で描き直す */
-    const bsig = cv.width + ',' + cv.height + ',' + W + ',' + H + ',' + DPR + ',' + layers.amp + ',' + !!coastPath;
+    const bsig = cv.width + ',' + cv.height + ',' + W + ',' + H + ',' + DPR + ',' + layers.amp + ',' + !!coastPath + ',' + layers.out;
     let bcx = view.cx,
       bcy = view.cy,
       bs = view.s,
@@ -5144,16 +5183,25 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       l.lineWidth = 0.8 / bs;
       if (coastPath) l.stroke(coastPath);
       else for (const p of prefPaths) l.stroke(p);
+      /* 停電の表示中は、電力会社の管轄の境 */
+      if (layers.out && NC) {
+        l.strokeStyle = 'rgba(143,227,255,.9)';
+        l.lineWidth = 1.6 / bs;
+        l.stroke(outEdge());
+      }
     }
     const nhkLive = sim && cfg.style === 'nhk' && !sim.infoShown;
     /* 「震度｜津波」で津波を選んでいる間は、震度・長周期の塗り、震度アイコン、地震の観測点、凡例を出さない（津波観測点は別） */
     const tsuView = !!(sim && sim.ivView === 'tsu'),
       wvV = wvShow();
     /* 地図の下地（海・陸）＋震度の塗り＋警報の塗り＋県境・海岸線＋津波予報区の色分けは、表示位置と中身が同じ間は1枚に重ねた画像を使い回す。地図が動いている間は直接描く */
-    const landSrc = tsuView ? null : layers.lp && cellLp && !nhkLive ? lpCv : layers.heat && cellI && !nhkLive ? heatCv : null,
+    /* 停電の表示（「停電」ボタン）は、震度・長周期の塗りと入れ替えて出す。緊急地震速報の間も、津波を見ている間も出し、警報の塗りは重ねない。
+       停電の色が隠れるので、観測点・震度の印・津波の海岸の色・予想時刻・観測値も出さない（津波は「震度｜津波」の切替を押すと出る） */
+    const outV = layers.out && outPaint(!sim ? null : sim.fake ? -1 : t);
+    const landSrc = outV ? outCv : tsuView ? null : layers.lp && cellLp && !nhkLive ? lpCv : layers.heat && cellI && !nhkLive ? heatCv : null,
       landA = landSrc === lpCv ? 0.85 : sim ? 0.92 : 0.8,
-      warnOn = !!(sim && sim.warn && !sim.infoShown && warnPref.size),
-      tsuOn = !!(sim && sim.tsuShown && sim.tsunami),
+      warnOn = !!(sim && sim.warn && !sim.infoShown && warnPref.size) && !outV,
+      tsuOn = !!(sim && sim.tsuShown && sim.tsunami) && !outV,
       blink = Math.floor(t * 2) % 2 === 0;
     /* 大津波警報の点滅（0.5秒ごとに白と紫）は、2通りの画像を別々に持って切り替える（点滅のたびに海岸線を引き直さない） */
     let tsuSig = '',
@@ -5200,7 +5248,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 震度・長周期の塗りがあるときも、揺れが進んでいない間（シミュレーションが動いていない）は1枚にまとめる */
       if (baseRef && !(landSrc && sim && sim.running) && !tsuOn && !(wvOn && ((wvOut && wvAnyO) || wvAny))) {
         const ck =
-          baseKey + '|' + (warnOn ? warnVer + ',' + nhkLive : '') + '|' + (landSrc ? (landSrc === heatCv ? 'h' : 'l') + landVer + ',' + landA : '');
+          baseKey + '|' + (warnOn ? warnVer + ',' + nhkLive : '') + '|' + (landSrc ? (landSrc === outCv ? 'o' + outVer : (landSrc === heatCv ? 'h' : 'l') + landVer) + ',' + landA : '');
         if (ck !== compKey) {
           compKey = ck;
           if (compCv.width !== baseCv.width || compCv.height !== baseCv.height) {
@@ -5279,7 +5327,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     {
       const vk = view.cx + ',' + view.cy + ',' + view.s + ',' + baseKey,
         sk =
-          (landSrc ? (landSrc === heatCv ? 'h' : 'l') + landVer + ',' + landA : '') +
+          (landSrc ? (landSrc === outCv ? 'o' + outVer : (landSrc === heatCv ? 'h' : 'l') + landVer) + ',' + landA : '') +
           '|' +
           (warnOn ? warnVer + ',' + nhkLive : '') +
           '|' +
@@ -5436,7 +5484,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     // 観測点
-    if (layers.st && !tsuView) {
+    if (layers.st && !tsuView && !outV) {
       const r = Math.max(1.6, Math.min(3.4, view.s / 60)) / view.s;
       /* 画面の外の観測点は描かない（拡大中は大半が外になる） */
       const hx = W / (2 * view.s) + r,
@@ -5477,8 +5525,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (outV) outMarks();
+    const obsBox = [];
     /* 津波観測点：発表した観測値の色。沿岸は丸、沖合はひし形。沿岸の高い所から5点に値を書く */
-    if (sim && (sim.tobsCo || sim.tobsOff)) {
+    if (sim && !outV && (sim.tobsCo || sim.tobsOff)) {
       ctx.save();
       const T = tstnInit(),
         rr = Math.max(3, Math.min(6, view.s / 30));
@@ -5518,11 +5568,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           /* 先に書いた値と重なる場合は書かない */
           if (boxes.some(q => bx < q[0] + q[2] && q[0] < bx + bw && Math.abs(q[1] - y) < 15)) continue;
           boxes.push([bx, y, bw]);
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = 'rgba(0,0,0,.85)';
-          ctx.strokeText(tx, x + rr + 3, y);
-          ctx.fillStyle = '#fff';
-          ctx.fillText(tx, x + rr + 3, y);
+          obsBox.push([bx, y, bw, tx]);
         }
       }
       ctx.restore();
@@ -5556,14 +5602,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        地図を動かしている間（毎コマ位置が変わる）は直接描き、位置が止まった2コマ目から画像にする */
     {
       const lbA = nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1,
-        icoOn = !!(sim && sim.infoShown && !sim.fake && !tsuView),
+        icoOn = !!(sim && sim.infoShown && !sim.fake && !tsuView && !outV),
         labK =
-          view.cx + ',' + view.cy + ',' + view.s + ',' + cv.width + ',' + cv.height + ',' + layers.name + ',' + lbA + ',' + fontVer +
+          view.cx + ',' + view.cy + ',' + view.s + ',' + cv.width + ',' + cv.height + ',' + layers.name + ',' + outV + ',' + lbA + ',' + fontVer +
           (layers.name ? ',' + ovMarks().map(m => Math.round(m[0]) + ':' + Math.round(m[1])).join(';') : ''),
         key = labK + (icoOn ? ',' + obsVer + (sim.t < sim.infoAt + 5 ? 'a' : 'b') : '');
       const paintLab = () => {
         drawIslandMarks();
-        if (layers.name) drawLabels(nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1);
+        if (layers.name || outV) drawLabels(nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1, outV);
       };
       const paintOv = () => {
         paintLab();
@@ -5571,7 +5617,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       };
       // 震度アイコン（震度速報→各地の震度）
       const paintIco = () => {
-      if (sim && sim.infoShown && !sim.fake && !tsuView) {
+      if (icoOn) {
         const city = view.s >= 140,
           sz = Math.max(13, Math.min(22, view.s / (city ? 14 : 9)));
         const occ = Occ(sz * 0.9),
@@ -5613,7 +5659,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ovMkSc = Math.max(1, baseRef.s / ss);
         try {
           const mk =
-            baseKey + '|' + layers.name + ',' + lbA + ',' + fontVer +
+            baseKey + '|' + layers.name + ',' + outV + ',' + lbA + ',' + fontVer +
             (layers.name ? ',' + ovMarks().map(m => Math.round(m[0]) + ':' + Math.round(m[1])).join(';') : '') +
             (icoOn ? ',' + obsVer + (sim.t < sim.infoAt + 5 ? 'a' : 'b') : '');
           if (mk !== ovMvKey) {
@@ -5691,8 +5737,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       ovView = view.cx + ',' + view.cy + ',' + view.s + ',' + cv.width + ',' + cv.height;
     }
+    /* 沿岸の津波の観測値（地名の文字に隠れないように、地名の後で書く） */
+    if (obsBox.length) {
+      ctx.save();
+      ctx.font = '700 12px "BIZ UDPGothic",sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (const [bx, y, bw, tx] of obsBox) {
+        ctx.fillStyle = 'rgba(0,0,0,.72)';
+        ctx.fillRect(bx - 2, y - 8, bw + 4, 16);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(tx, bx, y + 0.5);
+      }
+      ctx.restore();
+    }
     /* 津波表示：警報・注意報が出ている予報区に、予想の高さと第1波の予想時刻を書く（重ならない範囲で） */
-    if (tsuView && sim.tsunami && sim.tsuShown) {
+    if (tsuView && !outV && sim.tsunami && sim.tsuShown) {
       if (sim.tlFor !== sim.tsunami) {
         sim.tlFor = sim.tsunami;
         if (!COAST.anchor) {
@@ -5763,6 +5823,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
         if (sim.lgR) occ.take(sim.lgR[0], sim.lgR[1], sim.lgR[2], sim.lgR[3]);
       }
+      for (const [bx, y, bw] of obsBox) occ.take(bx, y - 8, bx + bw, y + 8, true);
       let nl = 0;
       const maxL = W < 500 ? 10 : 16;
       for (const q of sim.tlList) {
@@ -7829,7 +7890,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (sim) return;
         computeCells();
         paintHeat(null);
-        showLegend(layers.lp ? 'lp' : 'int');
+        showLegend(legMode());
         updatePre();
         startTAPrefetch();
       });
@@ -8278,7 +8339,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 329;
+  const APP_VERSION = 332;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -8790,27 +8851,38 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   function setLayer(key, on) {
     layers[key] = on;
-    const id = { heat: 'Lheat', amp: 'Lamp', st: 'Lst', flt: 'Lflt', lp: 'Llp', name: 'Lname' }[key];
+    const id = { heat: 'Lheat', amp: 'Lamp', st: 'Lst', flt: 'Lflt', lp: 'Llp', name: 'Lname', out: 'Lout' }[key];
     $(id).setAttribute('aria-pressed', on);
     dirty = true;
   }
-  [
-    ['Lheat', 'heat'],
-    ['Lamp', 'amp'],
+  /* 地図の塗り（どれか1つ）。もう一度押すと震度に戻る（震度を消していたときと、震度を押したときは、塗りなし） */
+  const FILLS = { Lheat: 'heat', Llp: 'lp', Lout: 'out', Lamp: 'amp' };
+  let fillHeat = true;
+  function setMapFill(key) {
+    const was = Object.values(FILLS).find(k => layers[k]);
+    if (was === 'heat' || !was) fillHeat = !!was;
+    if (!key && was !== 'heat' && fillHeat) key = 'heat';
+    for (const k of Object.values(FILLS)) setLayer(k, k === key);
+    /* 停電の表示中は、震度の色の観測点を出さない（停電の色と紛れるため） */
+    $('Lst').disabled = layers.out;
+    if (was === 'out' || key === 'out') outEnd();
+    legSync();
+  }
+  for (const [id, key] of Object.entries(FILLS))
+    $(id).onclick = () => {
+      /* 津波の画面では震度・長周期の塗りは出ないので、押したら震度の画面に切り替える */
+      if (sim && sim.ivView === 'tsu' && (key === 'heat' || key === 'lp')) {
+        sim.ivAuto = false;
+        ivView('int');
+        setMapFill(key);
+      } else setMapFill(layers[key] ? '' : key);
+    };
+  for (const [id, key] of [
     ['Lst', 'st'],
     ['Lflt', 'flt'],
-    ['Lname', 'name'],
-    ['Llp', 'lp']
-  ].forEach(([id, key]) => {
-    $(id).onclick = () => {
-      const on = !layers[key];
-      setLayer(key, on);
-      if (on && key === 'lp') setLayer('heat', false);
-      if (on && key === 'heat') setLayer('lp', false);
-      if (sim && sim.ivView === 'tsu') showLegend('tsu');
-      else if (!sim || sim.infoShown) showLegend(layers.lp ? 'lp' : 'int');
-    };
-  });
+    ['Lname', 'name']
+  ])
+    $(id).onclick = () => setLayer(key, !layers[key]);
   /* 速度：1回押しで ×1→×2→×4→×8→×1（×16以上のときは ×1 に戻る）。長押し（または右クリック・↓キー）で一覧を出して選ぶ。
      ×16〜×64は津波の観測（最長300分）を早送りで見るため一覧からだけ選べる */
   const SPEEDS = [1, 2, 4, 8, 16, 32, 64];
@@ -8943,6 +9015,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     $('sndTest').hidden = muted;
     syncHdr();
   };
+  /* 凡例：塗りに合わせる。停電と地盤は、速報の前や津波の画面でも出す（地盤は津波の画面では津波の凡例） */
+  const legMode = () => (layers.out ? 'out' : layers.amp ? 'amp' : layers.lp ? 'lp' : 'int'),
+    legBase = () => (layers.out && !(sim && sim.fake) ? 'out' : layers.amp ? 'amp' : false);
+  function legSync() {
+    if (sim && sim.ivView === 'tsu' && !layers.out) showLegend('tsu');
+    else showLegend(!sim || sim.infoShown ? legMode() : legBase());
+  }
   function showLegend(mode) {
     const L = $('legend');
     L.hidden = !mode;
@@ -8973,6 +9052,25 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       b.textContent = '長周期階級';
       L.appendChild(b);
       for (let c = 1; c <= 4; c++) add(String(c), LP_COLOR[c], LP_TXT[c]);
+    } else if (mode === 'out') {
+      const b = document.createElement('b');
+      b.textContent = '停電';
+      L.appendChild(b);
+      ['電力不足', '変電所', '断線'].forEach((t, i) => add(t, OUT_COL[i], '#fff'));
+      add('復旧', OUT_COL[4], '#111');
+      for (const e of L.querySelectorAll('span')) e.style.boxShadow = 'inset 0 0 0 1px rgba(255,255,255,.5)';
+      const m = document.createElement('i');
+      m.className = 'dot';
+      m.textContent = '局所の断線';
+      L.appendChild(m);
+    } else if (mode === 'amp') {
+      const b = document.createElement('b'),
+        g = document.createElement('i');
+      b.textContent = '地盤';
+      g.className = 'ramp';
+      g.style.setProperty('--g', [0.5, 0.96, 1.52, 2.21, 3.2].map(a => 'rgb(' + ampColor(a).join() + ')').join());
+      g.append('揺れにくい', document.createElement('s'), '揺れやすい');
+      L.append(b, g);
     } else {
       const b = document.createElement('b');
       b.textContent = '震度';
@@ -12981,7 +13079,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       : 'シミュレーション中' +
         (evs.length > 1 ? '（' + evs.length + 'つの地震）' : '') +
         '。ドラッグで移動、ピンチ・ホイールで拡大できます。';
-    showLegend(false);
+    showLegend(legBase());
+    outEnd(true);
     obsVer++;
     paintHeat(0);
     clearWarnFill();
@@ -13409,7 +13508,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     $('tv').classList.remove('ivs', 'tsuv');
     tsuOpen(false);
     $('info').classList.remove('short');
-    showLegend(false);
+    showLegend(legBase());
     autoView.on = cfg.zoom;
     dirty = true;
   }
@@ -14385,7 +14484,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       L.innerHTML = '';
       if (LOG_RO) LOG_RO.disconnect();
     }
-    L.insertAdjacentHTML('afterbegin', html.replace('<div class="x"><br>', '<div class="x">'));
+    L.insertAdjacentHTML(
+      'afterbegin',
+      html.replace('<div class="x"><br>', '<div class="x">').replace(/(\d+時\d+分(?:\d+秒)?)<\/div>/, '<span class="nb">$1</span></div>')
+    );
     const r = L.firstElementChild,
       h = r && r.firstElementChild;
     if (!h || !h.classList.contains('h') || !h.nextSibling) return;
@@ -14433,8 +14535,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     $('ivSw').hidden = !v;
     $('tv').classList.toggle('ivs', !!v);
     $('tv').classList.toggle('tsuv', v === 'tsu');
-    if (v === 'tsu') showLegend('tsu');
-    else if (s.infoShown) showLegend(layers.lp ? 'lp' : 'int');
+    if (v === 'tsu' || s.infoShown) legSync();
     if (!v) return;
     $('ivSw')
       .querySelectorAll('button')
@@ -14459,6 +14560,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 自分で選んだ後は自動で切り替えない */
       sim.ivAuto = false;
       ivView(b.dataset.v);
+      /* 停電の表示中に自分で選んだら、停電をやめてその画面を出す */
+      if (layers.out) setMapFill('');
     }
   });
   /* 震度速報・震源に関する情報。phase＝今回まとめて発表する地震。震度はこれまでに発生した地震の揺れを重ねたもの */
@@ -15679,7 +15782,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     clearTimeout(infoFoldT);
     infoFoldT = setTimeout(() => $('info').classList.add('fold'), 8000);
     $('info').hidden = false;
-    showLegend(layers.lp ? 'lp' : 'int');
+    showLegend(legMode());
   }
   function infoRender(t, phase, upd) {
     const s = sim;
@@ -17890,7 +17993,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* out：SG の外も描くか（画面に SG の外が見えているときだけ。見えない間は計算しない） */
   /* いま地図に津波の波を出すか（設定「津波の波の広がり」。Version 325） */
   const wvShow = () =>
-    !!sim && !sim.fake && (cfg.wv === 'on' ? sim.evs.some(e => e.tsunami && e.tsunami.gen) : cfg.wv !== 'off' && sim.ivView === 'tsu');
+    !!sim && !sim.fake && (cfg.wv === 'on' ? sim.evs.some(e => e.tsunami && e.tsunami.gen) : cfg.wv !== 'off' && sim.ivView === 'tsu' && !layers.out);
   function wvPaint(t, out, vb) {
     const tq = wvQ(t);
     if (sim !== wvSim) {
@@ -18702,8 +18805,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       r.name +
       '</b>' +
       (r.txt.includes('上昇中') ? '（上昇中）' : '') +
-      (r.mt ? '　' + r.mt : '') +
-      (r.ft ? '　' + r.ft : '') +
+      (r.mt ? '　<span class="nb">' + r.mt + '</span>' : '') +
+      (r.ft ? '　<span class="nb">' + r.ft + '</span>' : '') +
       (off && r.est ? '<small>沿岸の推定：' + r.est + '</small>' : '') +
       '</span></div>'
     );
@@ -18833,7 +18936,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
               '</b>' +
               (r.txt.includes('上昇中') ? '（上昇中）' : '') +
               '　' +
-              [r.mt, r.ft].filter(Boolean).join('　') +
+              [r.mt, r.ft]
+                .filter(Boolean)
+                .map(x => '<span class="nb">' + x + '</span>')
+                .join('　') +
               (off && r.est ? '<br><small>沿岸の推定：' + r.est + '</small>' : '') +
               '</span></div>'
           )
@@ -19455,6 +19561,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             simDirty = true;
           }
         }
+        /* 停電・復旧があったとき（続けて起きるときは実時間0.25秒ごとにまとめる） */
+        if (layers.out && !simDirty && now - lastMapDraw >= 250 && outDue(sim.t)) simDirty = true;
       } else simDirty = true;
     } else if (!sim) {
       const d = new Date();
@@ -19634,7 +19742,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const s = new Float32Array(a);
     return 2 * Math.log10(Math.max(1e-9, selectK(s, s.length - n))) + 0.94;
   }
-  /* 停電の目安の時刻：この地点の揺れが震度6弱（計測震度5.5。lim で変えられる）に達した瞬間。達しなければ Infinity。実際に消える時刻は outageStart。
+  /* 停電の目安の時刻：この地点の揺れが震度6弱（計測震度5.5。lim で変えられる）に達した瞬間。達しなければ Infinity。実際に消える時刻は outEvent。
      基準は国の首都直下地震の被害想定（2013年）で使われた、停電率（供給側の設備の被災、津波なし）：
      震度5強の地域は0%、震度6弱以上の地域は直後88.8%。この想定は大きな被害を見込んだ値なので、停電するかどうかは outageDur で震度ごとの割合（想定より低い）で決める（Version 317）。
      瞬間の決め方は震度の計算（jmaI）と同じで、フィルター後の加速度が震度6弱にあたる大きさ（約191gal）を合計0.3秒超えたとき（推定） */
@@ -19667,45 +19775,863 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if ((u -= p[1]) < p[2]) return lg(3600, 16200);
     return u - p[2] < p[3] ? Infinity : 0;
   }
-  /* 停電が始まる時刻と、その前のちらつき（Version 322。以前は、揺れが基準の震度に達した瞬間に消えていた）。原因で分ける：
-     ・line＝電線・電柱の被害：揺れが最も強いころ（tp）〜40秒後。強い揺れほど多い
-     ・relay＝変電所などの保護装置：基準の震度に達してから（ta）3〜60秒後。それまでに1〜3回ちらつく
-     ・supply＝発電所の停止による電力不足：地震の発生から1〜20分後（揺れが最も強いころの20秒後より前にはしない）。M6から増えM7.5以上で35%。
-       w は地震だけで決まる乱数なので、同じ地震なら離れた地域も同じ時刻に消える
-     実例：2018年の北海道の地震（3時7分）は、直後に一部が停電し、全域の停電は3時25分。2022年の福島県沖の地震（23時36分）は、東京電力管内の停電が23時59分に最大。
-     秒数・割合は推定。u・v・x＝0〜1の乱数 */
-  function outageStart(I, M, ta, tp, u, v, w, x) {
-    if (I >= 5.5) {
-      const ps = 0.35 * Math.max(0, Math.min(1, (M - 6) / 1.5)),
-        pl = (1 - ps) * (I < 6 ? 0.3 : I < 6.5 ? 0.5 : 0.7);
-      if (u < ps) return { why: 'supply', t: Math.max(tp + 20, 60 * Math.pow(20, w)), dips: [] };
-      if (u < ps + pl) return { why: 'line', t: Math.max(ta, tp) + 40 * v * v, dips: x < 0.6 ? [ta] : [] };
-    }
-    const d = 3 * Math.pow(20, v),
-      n = 1 + Math.floor(x * 3),
-      dips = [];
-    for (let i = 0; i < n; i++) dips.push(ta + (d * i) / n);
-    return { why: 'relay', t: ta + d, dips };
+  /* ===== 停電（区画ごと。Version 330） =====
+     日本の電気は、発電所 → 一次変電所 → 配電用変電所 → 配電線 → 開閉器で区切った区間、の順に配られる。停電はこの単位で起きるので、地図も室内も同じ区画の計算（outNow）を使う。
+・管轄（OUT_UT）：一般送配電事業者の供給区域。県の途中で分かれる所（富士川以東・若狭・熊野市以南・飛騨市神岡・小豆島・今治の島など）は outUtil（資源エネルギー庁の管轄区域の一覧に合わせた。旧町村の境は緯度・経度の近似）
+     ・電力の融通は、北海道／東日本（50Hz）／中西日本（60Hz）／沖縄の4つの中で一体。本土とつながっていない離島は別（OUT_ISO）
+     ・配電用変電所・配電線の実際の区画は公開されていないので推定（outZones）。目安は、変電所1つに約1.5万軒・配電線15〜20本（1995年兵庫県南部地震の供給支障169か所・260万軒）。
+       町の種類（区・市・町・村）と地盤（平らで軟らかい所ほど人が多い）で数と位置を決める。いちばん小さい区画は地盤の格子（約2km）
+     原因は4つ（why）：
+     0 電力不足：発電所が強い揺れで止まると、周波数を保つために変電所単位で自動的に切り離す（UFR）。揺れの弱い遠い地域も同じ時刻に消える。
+       北海道・沖縄のように小さい系統で不足が大きいと、全域が停電する（2018年の北海道：3時8分に約130万kWを遮断、3時25分に全域停電）
+     1 変電所：保護装置・設備の被害。変電所の区画（35%は一次変電所の区画＝10か所ほど）がまとめて消える（2018年の大阪府北部：約17万軒、約3時間で復旧）
+     2 断線など（強い揺れの地域）：配電線1本がまとめて消え、約3分後に壊れた区間以外が戻る（東京電力の復旧の手順）。壊れた区間は直すまで消えたまま
+     3 局所的な断線（まれ）：震度4〜5強の所で、配電線がまれに切れる。経済産業省の熊本地震の資料の、電線の被害率（1径間あたり 5弱0%・5強0.029%）から、5強で配電線の2%とした
+     1と2を合わせた停電の割合・長さは outageDur のまま（6弱35%・6強60%・7 80%）。過去の地震は OUT_REAL の実際の軒数の割合に合わせる */
+  const OUT_UT = [
+    /* 名前, ラベルの位置, 平均の需要（万kW）, 系統（0北海道 1東日本 2中西日本 3沖縄） */
+    ['北海道電力', 142.75, 43.55, 340, 0],
+    ['東北電力', 140.55, 39.0, 890, 1],
+    ['東京電力', 139.55, 36.15, 3060, 1],
+    ['中部電力', 137.75, 35.45, 1430, 2],
+    ['北陸電力', 136.95, 36.5, 320, 2],
+    ['関西電力', 135.75, 34.5, 1560, 2],
+    ['中国電力', 132.7, 34.85, 660, 2],
+    ['四国電力', 133.4, 33.75, 300, 2],
+    ['九州電力', 130.95, 32.55, 960, 2],
+    ['沖縄電力', 127.95, 26.5, 90, 3]
+  ];
+  const OUT_ISO = /^(奥尻町|礼文町|利尻町|利尻富士町|伊豆大島町|東京利島村|新島村|神津島村|三宅村|御蔵島村|八丈町|青ヶ島村|小笠原村|佐渡市|粟島浦村|海士町|西ノ島町|知夫村|隠岐の島町|長崎対馬市|壱岐市|西之表市|中種子町|南種子町|屋久島町|三島村|鹿児島十島村|薩摩川内市甑島|奄美市|大和村|宇検村|瀬戸内町|龍郷町|喜界町|徳之島町|天城町|伊仙町|和泊町|知名町|与論町|宮古島市|多良間村|石垣市|竹富町|与那国町|久米島町|南大東村|北大東村|粟国村|渡名喜村)$/;
+  /* 富士川（東京電力と中部電力の境）の流れ [緯度, 経度]。山梨県境から河口まで（近似） */
+  const OUT_FUJI = [[35.268, 138.488], [35.243, 138.533], [35.213, 138.556], [35.2, 138.565], [35.17, 138.605], [35.143, 138.627], [35.112, 138.636]];
+  function outFuji(lat) {
+    const L = OUT_FUJI;
+    let i = 1;
+    while (i < L.length - 1 && lat < L[i][0]) i++;
+    const a = L[i - 1],
+      b = L[i];
+    return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (lat - a[0]) / (b[0] - a[0])));
   }
-  /* この地点の停電の予定 [{ a: 始まり, b: 復旧 }]（秒。dip＝一瞬だけ）。同じ地震・設定・地点なら同じ。近い地点（約5km四方）は同じ乱数＝同じころに復旧する */
-  function outagePlan(fa, sc, I, DT, P) {
-    let h = 316;
-    for (const x of [Math.round(SITE.lon * 20), Math.round(SITE.lat * 20), Math.round(P.lon * 100), Math.round(P.lat * 100), Math.round(P.M * 10), +cfg.seed || 0])
-      h = (Math.imul(h ^ x, 16777619) ^ (h >>> 13)) >>> 0;
-    const g = rng(h);
-    for (let i = 0; i < 4; i++) g();
-    const d = outageDur(I, g(), g());
-    if (!d) return [];
-    const a = outageT(fa, sc, I, DT, I < 5 ? 4.5 : I < OUT_I ? 5 : OUT_I);
-    if (!(a < Infinity)) return [];
-    /* 一瞬の低下は揺れの最中 */
-    if (d < 1) return [{ a, b: a + d, dip: true }];
-    let kp = 0;
-    for (let k = 1; k < fa.length; k++) if (fa[k] > fa[kp]) kp = k;
-    const gw = rng((Math.imul(Math.round(P.lon * 100), 73856093) ^ Math.imul(Math.round(P.lat * 100), 19349663) ^ Math.imul(+cfg.seed || 0, 83492791)) >>> 0);
-    for (let i = 0; i < 4; i++) gw();
-    const o = outageStart(I, P.M, a, kp * DT, g(), g(), gw(), g());
-    return o.dips.map(t => ({ a: t, b: t + 0.2, dip: true })).concat({ a: o.t, b: o.t + d, dip: false, why: o.why });
+  function outUtil(pref, nm, lon, lat) {
+    if (pref === 1) return 0;
+    if (pref <= 7 || pref === 15) return 1;
+    if (pref <= 14 || pref === 19) return 2;
+    if (pref === 22) {
+      /* 富士市の旧富士川町と、富士宮市の旧内房村は、富士川の西側で中部電力 */
+      if (nm === '富士市' || nm === '富士宮市') return lon > outFuji(lat) ? 2 : 3;
+      return /^(沼津市|熱海市|三島市|伊東市|御殿場市|下田市|裾野市|伊豆市|伊豆の国市|東伊豆町|河津町|南伊豆町|松崎町|西伊豆町|函南町|静岡清水町|長泉町|小山町)$/.test(nm) ? 2 : 3;
+    }
+    if (pref === 18) return /^(小浜市|福井美浜町|高浜町|福井おおい町|福井若狭町)$/.test(nm) ? 5 : 4;
+    if (pref === 16 || pref === 17) return 4;
+    if (pref === 21)
+      return (nm === '飛騨市' && (lon > (lat < 36.3 ? 137.26 : 137.22) || lat > 36.375)) || (nm === '郡上市' && lat > 35.94 && lon < 136.85)
+        ? 4 /* 神岡町・宮川町の北部、白鳥町石徹白 */
+        : nm === '関ケ原町' && lon < 136.445
+          ? 5 /* 今須 */
+          : 3;
+    if (pref === 24) return (nm === '熊野市' && !(lon > 136.11)) || nm === '三重御浜町' || nm === '紀宝町' ? 5 : 3; /* 熊野市の新鹿・荒坂・泊は中部電力 */
+    if (pref === 28 && nm === '赤穂市' && lon < 134.35) return 6; /* 福浦 */
+    if (pref === 20 || pref === 23) return 3;
+    if (pref <= 30) return 5;
+    if (pref <= 35) return 6;
+    if (pref === 37) return /^(小豆島町|土庄町|直島町)$/.test(nm) ? 6 : 7;
+    if (pref === 38) return nm === '上島町' || (nm === '今治市' && (lat > 34.15 || (lon > 133 && lat > 34.105))) ? 6 : 7;
+    if (pref <= 39) return 7;
+    return pref === 47 ? 9 : 8;
+  }
+  /* 主な発電所 [経度, 緯度, 送り先の管轄, 動いている出力の目安（万kW）, 名前]。出力は資源エネルギー庁「大手電力の火力発電所一覧」（2022年9月）などの認可出力 ×
+     稼働の目安（石炭85%・LNG50%・石油12%・原子力90%。推定）。位置は約2〜3kmの近似 */
+  const OUT_PL = [
+    [141.805, 42.606, 0, 140, '苫東厚真'], [141.3, 43.2, 0, 28, '石狩湾新港'], [140.9, 42.44, 0, 8, '伊達'], [140.41, 41.6, 0, 8, '知内'], [141.89, 43.42, 0, 30, '奈井江'],
+    [141.93, 43.49, 0, 21, '砂川'],
+    [139.24, 38.0, 1, 243, '東新潟'], [140.0, 40.2, 1, 153, '能代'], [139.84, 38.955, 1, 60, '酒田共同'], [141.49, 40.54, 1, 21, '八戸'], [141.04, 38.32, 1, 23, '仙台'],
+    [141.02, 38.27, 1, 52, '新仙台'], [141.0, 37.66, 1, 170, '原町'], [140.94, 37.845, 1, 170, '新地'], [140.8, 36.915, 1, 168, '勿来'], [141.49, 38.4, 1, 74, '女川'],
+    [141.0, 37.235, 2, 186, '広野'], [140.6, 36.435, 2, 225, '常陸那珂'], [140.68, 35.885, 2, 120, '鹿島'], [140.67, 35.94, 2, 55, '鹿島パワー'], [140.105, 35.57, 2, 219, '千葉'],
+    [140.08, 35.545, 2, 117, '五井'], [140.02, 35.485, 2, 97, '姉崎'], [139.98, 35.46, 2, 180, '袖ケ浦'], [139.84, 35.345, 2, 258, '富津'], [139.75, 35.615, 2, 57, '品川'],
+    [139.75, 35.52, 2, 171, '川崎'], [139.75, 35.5, 2, 100, '東扇島'], [139.68, 35.48, 2, 151, '横浜'], [139.635, 35.41, 2, 160, '南横浜・磯子'], [139.72, 35.5, 2, 61, '扇島'],
+    [139.71, 35.215, 2, 110, '横須賀'], [139.99, 36.46, 2, 62, '真岡'],
+    [136.97, 34.84, 3, 349, '碧南'], [136.85, 34.98, 3, 171, '知多・知多第二'], [136.89, 35.07, 3, 153, '新名古屋'], [136.79, 35.04, 3, 119, '西名古屋'], [136.92, 34.85, 3, 91, '武豊'],
+    [136.69, 35.01, 3, 240, '川越'], [136.65, 34.98, 3, 29, '四日市'], [137.07, 34.63, 3, 17, '渥美'], [138.25, 37.185, 3, 119, '上越'],
+    [137.12, 36.77, 4, 92, '富山新港'], [137.03, 37.06, 4, 102, '七尾大田'], [136.09, 35.68, 4, 102, '敦賀'],
+    [135.35, 35.54, 5, 153, '舞鶴'], [134.69, 34.78, 5, 221, '姫路第一・第二'], [135.42, 34.62, 5, 90, '南港'], [135.44, 34.59, 5, 100, '堺港'], [135.24, 34.71, 5, 230, '神戸'],
+    [135.17, 33.86, 5, 22, '御坊'], [134.38, 34.74, 5, 14, '赤穂'], [134.47, 34.77, 5, 9, '相生'], [135.42, 34.555, 5, 55, '泉北'], [135.65, 35.53, 5, 212, '大飯'],
+    [135.5, 35.52, 5, 305, '高浜'], [135.97, 35.7, 5, 74, '美浜'],
+    [131.93, 34.78, 6, 170, '三隅'], [132.13, 33.95, 6, 77, '柳井'], [133.74, 34.51, 6, 40, '水島'], [133.69, 34.51, 6, 28, '玉島'], [132.96, 34.335, 6, 111, '竹原'],
+    [131.16, 33.96, 6, 85, '新小野田'], [132.99, 35.53, 6, 74, '島根'],
+    [134.66, 33.87, 7, 238, '橘湾'], [134.68, 33.92, 7, 11, '阿南'], [133.84, 34.33, 7, 52, '坂出'], [133.17, 33.93, 7, 64, '西条'], [132.32, 33.49, 7, 80, '伊方'],
+    [131.72, 33.25, 8, 144, '新大分'], [130.88, 33.9, 8, 30, '新小倉'], [131.0, 33.79, 8, 31, '苅田'], [130.05, 32.47, 8, 119, '苓北'], [129.7, 33.35, 8, 315, '松浦'],
+    [129.6, 32.94, 8, 85, '松島'], [129.84, 33.51, 8, 212, '玄海'], [130.19, 31.84, 8, 160, '川内'],
+    [127.86, 26.38, 9, 26, '具志川'], [127.92, 26.45, 9, 37, '金武'], [127.84, 26.42, 9, 30, '石川'], [127.8, 26.29, 9, 27, '吉の浦']
+  ];
+  /* 実際の停電の軒数が分かる過去の地震（位置と規模の照合は aspDb と同じ）。sup＝電力不足で消える変電所の割合（p＝都道府県の番号ごと、u＝管轄ごと）、tb＝復旧までの分（最短・最長）、
+     eq＝変電所・断線の停電の割合に掛ける数、bk＝全域停電（北海道）、city＝市町ごとの停電率（断線など。300分以内には戻らない）。
+     2022年：東京電力の発表（3月16日23時59分、都県ごと）÷ 国の首都直下地震の想定（2025年）の電灯軒数。3時間15分で復旧。東北は合計15.8万軒。
+     2011年：東北電力（青森・岩手・秋田は全域、宮城・山形はほぼ全域）と東京電力の県ごとの軒数。東北は3日で約8割が復旧。
+     2018年（北海道胆振東部）：需要 約310万kWのうち約130万kWを遮断し、17分後に全域停電。
+     2003年：北海道で約37万戸、その日の21時13分までに復旧。2024年：発災時の送電率（輪島17%・珠洲12%・穴水3%・能登14%）、最大約4万戸 */
+  const OUT_REAL = [
+    { m: [141.62, 37.7, 7.4], eq: 0.3, tb: [40, 196], u: { 1: 0.008 }, p: { 8: 0.105, 9: 0.085, 10: 0.056, 11: 0.064, 12: 0.052, 13: 0.07, 14: 0.053, 19: 0.174, 22: 0.033 } },
+    { m: [142.86, 38.1, 9.0], eq: 0.4, tb: [120, 900], tb1: 1, p: { 2: 1, 3: 1, 5: 1, 4: 0.97, 6: 0.93, 7: 0.25, 8: 0.43, 9: 0.44, 10: 0.17, 11: 0.08, 12: 0.09, 13: 0.01, 14: 0.22, 19: 0.23, 22: 0.14 } },
+    { m: [144.08, 41.78, 8.0], eq: 0.3, tb: [60, 960], u: { 0: 0.12 } },
+    { m: [142.0, 42.69, 6.7], eq: 0.5, tb: [600, 2700], u: { 0: 0.42 }, bk: 1 },
+    { m: [137.27, 37.5, 7.6], eq: 0.25, city: { 輪島市: 0.83, 珠洲市: 0.88, 穴水町: 0.97, 能登町: 0.86 } }
+  ];
+  const outReal = q => OUT_REAL.find(e => Math.abs(e.m[0] - q.lon) <= 0.02 && Math.abs(e.m[1] - q.lat) <= 0.02 && Math.abs(e.m[2] - q.M) < 0.05) || null;
+  /* 番号の組で決まる 0〜1 の乱数（同じ番号なら必ず同じ値） */
+  function outR(a, b, c) {
+    let h = Math.imul(a ^ (a >>> 15), 2246822507) ^ Math.imul((b + 2654435769) | 0, 3266489909) ^ Math.imul(c + 1, 668265263);
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  /* 区画を作る（地盤の格子 → 区間 → 配電線 → 配電用変電所 → 一次変電所 → 管轄）。地震では変わらないので1回だけ、起動の後の空き時間に作る（gridInit）。
+     cu＝格子の管轄、cQ＝格子の区間。区間は配電線ごと・変電所ごとに続き番号で、secI の secO[j]〜secO[j+1] がその格子。
+     feedQ＝配電線の最初の区間、feedS＝配電線の変電所、subF＝変電所の最初の配電線、subP・subU・subC＝変電所の一次変電所・管轄・市区町村 */
+  let outZ = null;
+  /* 点が都道府県の形の中にあるか（県境の線は地図と同じ）。返り値 (都道府県の番号, 経度, 緯度) => 真偽 */
+  function outPrefIn() {
+    const M = new Map();
+    for (const f of PREF.features) {
+      const g = f.geometry,
+        L = [];
+      for (const po of g.type === 'Polygon' ? [g.coordinates] : g.coordinates)
+        for (const r of po) {
+          const xs = r.map(c => c[0]),
+            ys = r.map(c => c[1]);
+          L.push({ r, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+        }
+      M.set(f.properties.id, L);
+    }
+    return (id, x, y) => {
+      let c = false;
+      for (const o of M.get(id) || []) {
+        if (x < o.x0 || x > o.x1 || y < o.y0 || y > o.y1) continue;
+        const r = o.r;
+        for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+          if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+      }
+      return c;
+    };
+  }
+  const outZones = () => (outZ && outZ.n === NC ? outZ : jobDrain(outZonesG()));
+  function* outZonesG() {
+    if (outZ && outZ.n === NC) return outZ;
+    const n = NC,
+      cu = new Int16Array(n) /* 管轄。離島は 100＋市町村の番号 */,
+      byC = CITIES.map(() => []),
+      seeds = [],
+      cityU = CITIES.map((c, i) => (OUT_ISO.test(c.name) ? 100 + i : -1)),
+      pfC = Int16Array.from(CITIES, c => AREAS[c.area].pref),
+      cc = Int16Array.from(cellCity) /* 市区町村 */,
+      cp = Uint8Array.from(cellPref) /* 都道府県 */,
+      og = outCell();
+    /* 県境にかかる格子は、地盤の格子の市区町村では隣の県に入っていることがある。県の形（地図の県境と同じ線）で、格子の中心がある県に直す */
+    const inPf = outPrefIn();
+    for (let i = 0; i < n; i++) {
+      if ((i & 1023) === 1023 && jobLate()) yield;
+      const p0 = cp[i],
+        z = cellPix[i],
+        x0 = z % G.w,
+        nb = [];
+      if (cc[i] < 0) continue;
+      for (let y = -1; y <= 1; y++)
+        for (let x = -1; x <= 1; x++) {
+          const k = x0 + x < 0 || x0 + x >= G.w ? -1 : og[z + x + y * G.w];
+          if (k >= 0 && cellPref[k] !== p0 && cellCity[k] >= 0 && !nb.includes(cellPref[k])) nb.push(cellPref[k]);
+        }
+      if (!nb.length || inPf(p0, cellLon[i], cellLat[i])) continue;
+      const q = nb.find(k => inPf(k, cellLon[i], cellLat[i]));
+      if (!q) continue;
+      let b = -1,
+        bd = 1e9;
+      for (let c = 0; c < pfC.length; c++) {
+        if (pfC[c] !== q) continue;
+        const d = ((CITIES[c].lon - cellLon[i]) * 0.81) ** 2 + (CITIES[c].lat - cellLat[i]) ** 2;
+        if (d < bd) {
+          bd = d;
+          b = c;
+        }
+      }
+      /* 隣にその県の格子があれば、その市区町村にする（役所が遠い町でも合うように） */
+      for (const k of [z - 1, z + 1, z - G.w, z + G.w]) if (og[k] >= 0 && cellPref[og[k]] === q) b = cellCity[og[k]];
+      cp[i] = q;
+      cc[i] = b;
+    }
+    for (let i = 0; i < n; i++) {
+      const c = cc[i];
+      if (c < 0) {
+        cu[i] = -1;
+        continue;
+      }
+      cu[i] = cityU[c] >= 0 ? cityU[c] : outUtil(cp[i], CITIES[c].name, cellLon[i], cellLat[i]);
+      byC[c].push(i);
+      if ((i & 4095) === 4095 && jobLate()) yield;
+    }
+    /* 配電用変電所：市区町村ごとに数を決め、役所の近くから順に、互いに離れて平らな（増幅率の大きい）所へ置く */
+    for (let c = 0; c < byC.length; c++) {
+      const L = byC[c],
+        m = L.length;
+      if (!m) continue;
+      if (jobLate()) yield;
+      const ty = CITIES[c].name.slice(-1),
+        k = Math.max(1, Math.min(m, Math.round(ty === '区' ? m / 1.6 : ty === '市' ? 1.2 + m / 20 : ty === '町' ? 0.6 + m / 60 : 0.5 + m / 100))),
+        D = new Float32Array(m).fill(1e9),
+        /* 平らで軟らかい所ほど選びやすくする重み */
+        WT = k > 1 ? Float64Array.from(L, i => Math.pow(Math.max(0.6, cellArv[i]), 3) * (0.6 + 0.8 * outR(i, 11, 0))) : null,
+        X = CITIES[c];
+      let at = 0,
+        bd = 1e9;
+      for (let j = 0; j < m; j++) {
+        const d = (cellLon[L[j]] - X.lon) ** 2 + (cellLat[L[j]] - X.lat) ** 2;
+        if (d < bd) {
+          bd = d;
+          at = j;
+        }
+      }
+      for (let s = 0; s < k; s++) {
+        const i0 = L[at];
+        seeds.push(i0);
+        if (s === k - 1) break;
+        let bs = -1;
+        for (let j = 0, nx = at; j < m; j++) {
+          const i = L[j],
+            dx = (cellLon[i] - cellLon[i0]) * 0.81,
+            dy = cellLat[i] - cellLat[i0],
+            d = dx * dx + dy * dy;
+          if (d < D[j]) D[j] = d;
+          const v = D[j] * WT[j];
+          if (v > bs) {
+            bs = v;
+            nx = j;
+          }
+          if (j === m - 1) at = nx;
+        }
+      }
+    }
+    /* 各格子をいちばん近い変電所へ（同じ管轄の中だけ。市区町村の境は越える）。BIN 度の升に分け、近い升から調べて、それより外に近い物が無くなったら終える */
+    const near = (S, BIN) => {
+      const GX = Math.ceil((G.w * G.dx) / BIN) + 1,
+        GY = Math.ceil((G.h * G.dy) / BIN) + 1,
+        LA = G.lat1 - G.h * G.dy,
+        head = new Int32Array(GX * GY).fill(-1),
+        next = new Int32Array(S.length),
+        X = Float64Array.from(S, i => cellLon[i]),
+        Y = Float64Array.from(S, i => cellLat[i]),
+        V = Int16Array.from(S, i => cu[i]);
+      for (let s = S.length - 1; s >= 0; s--) {
+        const k = Math.floor((X[s] - G.lon0) / BIN) + GX * Math.floor((Y[s] - LA) / BIN);
+        next[s] = head[k];
+        head[k] = s;
+      }
+      return (i, u) => {
+        const lo = cellLon[i],
+          la = cellLat[i],
+          bx = Math.floor((lo - G.lon0) / BIN),
+          by = Math.floor((la - LA) / BIN),
+          fx = Math.min(lo - G.lon0 - bx * BIN, G.lon0 + (bx + 1) * BIN - lo),
+          fy = Math.min(la - LA - by * BIN, LA + (by + 1) * BIN - la);
+        let b = -1,
+          bd = 1e9;
+        for (let r = 0; r < 14; r++) {
+          for (let y = Math.max(0, by - r); y <= by + r && y < GY; y++) {
+            const st = y === by - r || y === by + r || !r ? 1 : 2 * r;
+            for (let x = bx - r; x <= bx + r; x += st) {
+              if (x < 0 || x >= GX) continue;
+              for (let s = head[x + GX * y]; s >= 0; s = next[s]) {
+                if (V[s] !== u) continue;
+                const dx = (lo - X[s]) * 0.81,
+                  dy = la - Y[s],
+                  d = dx * dx + dy * dy;
+                if (d < bd) {
+                  bd = d;
+                  b = s;
+                }
+              }
+            }
+          }
+          if (b >= 0 && bd <= Math.min((r * BIN + fx) * 0.81, r * BIN + fy) ** 2) break;
+        }
+        /* 遠く離れた島など、周りに無いときは同じ管轄の最初の変電所 */
+        return b < 0 ? V.indexOf(u) : b;
+      };
+    };
+    const ns = seeds.length,
+      subL = seeds.map(() => []),
+      f1 = near(seeds, 0.1);
+    for (let i = 0; i < n; i++) {
+      if (cu[i] >= 0) subL[f1(i, cu[i])].push(i);
+      if ((i & 1023) === 1023 && jobLate()) yield;
+    }
+    /* 一次変電所：配電用変電所の約10か所に1つ */
+    const pri = seeds.filter((i, s) => outR(s, 12, 0) < 0.1 || cu[i] >= 100),
+      f2 = near(pri, 0.4),
+      subP = Int32Array.from(seeds, i => Math.max(0, f2(i, cu[i]))),
+      subU = Int16Array.from(seeds, i => cu[i]),
+      subC = Int16Array.from(seeds, i => cc[i]);
+    if (jobLate()) yield;
+    /* 配電線：変電所から放射状に伸びるとし、方角で分ける。区間：変電所に近い順に最大3つ */
+    const cQ = new Int32Array(n).fill(-1),
+      secI = new Int32Array(n),
+      secO = [],
+      feedS = [],
+      feedQ = [],
+      subS = [] /* 区間の変電所 */,
+      subF = [];
+    let at = 0;
+    for (let s = 0; s < ns; s++) {
+      const L = subL[s],
+        i0 = seeds[s],
+        o = outR(s, 13, 0) * 6.283,
+        A = L.map(i => {
+          const dx = (cellLon[i] - cellLon[i0]) * 0.81,
+            dy = cellLat[i] - cellLat[i0];
+          return [i, (Math.atan2(dy, dx) + 9.425 + o) % 6.283, dx * dx + dy * dy];
+        }).sort((a, b) => a[1] - b[1]),
+        m = A.length,
+        k = Math.max(1, Math.min(16, Math.round(m / 3.5)));
+      subF.push(feedS.length);
+      for (let f = 0; f < k; f++) {
+        const B = A.slice(Math.round((f * m) / k), Math.round(((f + 1) * m) / k)).sort((a, b) => a[2] - b[2]),
+          ks = Math.min(3, B.length);
+        if (!ks) continue;
+        feedQ.push(secO.length);
+        feedS.push(s);
+        for (let q = 0, x = 0; q < ks; q++) {
+          secO.push(at);
+          subS.push(s);
+          for (const e = Math.round(((q + 1) * B.length) / ks); x < e; x++) {
+            cQ[B[x][0]] = secO.length - 1;
+            secI[at++] = B[x][0];
+          }
+        }
+      }
+      if ((s & 31) === 31 && jobLate()) yield;
+    }
+    feedQ.push(secO.length);
+    subF.push(feedS.length);
+    secO.push(at);
+    return (outZ = {
+      n, cu, cp, cQ, subP, subU, subC, subS: Int32Array.from(subS), ns,
+      nf: feedS.length,
+      nq: secO.length - 1,
+      secI,
+      secO: Int32Array.from(secO),
+      feedS: Int32Array.from(feedS),
+      feedQ: Int32Array.from(feedQ),
+      subF: Int32Array.from(subF)
+    });
+  }
+  /* 発電所の停止で足りなくなる割合から、管轄ごとの切り離す割合を決める。lost＝管轄ごとの止まった出力（万kW）。返り値 r（管轄ごと）・bk（全域停電する系統）
+     東日本・中西日本は、系統全体の不足か、それと自分の管轄の不足との平均の大きいほうから、余力の8%を引いた分（2022年：約650万kWの停止で東京の7%）。
+     東北は、2021年・2022年とも東京よりずっと少なかった（管轄の1〜2%）ので、不足を0.35倍にして数える
+     小さい系統（北海道・沖縄）は、不足が38%を超えると全域停電 */
+  const OUT_BLK = 0.38,
+    OUT_MG = 0.08;
+  function outShed(lost) {
+    const sl = [0, 0, 0, 0],
+      sd = [0, 0, 0, 0];
+    OUT_UT.forEach((u, i) => {
+      sl[u[4]] += lost[i];
+      sd[u[4]] += u[3];
+    });
+    return {
+      r: OUT_UT.map((u, i) => Math.max(0, Math.min(0.9, Math.max(sl[u[4]] / sd[u[4]], 0.5 * (sl[u[4]] / sd[u[4]] + lost[i] / u[3])) * (i === 1 ? 0.35 : 1) - OUT_MG))),
+      bk: sl.map((l, g) => (g === 0 || g === 3) && l / sd[g] > OUT_BLK)
+    };
+  }
+  /* 停電の始まり（秒）。ta＝揺れが基準の震度に達する時刻、tp＝揺れが最も強いころ。
+     変電所：ta の3〜60秒後（Version 322 と同じ）。断線：tp〜40秒後。秒数は推定 */
+  const outStart = (why, ta, tp, v) => (why === 1 ? ta + 3 * Math.pow(20, v) : Math.max(ta, tp) + 40 * v * v);
+  /* 変電所（1）と断線（2）の割合。1＝変電所、2＝断線で消える確率（合わせると outageDur の停電の割合 P になる）。断線の割合は 6弱30%・6強50%・7 70% */
+  function outMix(I) {
+    if (!(I >= 4.5)) return { p0: 0, P: 0, a: 0, b: 0 };
+    const p = I < 5 ? OUT_P.l5 : I < 5.5 ? OUT_P.u5 : I < 6 ? OUT_P.l6 : I < 6.5 ? OUT_P.u6 : OUT_P.s7,
+      P = p.slice(1).reduce((x, y) => x + y, 0),
+      pl = I < 5.5 ? 0 : I < 6 ? 0.3 : I < 6.5 ? 0.5 : 0.7,
+      a = (1 - pl) * P;
+    return { p0: p[0], P, a, b: (pl * P) / (1 - a) };
+  }
+  /* まれな局所の断線の割合（配電線1本あたり） */
+  const outLoc = I => (I < 3.5 || I >= 5.5 ? 0 : I < 4.5 ? 0.0004 : I < 5 ? 0.003 : 0.02);
+  /* 1つの地震の停電。add(区間, 始まり, 復旧, 原因) を呼ぶ（秒。地震の発生から） */
+  function* outEventG(E, q, key, add) {
+    const Z = yield* outZonesG(),
+      R = outReal(q),
+      eq = R ? R.eq : 1,
+      EI = E.I,
+      mI = [0, 0, 0],
+      /* 区間 q0〜q1 の格子の平均（計測震度・S波の到達・揺れの長さ） */
+      mean = (q0, q1) => {
+        const e = Z.secO[q1];
+        let a = 0,
+          b = 0,
+          c = 0,
+          x = Z.secO[q0];
+        const m = e - x || 1;
+        for (; x < e; x++) {
+          const i = Z.secI[x];
+          a += EI[i];
+          b += E.TS[i];
+          c += E.Dur[i];
+        }
+        mI[0] = a / m;
+        mI[1] = b / m;
+        mI[2] = c / m;
+        return mI;
+      },
+      /* 基準の震度に達する時刻（rtShake の立ち上がりを逆に解く）と、揺れが最も強いころ */
+      times = (I, ts, du) => {
+        const tr = Math.min(4, 0.5 + 0.15 * du),
+          lim = I < 4.5 ? I : I < 5 ? 4.5 : I < 5.5 ? 5 : 5.5;
+        return [ts + tr * Math.max(0, Math.min(1, (lim - I + 1.6) / 1.6)), ts + tr + 0.2 * du];
+      };
+    /* 電力不足 */
+    const lost = OUT_UT.map(() => 0);
+    let tw = 0,
+      tx = 0;
+    for (const p of OUT_PL) {
+      const j = gridNear(p[0], p[1], 4),
+        i = j < 0 ? -1 : outCell()[j];
+      if (i < 0) continue;
+      const w = Math.max(0, Math.min(1, (E.I[i] - 5) / 0.6)) * p[3] /* 震度5強から止まり始め、6弱ではほぼ止まる（推定） */;
+      if (!w) continue;
+      lost[p[2]] += w;
+      tw += w;
+      tx += w * (E.TS[i] + Math.min(60, 0.3 * E.Dur[i]));
+    }
+    const sh = outShed(lost),
+      /* 止まってから10〜40秒で1段目（7割）、その1.5〜6分後に2段目。全域停電は17〜19分後 */
+      t1 = (tw ? tx / tw : 60) + 10 + 30 * outR(key, 1, 0),
+      t2 = t1 + 90 + 270 * outR(key, 1, 1),
+      tB = 1020 + 120 * outR(key, 1, 2);
+    const ns = Z.ns,
+      gone = new Uint8Array(ns),
+      whole = (s, a, b, why) => {
+        for (let j = Z.feedQ[Z.subF[s]], e = Z.feedQ[Z.subF[s + 1]]; j < e; j++) add(j, a, b, why);
+      };
+    for (let s = 0; s < ns; s++) {
+      if ((s & 63) === 63 && jobLate()) yield;
+      const u = Z.subU[s];
+      let r = 0,
+        bk = false;
+      if (u < 100) {
+        const pf = AREAS[CITIES[Z.subC[s]].area].pref;
+        if (R && (R.p || R.u)) {
+          r = R.p && R.p[pf] != null && (pf !== 22 || u === 2) ? R.p[pf] : (R.u && R.u[u]) || 0;
+          bk = !!R.bk && u === 0;
+        } else {
+          r = sh.r[u];
+          bk = sh.bk[OUT_UT[u][4]];
+        }
+      }
+      if (r || bk) {
+        const x = outR(key, s, 2);
+        if (x < r) {
+          const v = 0.6 * outR(key, Z.subP[s], 3) + 0.4 * outR(key, s, 4),
+            a = outR(key, s, 5) < 0.7 ? t1 : t2,
+            tb = R && R.tb ? R.tb : [25, 25 + 175 * (1 + 12 * Math.max(0, r - 0.1))];
+          /* 2011年の東北は300分以内には戻らない */
+          whole(s, a, bk || (R && R.tb1 && u === 1) ? Infinity : a + 60 * (tb[0] + (tb[1] - tb[0]) * v), 0);
+          gone[s] = 1;
+        }
+        if (bk) whole(s, tB, Infinity, 0);
+      }
+      /* 変電所 */
+      const [I, ts, du] = mean(Z.feedQ[Z.subF[s]], Z.feedQ[Z.subF[s + 1]]);
+      if (!(I >= 4.5)) continue;
+      const m = outMix(I),
+        pr = outR(key, s, 6) < 0.35,
+        k = pr ? Z.subP[s] + 1000000 : s,
+        x = outR(key, k, 7),
+        a = m.a * eq;
+      if (x < a) {
+        const d = outageDur(I, m.p0 + (x / a) * m.P * 0.999999, outR(key, k, 8)),
+          [ta, tp] = times(I, ts, du);
+        whole(s, outStart(1, ta, tp, outR(key, k, 9)), outStart(1, ta, tp, outR(key, k, 9)) + d, 1);
+        if (d === Infinity) gone[s] = 2;
+      }
+    }
+    /* 配電線 */
+    for (let f = 0; f < Z.nf; f++) {
+      if ((f & 255) === 255 && jobLate()) yield;
+      const s = Z.feedS[f],
+        q0 = Z.feedQ[f],
+        q1 = Z.feedQ[f + 1];
+      if (EI[Z.secI[Z.secO[q0]]] < 3 || gone[s] === 2) continue;
+      const [I, ts, du] = mean(q0, q1),
+        x = outR(key, f, 10),
+        ct = R && R.city && R.city[CITIES[Z.subC[s]].name],
+        m = outMix(I),
+        b = ct ? 0 : m.b * eq,
+        pl = ct ? 0 : outLoc(I);
+      let why = 2,
+        d = 0;
+      if (ct) {
+        if (x < ct) d = Infinity;
+      } else if (x < b) d = outageDur(I, m.p0 + (x / b) * m.P * 0.999999, outR(key, f, 11));
+      else if (x > 1 - pl) {
+        why = 3;
+        /* 切れた所を探して直すまで1〜8時間（探すのに数時間程度。推定） */
+        d = 3600 * Math.pow(8, outR(key, f, 11));
+      }
+      if (!d) continue;
+      const [ta, tp] = times(I, ts, du),
+        a = outStart(2, ta, tp, outR(key, f, 12)),
+        bad = q0 + Math.floor(outR(key, f, 13) * (q1 - q0)),
+        /* 約3分で健全な区間へ送り直す。壊れた区間より先は、別の配電線から逆に送れれば戻る。強い揺れでは、ほかの区間も壊れていて戻らないことが増える */
+        t3 = a + 150 + 60 * outR(key, f, 14),
+        ok = ct ? 0 : why === 3 ? 0.85 : I < 6 ? 0.6 : I < 6.5 ? 0.35 : 0.1;
+      for (let j = q0; j < q1; j++) add(j, a, j === bad || a + d <= t3 || outR(key, j, 15) >= ok ? a + d : t3, why);
+    }
+  }
+  /* 地盤の格子の番号（gridNear の返り値）→ 陸の格子の番号 */
+  let outG2c = null;
+  function outCell() {
+    if (!outG2c || outG2c.n !== NC) {
+      outG2c = new Int32Array(G.w * G.h).fill(-1);
+      for (let i = 0; i < NC; i++) outG2c[cellPix[i]] = i;
+      outG2c.n = NC;
+    }
+    return outG2c;
+  }
+  /* 地震ごとの乱数の種（同じ地震・ばらつきの種なら同じ停電） */
+  const outKey = q => (Math.imul(Math.round(q.lon * 100), 73856093) ^ Math.imul(Math.round(q.lat * 100), 19349663) ^ Math.imul(Math.round(q.M * 10), 83492791) ^ Math.imul(+cfg.seed || 0, 2971215073)) >>> 0;
+  /* 今の地震の組の停電の予定。sec：区間の番号 → [{ a, b, why }]（重なりはつないだもの。秒は最初の地震から）、ev：変化の時刻の順 */
+  let outMemo = null;
+  const outHas = () => !!outMemo && outMemo.src === cellEv && outMemo.seed === cfg.seed && outMemo.n === NC;
+  const outNow = () => (outHas() ? outMemo : jobDrain(outNowG()));
+  function* outNowG() {
+    if (!NC || !cellCity) return null;
+    computeCells();
+    if (outHas()) return outMemo;
+    const sec = new Map(),
+      src = cellEv,
+      seed = cfg.seed,
+      n = NC,
+      Q = EQS.slice();
+    for (let k = 0; k < src.length; k++) {
+      const t0 = src[k].t0;
+      yield* outEventG(src[k], Q[k], outKey(Q[k]), (j, a, b, why) => {
+        const L = sec.get(j),
+          x = { a: t0 + a, b: t0 + b, why };
+        if (L) L.push(x);
+        else sec.set(j, [x]);
+      });
+    }
+    if (jobLate()) yield;
+    const ev = [];
+    sec.forEach((L, j) => {
+      if (L.length > 1) {
+        L.sort((p, q) => p.a - q.a);
+        const o = [L[0]];
+        for (let i = 1; i < L.length; i++) {
+          const e = o[o.length - 1],
+            x = L[i];
+          if (x.a > e.b) o.push(x);
+          else if (x.b > e.b) {
+            /* 先の原因が直った後は、次の原因で停電が続く（電力不足が戻っても、断線した区間は消えたまま） */
+            if (x.why !== e.why && e.b < Infinity) (e.next || (e.next = [])).push([e.b, x.why]);
+            e.b = x.b;
+          }
+        }
+        sec.set(j, (L = o));
+      }
+      for (const x of L) {
+        ev.push([x.a, j, x.why]);
+        if (x.next) for (const [t, w] of x.next) ev.push([t, j, w]);
+        if (x.b < Infinity) ev.push([x.b, j, -1]);
+      }
+    });
+    if (jobLate()) yield;
+    ev.sort((p, q) => p[0] - q[0] || q[2] - p[2]);
+    return (outMemo = { src, seed, n, sec, ev });
+  }
+  /* その地点の停電 [{ a, b, why }]（地図と同じ区画の値） */
+  function outAt(lon, lat) {
+    const O = outNow(),
+      j = O ? gridNear(lon, lat, 12) : -1,
+      i = j < 0 ? -1 : outCell()[j];
+    return (i >= 0 && O.sec.get(outZones().cQ[i])) || [];
+  }
+  /* 室内の照明のちらつき（一瞬の電圧の低下）[{ a, b, dip }]（秒。k 番目の地震の発生から）：
+     停電する前は、揺れが基準の震度に達してから消えるまでに1〜3回。停電しなくても、震度5弱以上では揺れの最中に1回だけ起きることがある（割合は OUT_P の先頭）。
+     停電そのもの（いつ消えて、いつ戻るか）は、地図と同じ区画の値（outAt）を使う */
+  function outageDips(fa, sc, I, DT, k) {
+    const ta = outageT(fa, sc, I, DT, I < 5 ? 4.5 : I < OUT_I ? 5 : OUT_I);
+    if (!(I >= 4.5) || !(ta < Infinity)) return [];
+    const key = outKey(EQS[k]),
+      c = Math.round(SITE.lon * 20) * 4096 + Math.round(SITE.lat * 20),
+      t0 = (cellEv[k] && cellEv[k].t0) || 0,
+      w = 0.1 + 0.2 * outR(key, c, 21),
+      x = outAt(SITE.lon, SITE.lat).find(o => o.a >= t0 + ta && o.a <= t0 + ta + 90),
+      n = x ? 1 + Math.floor(3 * outR(key, c, 22)) : outR(key, c, 23) < outMix(I).p0 ? 1 : 0;
+    return Array.from({ length: n }, (_, i) => {
+      const a = ta + (x ? ((x.a - t0 - ta) * i) / n : 0);
+      return { a, b: a + (x ? 0.2 : w), dip: true };
+    });
+  }
+  /* ===== 地図の停電の表示（「停電」ボタン。Version 330） =====
+     電気が来ている所は明るく、停電中の所は暗く塗る。原因（電力不足・変電所・断線）で色合いを変え、戻った所は緑がかった色にする。
+     区画ごとの境が分かるように、明るい所は変電所ごとに少しだけ濃さを変える。画像は1格子1画素（震度の塗りと同じ）で、表示したときに初めて作る。
+     時刻が進むときは、変わった区間の格子だけを塗り直す */
+  const OUT_COL = ['#4a3a8c', '#12141c', '#7a2a1e', '#c2451f', '#86c9ae'] /* 電力不足・変電所・断線・局所の断線・復旧 */,
+    OUT_LIT = ['#c6a961', '#bfa25b', '#ccaf68'];
+  let outCv = null,
+    outID = null,
+    out32 = null,
+    outC32 = null,
+    outP = null /* 今の塗り { O, pre, t, i（次の変化の番号）, st（区間ごとの状態：−2 停電なし、−1 復旧、0〜3 停電中の原因） } */,
+    outVer = 0,
+    outEdgeP = null;
+  /* t＝シミュレーションの時刻（null＝地震の前。震度の塗りと同じように、この地震で停電する所をまとめて見せる）。塗れたら true */
+  function outPaint(t) {
+    if (!NC || !cellCity) return false;
+    const Z = outZones();
+    if (!outCv) {
+      outCv = document.createElement('canvas');
+      outCv.width = G.w;
+      outCv.height = G.h;
+      outID = outCv.getContext('2d').createImageData(G.w, G.h);
+      out32 = new Uint32Array(outID.data.buffer);
+      const c = h => ((255 << 24) | (parseInt(h.slice(5, 7), 16) << 16) | (parseInt(h.slice(3, 5), 16) << 8) | parseInt(h.slice(1, 3), 16)) >>> 0;
+      outC32 = { on: OUT_LIT.map(c), off: OUT_COL.map(c), nt: c('#4b585f') };
+    }
+    /* 予定は空き時間に作る（outEnd）。まだのときは、停電が起きうる時刻（発生の5秒後）になったら、ここで作り終える */
+    const pre = t == null,
+      O = !outHas() && (pre || t < 5) ? null : outNow();
+    if (pre && !O)
+      jobAdd('outPre', 1e9, outNowG, () => {
+        dirty = true;
+      });
+    let bx0 = 1e9,
+      bx1 = -1,
+      by0 = 1e9,
+      by1 = -1;
+    const fill = (j, c) => {
+      for (let x = Z.secO[j], e = Z.secO[j + 1]; x < e; x++) {
+        const p = cellPix[Z.secI[x]],
+          y = (p / G.w) | 0,
+          c0 = p - y * G.w;
+        out32[p] = c;
+        if (c0 < bx0) bx0 = c0;
+        if (c0 > bx1) bx1 = c0;
+        if (y < by0) by0 = y;
+        if (y > by1) by1 = y;
+      }
+    };
+    /* 明るい所の濃さは変電所ごと */
+    const lit = j => outC32.on[Math.floor(3 * outR(Z.subS[j], 14, 0))];
+    let P = outP;
+    if (!P || P.Z !== Z) {
+      for (let i = 0; i < NC; i++) if (Z.cQ[i] < 0) out32[cellPix[i]] = outC32.nt;
+      for (let j = 0; j < Z.nq; j++) fill(j, lit(j));
+      P = outP = { Z, O: null, t: 0, i: 0, st: new Map() };
+    }
+    /* 地震が変わった・時刻が戻った：停電・復旧の色を消して最初から */
+    if (P.O !== O || P.pre !== pre || (O && t < P.t)) {
+      P.st.forEach((v, j) => fill(j, lit(j)));
+      P.st.clear();
+      P.O = O;
+      P.pre = pre;
+      P.i = 0;
+    }
+    if (O) {
+      const ch = new Set();
+      while (P.i < O.ev.length && (pre || O.ev[P.i][0] <= t)) {
+        const e = O.ev[P.i++];
+        if (pre && (e[2] < 0 || P.st.has(e[1]))) continue;
+        P.st.set(e[1], e[2]);
+        ch.add(e[1]);
+      }
+      P.t = t;
+      for (const j of ch) {
+        const w = P.st.get(j);
+        fill(j, outC32.off[w < 0 ? 4 : w]);
+      }
+    }
+    if (bx1 >= 0) {
+      outCv.getContext('2d').putImageData(outID, 0, 0, bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1);
+      outVer++;
+    }
+    return true;
+  }
+  /* まだ塗っていない変化があるか */
+  const outDue = t => !!(outP && outP.O && outP.i < outP.O.ev.length && outP.O.ev[outP.i][0] <= t);
+  /* 局所の断線は1〜数格子と小さく、全国の表示では見えないので、小さな印を付ける。近くに固まるときは1つにまとめる */
+  function outMarks() {
+    if (!outP || !outP.O || !outP.st.size) return;
+    const Z = outP.Z,
+      r = Math.max(2.5, Math.min(5, view.s / 60));
+    ctx.fillStyle = '#ff8a4c';
+    ctx.strokeStyle = 'rgba(0,0,0,.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    const seen = new Set(),
+      cw = r * 4;
+    outP.st.forEach((w, j) => {
+      /* 同じ配電線の続きの区間には付けない */
+      if (w !== 3 || (outP.st.get(j - 1) === 3 && Z.subS[j - 1] === Z.subS[j])) return;
+      const i = Z.secI[Z.secO[j]],
+        [x, y] = toScreen(cellLon[i] * K, -cellLat[i]);
+      if (x < -9 || y < -9 || x > W + 9 || y > H + 9) return;
+      const k = Math.floor(x / cw) * 4096 + Math.floor(y / cw);
+      if (seen.has(k)) return;
+      seen.add(k);
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+    });
+    ctx.fill();
+    ctx.stroke();
+  }
+  /* 管轄の境：県境と同じ所は、地図の県境の線そのもの（隣り合う県の形が共有する辺）を使う。
+     県の途中で分かれる所は、静岡は富士川、福井・岐阜・三重・兵庫は格子の境をなめらかにした線（瀬戸内の島は海が境なので引かない） */
+  function outEdge() {
+    const Z = outZones();
+    if (outEdgeP && outEdgeP.Z === Z) return outEdgeP;
+    const p = new Path2D(),
+      g = outCell(),
+      E = new Map(),
+      rings = new Map(),
+      line = L => L.forEach((q, i) => (i ? p.lineTo(q[0] * K, -q[1]) : p.moveTo(q[0] * K, -q[1])));
+    /* その県の、点にいちばん近い格子の管轄 */
+    const side = (pf, x, y) => {
+      const cx = Math.floor((x - G.lon0) / G.dx),
+        cy = Math.floor((G.lat1 - y) / G.dy);
+      let b = -1,
+        bd = 1e9;
+      for (let r = -3; r <= 3; r++)
+        for (let c = -3; c <= 3; c++) {
+          const xx = cx + c,
+            yy = cy + r;
+          if (xx < 0 || yy < 0 || xx >= G.w || yy >= G.h) continue;
+          const i = g[xx + yy * G.w];
+          if (i < 0 || Z.cp[i] !== pf || Z.cu[i] >= 100) continue;
+          const d = ((cellLon[i] - x) * 0.81) ** 2 + (cellLat[i] - y) ** 2;
+          if (d < bd) {
+            bd = d;
+            b = Z.cu[i];
+          }
+        }
+      return b;
+    };
+    for (const f of PREF.features) {
+      const id = f.properties.id,
+        gm = f.geometry;
+      for (const po of gm.type === 'Polygon' ? [gm.coordinates] : gm.coordinates)
+        for (const r of po) {
+          if (!rings.has(id)) rings.set(id, []);
+          rings.get(id).push(r);
+          for (let i = 1; i < r.length; i++) {
+            const a = r[i - 1],
+              b = r[i],
+              ka = a[0] + ',' + a[1],
+              kb = b[0] + ',' + b[1],
+              k = ka < kb ? ka + '|' + kb : kb + '|' + ka,
+              o = E.get(k);
+            if (o == null) E.set(k, id);
+            else if (o !== id) {
+              const mx = (a[0] + b[0]) / 2,
+                my = (a[1] + b[1]) / 2,
+                u = side(o, mx, my),
+                v = side(id, mx, my);
+              if (u >= 0 && v >= 0 && u !== v) line([a, b]);
+            }
+          }
+        }
+    }
+    /* 県境の線の上の、いちばん近い点（端を県境につなぐ） */
+    const snap = (pf, q) => {
+      let b = q,
+        bd = 0.0016;
+      for (const r of rings.get(pf))
+        for (let i = 1; i < r.length; i++) {
+          const a = r[i - 1],
+            dx = r[i][0] - a[0],
+            dy = r[i][1] - a[1],
+            t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))),
+            x = a[0] + t * dx,
+            y = a[1] + t * dy,
+            d = (x - q[0]) ** 2 + (y - q[1]) ** 2;
+          if (d < bd) {
+            bd = d;
+            b = [x, y];
+          }
+        }
+      return b;
+    };
+    const F = OUT_FUJI.map(q => [q[1], q[0]]);
+    F[0] = snap(22, F[0]);
+    F[F.length - 1] = snap(22, F[F.length - 1]);
+    line(F);
+    /* 県の中で分かれる所：格子の辺をつないで、角を丸める */
+    const nx = new Map(),
+      add = (pf, a, b) => {
+        for (const [s, e] of [[a, b], [b, a]]) {
+          const k = pf + ':' + s;
+          (nx.get(k) || nx.set(k, []).get(k)).push(e);
+        }
+      };
+    for (let i = 0; i < NC; i++) {
+      const pf = Z.cp[i];
+      if (pf !== 18 && pf !== 21 && pf !== 24 && pf !== 28) continue;
+      const z = cellPix[i],
+        y = (z / G.w) | 0,
+        x = z - y * G.w,
+        dif = k => k >= 0 && Z.cp[k] === pf && Z.cu[k] !== Z.cu[i] && Z.cu[k] < 100 && Z.cu[i] < 100;
+      if (dif(g[z + 1])) add(pf, x + 1 + ',' + y, x + 1 + ',' + (y + 1));
+      if (dif(g[z + G.w])) add(pf, x + ',' + (y + 1), x + 1 + ',' + (y + 1));
+    }
+    const walk = (pf, s) => {
+      const L = [s];
+      for (;;) {
+        const c = L[L.length - 1],
+          e = (nx.get(pf + ':' + c) || []).pop();
+        if (e == null) break;
+        const B = nx.get(pf + ':' + e);
+        B.splice(B.indexOf(c), 1);
+        L.push(e);
+      }
+      let P = L.map(k => {
+        const [x, y] = k.split(',').map(Number);
+        return [G.lon0 + x * G.dx, G.lat1 - y * G.dy];
+      });
+      const n = P.length - 1,
+        a = snap(pf, P[0]),
+        b = snap(pf, P[n]);
+      P = [a, ...P.slice(1).map((q, i) => [(q[0] + P[i][0]) / 2, (q[1] + P[i][1]) / 2]), b];
+      for (let r = 0; r < 2; r++) {
+        const Q = [P[0]];
+        for (let i = 1; i < P.length; i++) {
+          const u = P[i - 1],
+            v = P[i];
+          Q.push([0.75 * u[0] + 0.25 * v[0], 0.75 * u[1] + 0.25 * v[1]], [0.25 * u[0] + 0.75 * v[0], 0.25 * u[1] + 0.75 * v[1]]);
+        }
+        Q.push(P[P.length - 1]);
+        P = Q;
+      }
+      line(P);
+    };
+    /* 端（つながる辺が1本）から先にたどる */
+    for (const one of [true, false])
+      for (const [k, v] of nx) while (v.length && (!one || v.length === 1)) walk(+k.split(':')[0], k.split(':')[1]);
+    p.Z = Z;
+    return (outEdgeP = p);
+  }
+  /* 停電の表示中は、復旧まで見られるように、終わりの時刻を最後の復旧まで延ばす（最長300分）。表示をやめたら元の長さに戻す */
+  function outEnd(job) {
+    if (!sim || sim.fake) return;
+    if (job && layers.out && !seeking) {
+      const s = sim;
+      jobAdd(null, 4, outNowG, () => sim === s && outEnd()).owner = s;
+      return;
+    }
+    let e = Math.max(...sim.evs.map(v => v.endT));
+    if (layers.out) {
+      const O = outNow();
+      if (O && O.ev.length) e = Math.max(e, O.ev[O.ev.length - 1][0] + 30);
+    }
+    sim.endT = Math.min(SIM_MAX, Math.max(e, sim.t));
+    syncSeek();
   }
   /* 複数の地震の停電をまとめる：重なる停電はつなぎ、停電中の一瞬の低下は除く */
   function outageJoin(L) {
@@ -19811,7 +20737,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     /* 地震ごとのP波・S波の到達時刻（重なりの表示用） */
     const arr = parts.map((p, k) => ({ k, tP: p.t0 + p.o.tP, tS: p.t0 + p.o.tS, I: p.o.I }));
-    if (parts.length === 1) return Object.assign(parts[0].o, { arr });
+    yield* outNowG();
+    /* 停電は、この地点を含む区画の値（地図の停電の表示と同じ） */
+    const cuts = outAt(SITE.lon, SITE.lat).map(x => ({ a: x.a, b: x.b, dip: false, why: x.why }));
+    if (parts.length === 1) return Object.assign(parts[0].o, { arr, outs: outageJoin(cuts.concat(parts[0].o.outs)) });
     const DT = parts[0].o.DT,
       tEnd = Math.max(...parts.map(p => p.t0 + p.o.tEnd)),
       n = Math.ceil(tEnd / DT) + 1;
@@ -19842,7 +20771,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     out.I = best.o.I;
     out.arv = best.o.arv;
     out.arr = arr;
-    out.outs = outageJoin([].concat(...parts.map(p => p.o.outs.map(x => ({ a: p.t0 + x.a, b: p.t0 + x.b, dip: x.dip })))));
+    out.outs = outageJoin(cuts.concat(...parts.map(p => p.o.outs.map(x => ({ a: p.t0 + x.a, b: p.t0 + x.b, dip: x.dip })))));
     /* 重なった揺れの最大加速度は、足し合わせた波形から求める */
     let pg = 0;
     for (let k = 0; k < n; k++) {
@@ -20154,7 +21083,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       dx[k] *= sc / 100;
       dy[k] *= sc / 100;
     } // gal と m
-    return { DT, n, tP, tS, tEnd, I, arv, pga, outs: outagePlan(fa, sc, I, DT, P), ax, ay, az, dx, dy };
+    return { DT, n, tP, tS, tEnd, I, arv, pga, outs: outageDips(fa, sc, I, DT, qk), ax, ay, az, dx, dy };
   }
   /* 水平2成分の絶対速度応答の最大（減衰5%、周期1.6〜7.8秒を0.2秒刻み）。長周期地震動階級の Sva と同じ考え方（cm/s） */
   function* svaMaxG(ax, ay, DT) {
@@ -22161,13 +23090,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
   }
   /* ===== 停電 =====
-     停電の予定（RM.motion.outs。outagePlan・outageStart）の時刻に停電し、天井の照明・フロアライト・テレビ・冷蔵庫の表示・レコーダーの表示灯が消える。
+     停電の予定（RM.motion.outs。outAt・outageDips）の時刻に停電し、天井の照明・フロアライト・テレビ・冷蔵庫の表示・レコーダーの表示灯が消える。
      窓の外の家の明かり・街灯も消える（この地域の停電。月明かりだけになる）。スマホは電池なので消えない。
-     復旧（Version 316）：停電の予定（RM.motion.outs。outagePlan）の時刻になると、照明・表示灯・街明かりが戻り、テレビは待機に戻る（津波警報などが出ていれば点く）。倒れた照明・プラグが抜けた物は消えたまま。
+     復旧（Version 316）：停電の予定（RM.motion.outs。outAt）の時刻になると、照明・表示灯・街明かりが戻り、テレビは待機に戻る（津波警報などが出ていれば点く）。倒れた照明・プラグが抜けた物は消えたまま。
      揺れの再生が終わった後は、シミュレーションの時刻（sim.t）で判定する。震度5弱・5強では、一瞬暗くなるだけ（powerDip）のこともある。
      ・消え方：電圧が下がって一度暗くなり、少し戻ってから消える（PW_MS。実時間）。見えない間の追いつきで過ぎたときは、すぐ消す
      ・消えた後、PW_AD かけて目が暗さに慣れるように少し明るく見せる
-     ・いつ停電したかは揺れの波形だけで決まるので、時刻を戻す・同じ揺れでもう一度・速度を変えても同じ */
+     ・いつ停電するかは地震・設定・地点だけで決まるので、時刻を戻す・同じ揺れでもう一度・速度を変えても同じ */
   const PW_MS = 260,
     PW_AD = 5000;
   function pwLed(m) {
@@ -24656,7 +25585,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return a[0].lerp(a[1], k).convertSRGBToLinear();
   }
   function dnMix(c0, c1, k) {
-    const p = x => [1, 3, 5].map(j => parseInt(x.substr(j, 2), 16));
+    const p = x => [1, 3, 5].map(j => parseInt(x.slice(j, j + 2), 16));
     const a = p(c0),
       b = p(c1);
     return 'rgb(' + a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(',') + ')';
@@ -24664,7 +25593,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 窓の外の住宅街：手前は戸建ての家並み（切妻・寄棟の屋根、ブロック塀、庭木、電柱と電線、街灯）、遠くに団地と山。
      建物の種類と階数から目の高さを決めて透視図で描く（1階は塀と道の向かいの家が目の前、2階は道越しに家並み、高い階は屋根を見下ろす）。
      区画は東西72mごとに幅6mの道、奥へは家2列（13m×2）と幅6mの道の32mごと。決まった乱数で作るので、時刻・階を変えても同じ町 */
-  const DN_HEX = x => [1, 3, 5].map(j => parseInt(x.substr(j, 2), 16));
+  const DN_HEX = x => [1, 3, 5].map(j => parseInt(x.slice(j, j + 2), 16));
   const dnLerp = (a, b, k) => a.map((v, j) => v + (b[j] - v) * k);
   const dnCss = (c, a) => 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + (a == null ? 1 : a) + ')';
   const dnEye = () => 1.4 + (floorNo - 1) * (bldKey === 'wood' ? 2.9 : 3.0);
@@ -31262,7 +32191,11 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
     }
     preview();
     /* 海の格子などは、手が空いたときに作り始める */
-    (window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 1500))(seaJobGet);
+    (window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 1500))(() => {
+      seaJobGet();
+      /* 停電の区画も（地図の停電の表示と、室内の停電に使う） */
+      jobAdd('outZ', 1e11, outZonesG);
+    });
   }
   {
     let gpx = null;

@@ -386,29 +386,132 @@ test('停電：重なる停電はつなぎ、停電中の一瞬の低下は除�
   assert.deepEqual(Array.from(r, x => [x.a, x.b, !!x.dip]), [[10, 90, false], [95, 95.2, true], [200, Infinity, false]]);
 });
 
-/* 停電が始まる時刻（Version 322） */
-test('停電の始まり：電線は最も強い揺れから40秒以内、保護装置は3〜60秒後、電力不足は1〜20分後で全域同時', () => {
-  const { outageStart } = load(['outageStart']);
-  const N = 40,
-    ta = 15,
-    tp = 22;
-  for (const [I, M] of [[4.7, 5.5], [5.2, 7.5], [5.7, 5.8], [5.7, 7.5], [6.2, 7.5], [6.8, 7.5], [6.8, 9]]) {
-    const c = { line: 0, relay: 0, supply: 0 };
-    for (let i = 0; i < N; i++)
-      for (let k = 0; k < N; k++) {
-        const v = (k + 0.5) / N,
-          r = outageStart(I, M, ta, tp, (i + 0.5) / N, v, v, ((i * 7 + k) % N) / N);
-        c[r.why]++;
-        if (r.why === 'line') assert.ok(r.t >= tp && r.t <= tp + 40);
-        else if (r.why === 'relay') assert.ok(r.t >= ta + 3 && r.t <= ta + 60 && r.dips.length >= 1 && r.dips.length <= 3);
-        else assert.ok(r.t >= Math.max(60, tp + 20) && r.t <= 1200);
-        assert.ok(r.dips.every(t => t >= ta && t < r.t));
-      }
-    if (I < 5.5) assert.equal(c.relay, N * N);
-    else assert.ok(Math.abs(c.supply / N / N - 0.35 * Math.max(0, Math.min(1, (M - 6) / 1.5))) < 0.03);
+/* 区画ごとの停電（Version 330） */
+test('停電の始まり：断線は最も強い揺れから40秒以内、変電所の保護装置は3〜60秒後', () => {
+  const { outStart } = load(['outStart']);
+  for (let i = 0; i <= 20; i++) {
+    const v = i / 20,
+      l = outStart(2, 15, 22, v),
+      r = outStart(1, 15, 22, v);
+    assert.ok(l >= 22 && l <= 62 && r >= 18 && r <= 75 + 1e-9, `${l} ${r}`);
   }
-  const a = outageStart(6, 8, 10, 20, 0.01, 0.2, 0.7, 0.3).t;
-  assert.equal(a, outageStart(5.6, 8, 40, 55, 0.02, 0.9, 0.7, 0.8).t, '電力不足は離れた地点も同じ時刻');
+});
+test('停電の原因の割り振り：変電所と断線を合わせると、震度ごとの停電の割合のまま', () => {
+  const { outMix } = load(['OUT_P', 'outMix']);
+  for (const [I, P] of [[4.4, 0], [4.7, 0.03], [5.2, 0.1], [5.7, 0.35], [6.2, 0.6], [6.8, 0.8]]) {
+    const m = outMix(I);
+    assert.ok(Math.abs(m.a + (1 - m.a) * m.b - P) < 1e-9, `震度${I}: ${m.a} ${m.b}`);
+    if (I < 5.5) assert.equal(m.b, 0);
+  }
+});
+test('局所の断線：震度3以下と6弱以上では0、震度5強でも配電線の2%', () => {
+  const { outLoc } = load(['outLoc']);
+  assert.deepEqual([3.4, 4, 4.7, 5.2, 5.5, 7].map(outLoc), [0, 0.0004, 0.003, 0.02, 0, 0]);
+});
+test('電力の管轄：県の途中で分かれる所（富士川・若狭・熊野・神岡・瀬戸内の島）', () => {
+  const { outUtil, OUT_UT, OUT_ISO } = load(['OUT_FUJI', 'outFuji', 'outUtil', 'OUT_UT', 'OUT_ISO']),
+    n = (...a) => OUT_UT[outUtil(...a)][0];
+  assert.equal(n(22, '三島市', 138.9, 35.1), '東京電力');
+  assert.equal(n(22, '静岡清水区', 138.5, 35.0), '中部電力');
+  assert.equal(n(22, '富士市', 138.68, 35.16), '東京電力');
+  assert.equal(n(22, '富士市', 138.6, 35.14), '中部電力', '旧富士川町は富士川の西側');
+  assert.equal(n(22, '富士宮市', 138.62, 35.22), '東京電力');
+  assert.equal(n(18, '小浜市', 135.75, 35.47), '関西電力');
+  assert.equal(n(28, '赤穂市', 134.34, 34.74), '中国電力');
+  assert.equal(n(28, '赤穂市', 134.4, 34.75), '関西電力');
+  assert.equal(n(18, '敦賀市', 136.08, 35.64), '北陸電力');
+  assert.equal(n(24, '熊野市', 136.02, 33.92), '関西電力');
+  assert.equal(n(24, '熊野市', 136.16, 33.95), '中部電力');
+  assert.equal(n(21, '飛騨市', 137.3, 36.33), '北陸電力');
+  assert.equal(n(21, '飛騨市', 137.18, 36.24), '中部電力');
+  assert.equal(n(21, '関ケ原町', 136.43, 35.35), '関西電力');
+  assert.equal(n(38, '今治市', 132.94, 34.142), '四国電力', '今治の本土の北の端');
+  assert.equal(n(38, '今治市', 133.0, 34.2), '中国電力');
+  assert.equal(n(38, '今治市', 132.98, 34.05), '四国電力');
+  assert.equal(n(37, '小豆島町', 134.29, 34.49), '中国電力');
+  for (let p = 1; p <= 47; p++) assert.ok(OUT_UT[outUtil(p, 'x市', 137, 35)], `県${p}`);
+  assert.ok(OUT_ISO.test('佐渡市') && !OUT_ISO.test('淡路市'));
+});
+test('電力不足：不足が余力の8%以内なら停電なし。東日本は止まった割合に応じて切り離し、北海道は不足が大きいと全域停電', () => {
+  const { outShed, OUT_UT } = load(['OUT_UT', 'OUT_BLK', 'outShed']),
+    lost = o => OUT_UT.map((u, i) => o[i] || 0);
+  assert.ok(outShed(lost({})).r.every(v => v === 0));
+  assert.ok(outShed(lost({ 2: 100 })).r.every(v => v === 0));
+  /* 2022年：東日本で約650万kWが停止 */
+  const a = outShed(lost({ 1: 350, 2: 300 }));
+  assert.ok(a.r[2] > 0.02 && a.r[2] < 0.12, `東京 ${a.r[2]}`);
+  assert.equal(a.r[5], 0, '周波数の違う関西には及ばない');
+  assert.deepEqual(Array.from(a.bk), [false, false, false, false]);
+  /* 2018年の北海道：苫東厚真（165万kW）が停止 */
+  assert.equal(outShed(lost({ 0: 140 })).bk[0], true);
+  assert.equal(outShed(lost({ 0: 70 })).bk[0], false);
+  assert.ok(outShed(lost({ 2: 9999 })).r[2] <= 0.9);
+});
+test('停電の区画：どの格子も1つの区間に入り、区画は電力の管轄をまたがない', () => {
+  const W = 40,
+    H = 40,
+    NC = W * H,
+    lon = new Float32Array(NC),
+    lat = new Float32Array(NC),
+    city = new Int16Array(NC),
+    pref = new Uint8Array(NC),
+    CITIES = [
+      { name: '三島市', lon: 138.25, lat: 35.75, area: 0 },
+      { name: '静岡清水区', lon: 138.75, lat: 35.75, area: 0 },
+      { name: '吉田町', lon: 138.25, lat: 35.45, area: 0 },
+      { name: '佐渡市', lon: 138.75, lat: 35.45, area: 1 }
+    ],
+    yM = 36 - 20 * 0.0166667,
+    yB = 36 - 40 * 0.0166667,
+    ft = (id, r) => ({ properties: { id }, geometry: { type: 'Polygon', coordinates: [r] } }),
+    PREF = { features: [ft(22, [[138, 36], [139, 36], [139, yM], [138.5, yM], [138.5, yB], [138, yB], [138, 36]]), ft(15, [[138.5, yM], [139, yM], [139, yB], [138.5, yB], [138.5, yM]])] };
+  for (let i = 0; i < NC; i++) {
+    const x = i % W,
+      y = (i / W) | 0;
+    lon[i] = 138 + (x + 0.5) * 0.025;
+    lat[i] = 36 - (y + 0.5) * 0.0166667;
+    city[i] = (x < 20 ? 0 : 1) + (y < 20 ? 0 : 2);
+    pref[i] = city[i] === 3 ? 15 : 22;
+  }
+  /* 県境の格子が、隣の県の市区町村に入っている（地盤の格子のデータにあるずれ） */
+  const bad = 25 * W + 20;
+  city[bad] = 2;
+  pref[bad] = 22;
+  const { outZonesG } = load(['OUT_ISO', 'OUT_FUJI', 'outFuji', 'outUtil', 'outR', 'outPrefIn', 'outZonesG'], {
+      NC, CITIES, AREAS: [{ pref: 22 }, { pref: 15 }], PREF, outZ: null, outCell: () => Int32Array.from({ length: NC }, (_, i) => i), cellPix: Int32Array.from({ length: NC }, (_, i) => i), cellLon: lon, cellLat: lat, cellCity: city, cellPref: pref, cellArv: new Float32Array(NC).fill(1.2),
+      G: { lon0: 138, lat1: 36, dx: 0.025, dy: 0.0166667, w: W, h: H }, jobLate: () => false
+    }),
+    g = outZonesG();
+  let r = g.next();
+  while (!r.done) r = g.next();
+  const Z = r.value,
+    seen = new Uint8Array(NC);
+  assert.equal(Z.secO[Z.nq], NC);
+  for (let s = 0; s < Z.ns; s++)
+    for (let f = Z.subF[s]; f < Z.subF[s + 1]; f++) {
+      assert.equal(Z.feedS[f], s);
+      assert.ok(Z.feedQ[f + 1] - Z.feedQ[f] >= 1 && Z.feedQ[f + 1] - Z.feedQ[f] <= 3);
+      for (let j = Z.feedQ[f]; j < Z.feedQ[f + 1]; j++) {
+        assert.equal(Z.subS[j], s);
+        for (let x = Z.secO[j]; x < Z.secO[j + 1]; x++) {
+          const i = Z.secI[x];
+          seen[i]++;
+          assert.equal(Z.cQ[i], j);
+          assert.equal(Z.cu[i], Z.subU[s]);
+        }
+      }
+    }
+  assert.ok(seen.every(v => v === 1));
+  assert.equal(Z.cp[bad], 15, '県境の格子は、地図の県境で決めた県になる');
+  assert.equal(Z.cu[bad], 103);
+  assert.deepEqual([...new Set(Z.cu)].sort((a, b) => a - b), [2, 3, 103], '東京・中部・離島（佐渡）');
+});
+test('実際の停電に合わせる過去の地震：プリセットと「複数の地震」の本震に合い、割合は0〜1', () => {
+  const { outReal, OUT_REAL } = load(['OUT_REAL', 'outReal']);
+  for (const q of [{ lon: 141.62, lat: 37.7, M: 7.4 }, { lon: 141.622, lat: 37.697, M: 7.4 }, { lon: 142.86, lat: 38.103, M: 9 }, { lon: 144.08, lat: 41.78, M: 8 }, { lon: 137.27, lat: 37.495, M: 7.6 }])
+    assert.ok(outReal(q), JSON.stringify(q));
+  assert.equal(outReal({ lon: 139.85, lat: 35.68, M: 7.3 }), null);
+  for (const r of OUT_REAL) for (const o of [r.p, r.u, r.city]) if (o) for (const v of Object.values(o)) assert.ok(v >= 0 && v <= 1);
 });
 
 /* 転倒防止対策の組み合わせ（Version 323） */
