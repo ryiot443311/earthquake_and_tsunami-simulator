@@ -5,7 +5,7 @@
    確かめる内容は docs/simulation.md の「2. 震度の推定」「5.1 津波警報・注意報」に沿う。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { load } = require('./load.js');
+const { load, pick } = require('./load.js');
 
 const cfg = { nl: true };
 const T = load(
@@ -359,13 +359,119 @@ test('停電：震度6弱に達した瞬間だけ', () => {
   }
 });
 
+/* 停電の長さと復旧（Version 316） */
+test('停電の長さ：震度4以下はなし、5弱・5強は5分以内、6弱以上は35・60・80%で停電し、強いほど復旧しにくい', () => {
+  const { outageDur } = load(['OUT_P', 'outageDur']);
+  const N = 1000,
+    never = {},
+    out = {};
+  for (const I of [3, 4.49, 4.5, 4.9, 5, 5.49, 5.5, 5.9, 6, 6.4, 6.5, 7]) {
+    never[I] = out[I] = 0;
+    for (let i = 0; i < N; i++)
+      for (const v of [0, 0.5, 0.999]) {
+        const d = outageDur(I, (i + 0.5) / N, v);
+        if (I < 4.5) assert.equal(d, 0);
+        else if (I < 5.5) assert.ok(d === 0 || (d >= 0.1 && d < 1) || (d >= 5 && d <= 300), `震度${I}: ${d}`);
+        else assert.ok(d === 0 || (d >= 0.1 && d < 1) || d === Infinity || (d >= 180 && d <= 1800) || (d >= 3600 && d <= 16200), `震度${I}: ${d}`);
+        if (d === Infinity) never[I]++;
+        if (d >= 1) out[I]++;
+      }
+  }
+  for (const [I, r] of [[4.5, 0.03], [5, 0.1], [5.5, 0.35], [6, 0.6], [6.5, 0.8]]) assert.ok(Math.abs(out[I] / (N * 3) - r) < 0.003, `震度${I} の停電の割合 ${out[I] / (N * 3)}`);
+  assert.ok(never[5.5] > 0 && never[5.5] < never[6] && never[6] < never[7] && never[7] < N * 3);
+});
+test('停電：重なる停電はつなぎ、停電中の一瞬の低下は除く', () => {
+  const { outageJoin } = load(['outageJoin']);
+  const r = outageJoin([{ a: 50, b: 90 }, { a: 10, b: 60 }, { a: 20, b: 20.2, dip: true }, { a: 95, b: 95.2, dip: true }, { a: 200, b: Infinity }, { a: 300, b: 400 }]);
+  assert.deepEqual(Array.from(r, x => [x.a, x.b, !!x.dip]), [[10, 90, false], [95, 95.2, true], [200, Infinity, false]]);
+});
+
+/* 停電が始まる時刻（Version 322） */
+test('停電の始まり：電線は最も強い揺れから40秒以内、保護装置は3〜60秒後、電力不足は1〜20分後で全域同時', () => {
+  const { outageStart } = load(['outageStart']);
+  const N = 40,
+    ta = 15,
+    tp = 22;
+  for (const [I, M] of [[4.7, 5.5], [5.2, 7.5], [5.7, 5.8], [5.7, 7.5], [6.2, 7.5], [6.8, 7.5], [6.8, 9]]) {
+    const c = { line: 0, relay: 0, supply: 0 };
+    for (let i = 0; i < N; i++)
+      for (let k = 0; k < N; k++) {
+        const v = (k + 0.5) / N,
+          r = outageStart(I, M, ta, tp, (i + 0.5) / N, v, v, ((i * 7 + k) % N) / N);
+        c[r.why]++;
+        if (r.why === 'line') assert.ok(r.t >= tp && r.t <= tp + 40);
+        else if (r.why === 'relay') assert.ok(r.t >= ta + 3 && r.t <= ta + 60 && r.dips.length >= 1 && r.dips.length <= 3);
+        else assert.ok(r.t >= Math.max(60, tp + 20) && r.t <= 1200);
+        assert.ok(r.dips.every(t => t >= ta && t < r.t));
+      }
+    if (I < 5.5) assert.equal(c.relay, N * N);
+    else assert.ok(Math.abs(c.supply / N / N - 0.35 * Math.max(0, Math.min(1, (M - 6) / 1.5))) < 0.03);
+  }
+  const a = outageStart(6, 8, 10, 20, 0.01, 0.2, 0.7, 0.3).t;
+  assert.equal(a, outageStart(5.6, 8, 40, 55, 0.02, 0.9, 0.7, 0.8).t, '電力不足は離れた地点も同じ時刻');
+});
+
+/* 転倒防止対策の組み合わせ（Version 323） */
+test('転倒防止対策：番号と表示の順が合い、1番は以前の「あり」、徹底はほかの全部の対策を含む', () => {
+  const { FXL } = load(['FXL']),
+    m = pick('FXL').match(/FXORD = \[([\d, ]+)\]/);
+  assert.deepEqual(m[1].split(',').map(Number).sort(), Array.from(FXL.keys()));
+  assert.equal(FXL[0].f, undefined);
+  assert.deepEqual(Object.keys(FXL[1].f).sort(), ['belt', 'gel', 'latch', 'rod', 'sheet']);
+  for (const x of FXL.slice(1)) for (const k of Object.keys(x.f)) assert.ok(FXL[6].f[k], k);
+});
+
+/* 津波の波の現れ方（Version 326） */
+test('津波の波：破壊が届くまでは出ず、届いてから20秒で全部出る', () => {
+  const { wvRuptK } = load(['VR', 'WV_RISE', 'wvRuptK']);
+  assert.equal(wvRuptK(0, 0), 0);
+  assert.equal(wvRuptK(0, 20), 1);
+  for (const d of [50, 200, 350]) {
+    assert.equal(wvRuptK(d, d / 2.6), 0);
+    assert.ok(Math.abs(wvRuptK(d, d / 2.6 + 10) - 0.5) < 1e-9);
+    assert.equal(wvRuptK(d, d / 2.6 + 20.001), 1);
+  }
+});
+
+/* 揺れのばらつきと観測点の癖（Version 321） */
+test('ばらつき：地震の場所が変わると模様も変わり、いつも強く出る場所がない。規模では変わらない', () => {
+  const cfg = { sigma: 0.45, seed: 1 };
+  const { noiseAt, noiseK } = load(['hash2', 'vnoise', 'noiseK', 'noiseAt'], { cfg });
+  const N = 400;
+  for (const [lon, lat] of [[139.76, 35.64], [139.88, 35.69], [135.5, 34.69], [141.35, 43.06]]) {
+    let m = 0,
+      v = 0;
+    for (let i = 0; i < N; i++) {
+      const x = noiseAt(lon, lat, noiseK({ lon: 135 + (i % 20) * 0.37, lat: 33 + Math.floor(i / 20) * 0.29 }));
+      m += x / N;
+      v += (x * x) / N;
+    }
+    assert.ok(Math.abs(m) < 0.12, `平均 ${m}`);
+    assert.ok(Math.sqrt(v) > 0.35 && Math.sqrt(v) < 0.65, `標準偏差 ${Math.sqrt(v)}`);
+  }
+  assert.equal(noiseK({ lon: 140, lat: 36, M: 5 }), noiseK({ lon: 140, lat: 36, M: 8 }));
+});
+test('観測点の癖：番号が続く観測点が同じ値に固まらない', () => {
+  /* STT は中に「;」のある関数なので、load ではなく元のコードから宣言の終わりまでを取り出す */
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8'),
+    i = html.indexOf('\n  const STT_SIG = '),
+    STT = new Function(html.slice(i, html.indexOf('\n  };\n', i) + 6) + 'return STT;')();
+  const v = Array.from(STT(Array.from({ length: 1000 }, (_, i) => ['TKY' + String(i).padStart(3, '0'), '', 0, 0, 0]), 1));
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  let c = 0;
+  for (let i = 1; i < v.length; i++) c += v[i] * v[i - 1];
+  const vr = mean(v.map(x => x * x));
+  assert.ok(Math.abs(mean(v)) < 0.03 && Math.abs(Math.sqrt(vr) - 0.2) < 0.03);
+  assert.ok(Math.abs(c / (v.length - 1) / vr) < 0.12, '隣どうしの相関');
+});
+
 /* ---------- 過去の地震・想定の一覧（Version 303） ---------- */
 test('過去の地震・シナリオの名前は、1行の左（名前）と右（規模・内容）に分けられる', () => {
   const { PRESETS } = load(['PRESETS']);
-  const re = /^(.*?)(?: (M[\d.]+)|（(.*)）)$/;
+  const re = /^(.*?)(?: ((?:(?:想定|\d{4}年) )?M[\d.]+)|（(.*)）)$/;
   assert.equal(PRESETS.length, 9);
-  for (const [n, q] of PRESETS) assert.equal(n.match(re)[2], 'M' + q.M.toFixed(1), n);
-  assert.deepEqual(Array.from(PRESETS.filter(x => x[2]), x => x[0]), ['南海トラフ M9.1', '東北沖 M9.0', '能登半島 M7.6', '十勝沖 M8.0', '福島県沖 M7.4']);
+  for (const [n, q] of PRESETS) assert.match(n.match(re)[2], new RegExp('^(想定|20\\d\\d年) M' + q.M.toFixed(1).replace('.', '\\.') + '$'), n);
+  assert.deepEqual(Array.from(PRESETS.filter(x => x[2]), x => x[0]), ['南海トラフ地震 想定 M9.1', '東日本大震災（本震） 2011年 M9.0', '能登半島地震（本震） 2024年 M7.6', '十勝沖地震 2003年 M8.0', '福島県沖 2022年 M7.4']);
 });
 /* ---------- 5.3 津波の波（水の動きの式。Version 304） ---------- */
 /* 深さ1000mの四角い海（80×60格子、1格子0.1度）。wall の列（細かい格子の番号）を陸にする */
@@ -580,4 +686,55 @@ test('裏の計算の見張り（wkWatch）：返事が無いまま続いたと�
   assert.deepEqual(run(yes, no, 3), { failed: 0, i: 20 }); /* 返事が続く間は待つ */
   assert.deepEqual(run(no, yes, 3), { failed: 0, i: 20 }); /* 画面を裏にしている間は数えない */
   assert.deepEqual(run(i => i === 1, no, 3), { failed: 1, i: 5 }); /* 途中で止まった */
+});
+
+/* ---------- 表示 ---------- */
+test('fmtLL：南半球は南緯、東経180度より東は西経', () => {
+  const { fmtLL } = load(['fmtLL']);
+  assert.equal(fmtLL(139.75, 35.68), '北緯35.7度　東経139.8度');
+  assert.equal(fmtLL(184.5, -19.8), '南緯19.8度　西経175.5度');
+  assert.equal(fmtLL(180, 0), '北緯0.0度　東経180.0度');
+});
+test('stSettleT：この時刻より後は観測点の色が変わらない', () => {
+  const colour = v => (v < -5 ? 'なし' : Math.max(-20, Math.min(140, Math.round(v * 20))));
+  for (const rt of ['max', 'now'])
+    for (const I of [-6, -3, 0, 3.2, 6.8])
+      for (const dur of [2, 12, 60, 240]) {
+        const sim = { evs: [{ t0: 30, stI: [I], stTP: [10], stTS: [18], stDur: [dur] }] },
+          { rtShake, stSettleT } = load(['rtShake', 'stSettleT'], { cfg: { rt }, sim, ST: [{}] }),
+          end = stSettleT(),
+          at = t => colour(rtShake(I, 40, 48, dur, t, rt === 'max'));
+        const from = Math.max(end, I <= -5 ? 60 : 0) + 0.01;
+        for (let t = from; t < from + 3000; t += 7) assert.equal(at(t), at(from), `${rt} I${I} 継続${dur} t${t}`);
+/* 早すぎない：max は立ち上がりの途中、now は揺れが残っている */
+        if (I >= 0 || (I > -5 && rt === 'now')) assert.notEqual(at(end - 0.3), at(from), `${rt} I${I} 継続${dur}：終わりが早すぎない`);
+      }
+});
+/* 室内：割れた器の破片を合わせると、元の器の面積に戻る（Version 312） */
+test('fracture：破片を合わせると元の形と同じ面積になる', () => {
+  const { fracture } = load(['fracture']);
+  /* 半径0.1mの円板（16分割×3段。三角形は2枚ずつの組） */
+  const P = [], N = [], U = [];
+  const v = (r, a) => { P.push(r * Math.sin(a), 0, r * Math.cos(a)); N.push(0, 1, 0); U.push(0, 0.2); };
+  for (let i = 0; i < 16; i++) for (let j = 0; j < 3; j++) {
+    const a = (i / 16) * 2 * Math.PI, b = ((i + 1) / 16) * 2 * Math.PI, r = j / 30, q = (j + 1) / 30;
+    v(r, a); v(q, a); v(q, b); v(r, a); v(q, b); v(r, b);
+  }
+  const area = T => { let s = 0; for (let i = 0; i < T.length; i += 9) s += Math.abs((T[i + 3] - T[i]) * (T[i + 8] - T[i + 2]) - (T[i + 5] - T[i + 2]) * (T[i + 6] - T[i])) / 2; return s; };
+  const seeds = [[0.05, 0, 0.01], [-0.04, 0, 0.03], [0.01, 0, -0.06], [-0.05, 0, -0.04]];
+  for (const clip of [true, false]) {
+    const F = fracture([P, N, U], seeds, 0.002, clip);
+    assert.ok(F.length >= 3, '3つ以上に割れる');
+    const s = F.reduce((a, x) => a + area(x.P), 0);
+    assert.ok(Math.abs(s / area(P) - 1) < 1e-4, `面積 ${s} / ${area(P)}`);
+  }
+});
+/* 室内：本が開くときの当たり判定の大きさ。点と辺が箱の角に合う（Version 312） */
+test('setHalf：箱の大きさを変えると、点と辺も同じ比で変わる', () => {
+  const { setHalf } = load(['boxI', 'setHalf']);
+  const b = { m: 0.5, S: [{ t: 0, h: [0.02, 0.12, 0.08] }], P: Float64Array.from([0.02, -0.12, 0.08, -0.02, 0, 0.08]), E: Float64Array.from([0, 0.02, 0.12, -0.08, 0.02, 0.12, 0.08]), iI: [1, 1, 1] };
+  setHalf(b, [0.16, 0.12, 0.01]);
+  assert.deepEqual(Array.from(b.P, x => +x.toFixed(6)), [0.16, -0.12, 0.01, -0.16, 0, 0.01]);
+  assert.deepEqual(Array.from(b.E, x => +x.toFixed(6)), [0, 0.16, 0.12, -0.01, 0.16, 0.12, 0.01]);
+  assert.ok(b.iI.every(x => x > 0 && isFinite(x)));
 });
