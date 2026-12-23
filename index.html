@@ -8446,7 +8446,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 334;
+  const APP_VERSION = 335;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -11728,61 +11728,57 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* SG の計算の側：帯の点ごとの補間の位置。海面（陸を除いた4点）、東西の流れ（格子の西の辺）、南北の流れ（南の辺）。流れは √(g×水深) で割って海面と同じ大きさにそろえる */
   function sweBandPrep(g, b) {
-    const { w, h, dep, face } = g,
+    const { w, h, face } = g,
       n = b.n,
-      I = new Int32Array(3 * n).fill(-1),
-      F = new Float32Array(6 * n),
-      put = (k, x, y) => {
+      I = [0, 1, 2].map(() => new Int32Array(n)),
+      F = I.map(() => new Float32Array(4 * n)),
+      /* 4点の重み。海面（t＝0）は陸の点を除いて合計を1に直す。使えない点は重み0のまま */
+      put = (t, k, x, y) => {
         if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) return;
-        I[k] = (y | 0) * w + (x | 0);
-        F[2 * k] = x - (x | 0);
-        F[2 * k + 1] = y - (y | 0);
+        const m = (y | 0) * w + (x | 0),
+          fx = x - (x | 0),
+          fy = y - (y | 0),
+          a = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
+        let q = 1;
+        if (!t) {
+          [m, m + 1, m + w, m + w + 1].forEach((c, o) => face[c] || (a[o] = 0));
+          q = a[0] + a[1] + a[2] + a[3];
+          if (!(q > 0)) return;
+        }
+        I[t][k] = m;
+        for (let o = 0; o < 4; o++) F[t][4 * k + o] = ((a[o] / q) * 2000) / (t ? 200 : 1);
       };
     for (let i = 0; i < n; i++) {
-      put(3 * i, b.X[i], b.Y[i]);
+      put(0, i, b.X[i], b.Y[i]);
       /* 流れ u[n] は格子の西の辺、v[n] は南の辺の値 */
-      put(3 * i + 1, b.X[i] - b.h / 2 + 0.5, b.Y[i]);
-      put(3 * i + 2, b.X[i], b.Y[i] - b.h / 2 + 0.5);
+      put(1, i, b.X[i] - b.h / 2 + 0.5, b.Y[i]);
+      put(2, i, b.X[i], b.Y[i] - b.h / 2 + 0.5);
     }
-    return { n, I, F };
+    return { n, I, F, Z: new Float32Array(3 * n) };
   }
   /* 帯の値（海面・東西・南北の順、0.5mm 刻み）。全部0なら null。流れは「×50」で割る（水深4000mの波で海面とほぼ同じ大きさ） */
   function sweBandGet(g, b, E) {
-    const { I, F, n } = b,
-      { w, face } = g,
-      a = new Int16Array(3 * n);
+    const { I, F, Z, n } = b,
+      { w } = g;
     let any = false;
+    Z.fill(0);
+    for (const { S } of E) {
+      if (!S) continue;
+      for (let t = 0; t < 3; t++) {
+        const A = t === 0 ? S.e : t === 1 ? S.u : S.v,
+          J = I[t],
+          W = F[t];
+        for (let i = 0, k = 0, o = t; i < n; i++, k += 4, o += 3) {
+          const m = J[i];
+          Z[o] += W[k] * A[m] + W[k + 1] * A[m + 1] + W[k + 2] * A[m + w] + W[k + 3] * A[m + w + 1];
+        }
+      }
+    }
+    const a = new Int16Array(3 * n);
     for (let k = 0; k < 3 * n; k++) {
-      const m = I[k];
-      if (m < 0) continue;
-      const x = F[2 * k],
-        y = F[2 * k + 1],
-        t = k % 3;
-      let w0 = (1 - x) * (1 - y),
-        w1 = x * (1 - y),
-        w2 = (1 - x) * y,
-        w3 = x * y,
-        z = 0;
-      if (!t) {
-        if (!face[m]) w0 = 0;
-        if (!face[m + 1]) w1 = 0;
-        if (!face[m + w]) w2 = 0;
-        if (!face[m + w + 1]) w3 = 0;
-        const ws = w0 + w1 + w2 + w3;
-        if (!(ws > 0)) continue;
-        w0 /= ws;
-        w1 /= ws;
-        w2 /= ws;
-        w3 /= ws;
-      }
-      for (const v of E) {
-        if (!v.S) continue;
-        const A = t === 0 ? v.S.e : t === 1 ? v.S.u : v.S.v;
-        z += w0 * A[m] + w1 * A[m + 1] + w2 * A[m + w] + w3 * A[m + w + 1];
-      }
-      z = Math.round((t ? z / 200 : z) * 2000);
-      if (z) {
-        a[k] = z > 32767 ? 32767 : z < -32767 ? -32767 : z;
+      const z = Z[k];
+      if (z > 0.5 || z < -0.5) {
+        a[k] = z > 32767 ? 32767 : z < -32767 ? -32767 : z < 0 ? z - 0.5 : z + 0.5;
         any = true;
       }
     }
@@ -11910,7 +11906,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const SWE_FN = [okadaC, sweFlt, sweGrid, sweMem, sweArrOf, sweState, sweStep, sweQ, sweMean, sweArr, sweBandPrep, sweBandGet];
   const SWO_FN = [sweGrid, sweMem, sweArrOf, sweStep, sweQ, sweMean, sweOutAdv, sweOutPrep, sweOutState];
   /* 外側の計算。sea：0.25度の海の格子、fill：海岸の陸の格子が値を借りる海の格子、ix：海の格子の番号 */
-  const swo = { w: null, off: false, sea: null, fill: null, ix: null, dtI: 0 };
+  const swo = { w: null, off: false, pre: null, sea: null, fill: null, ix: null, dtI: 0, seen: 0 };
   function swoFail() {
     swo.off = true;
     if (swo.w) {
@@ -11924,11 +11920,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   const sweUrl = (fn, main) => URL.createObjectURL(new Blob(["'use strict';\n" + fn.map(f => String(f)).join('\n') + '\n(' + main + ')();\n'], { type: 'text/javascript' }));
   /* 帯の表（SG の計算の Worker にも渡す）を返す。使えなければ null（SG の外は、前からの到達時刻から描く方法 wvSim で描く） */
-  function swoInit(wasm) {
-    if (swo.off || typeof SEA_FACE_O !== 'string') return null;
+  /* 重い準備（画像の展開・海の格子・帯の表）は、起動後の手が空いたときにジョブ（swoPreG・swePreG）で先に作っておく。間に合わなければその場で作る */
+  function* swoPreG() {
+    if (swo.pre || swo.off || typeof SEA_FACE_O !== 'string') return;
     try {
-      const p = pngGray8(SEA_FACE_O),
-        dp = pngGray8(SEA_DEP_O),
+      const p = pngGray8(SEA_FACE_O);
+      if (jobLate()) yield;
+      const dp = pngGray8(SEA_DEP_O),
         w = p.w,
         h = p.h,
         W = WVO.w,
@@ -11958,8 +11956,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             break;
           }
         }
+      if (jobLate()) yield;
       wvFillGrow(fill, sea, W, H, 2);
-      const band = sweBand({ w, h, d: WVO.d / 2, lon0: WVO.lon0, lat0: WVO.lat0, face, iw: SG.w * SWE_K, ih: SG.h * SWE_K, id: SG.d / SWE_K, ilon: SG.lon0, ilat: SG.lat0, K: SWE_K }),
+      if (jobLate()) yield;
+      const band = sweBand({ w, h, d: WVO.d / 2, lon0: WVO.lon0, lat0: WVO.lat0, face, iw: SG.w * SWE_K, ih: SG.h * SWE_K, id: SG.d / SWE_K, ilon: SG.lon0, ilat: SG.lat0, K: SWE_K });
+      swo.pre = { band, dep0, face };
+      Object.assign(swo, { sea, fill, ix: Int32Array.from(ix) });
+    } catch (e) {
+      swoFail();
+    }
+  }
+  function swoInit(wasm) {
+    if (swo.off) return null;
+    try {
+      jobDrain(swoPreG());
+      if (!swo.pre) return null;
+      const { band, dep0, face } = swo.pre,
         url = sweUrl(SWO_FN, sweWkOut),
         wk = new Worker(url);
       wk.onmessage = swoMsg;
@@ -11967,9 +11979,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (e && e.preventDefault) e.preventDefault();
         swoFail();
       };
-      wk.postMessage({ init: { W, H, d0: WVO.d, lat0: WVO.lat0, dep0, face, sea0: sea, K: 2, LV: SWE_LV, MX: SWE_MX, wasm, dtMul: 1, band } });
+      wk.postMessage({ init: { W: WVO.w, H: WVO.h, d0: WVO.d, lat0: WVO.lat0, dep0, face, sea0: swo.sea, K: 2, LV: SWE_LV, MX: SWE_MX, wasm, dtMul: 1, band } });
       setTimeout(() => URL.revokeObjectURL(url), 15000);
-      Object.assign(swo, { w: wk, sea, fill, ix: Int32Array.from(ix) });
+      swo.w = wk;
+      swo.pre = null;
       return { n: band.n, X: band.X, Y: band.Y, h: band.h };
     } catch (e) {
       swoFail();
@@ -11979,6 +11992,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function swoMsg(m) {
     const d = m.data,
       R = swe.run;
+    swo.seen++;
     if (d.ready || !R || d.id !== R.id) return;
     if (d.err) return swoFail();
     for (const q of d.q) R.qo.push(q);
@@ -12061,6 +12075,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* w：Worker、off：使わない、id：依頼の番号、run：いまの波（key＝地震の組、q：海面の形の並び、kS：最初の番号、arr：到達時刻、t：始めた実時間） */
   const swe = { w: null, off: false, ok: false, id: 0, run: null, pts: null, seen: 0 };
+  function* swePreG() {
+    if (swe.pre) return;
+    const p = pngGray8(SEA_FACE),
+      face = new Uint8Array(p.w * p.h);
+    for (let r = 0; r < p.h; r++) face.set(p.px.subarray((p.h - 1 - r) * p.w, (p.h - r) * p.w), r * p.w);
+    if (jobLate()) yield;
+    swe.pre = { face, pts: swePts(face, p.w, p.h) };
+  }
   function sweInit() {
     if (swe.w || swe.off) return swe.w;
     try {
@@ -12068,17 +12090,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const url = sweUrl(SWE_FN, sweWkMain),
         w = new Worker(url),
         wasm = Uint8Array.from(atob(SWE_WASM), c => c.charCodeAt(0)),
-        band = swoInit(wasm),
-        p = pngGray8(SEA_FACE),
-        face = new Uint8Array(p.w * p.h);
-      for (let r = 0; r < p.h; r++) face.set(p.px.subarray((p.h - 1 - r) * p.w, (p.h - r) * p.w), r * p.w);
+        band = swoInit(wasm);
+      jobCancel(j => j.key === 'swePre');
+      jobDrain(swePreG());
+      const { face, pts } = swe.pre;
       w.onmessage = sweMsg;
       w.onerror = e => {
         if (e && e.preventDefault) e.preventDefault();
         sweFail();
       };
       w.postMessage({ init: { W: SG.w, H: SG.h, d0: SG.d, lat0: SG.lat0, dep0: seaDepth().dep, face, sea0: seaG, K: SWE_K, LV: SWE_LV, wasm, band } });
-      swe.pts = swePts(face, p.w, p.h);
+      swe.pts = pts;
+      swe.pre = null;
       swe.w = w;
       setTimeout(() => {
         try {
@@ -12099,6 +12122,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       } catch (e) {}
       swe.w = null;
     }
+    /* 外側の計算は中の計算が無いと使えないので、一緒に止める */
+    if (swo.w) swoFail();
     updateSiteTsu();
     wvT = wvTO = NaN;
     dirty = true;
@@ -12157,6 +12182,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     S.swe = swe.run = { id, key, q: [], qo: [], doneO: false, missO: false, sep: new Map(), kS: 0, arr: null, t: performance.now(), done: false };
     const R = swe.run;
     wkWatch(() => swe.run === R && !R.arr && !swe.off, () => swe.seen, 3, sweFail);
+    /* 外側の Worker だけが止まったときは、外側を前からの描き方に戻す（海面が途中で消えたままにならないように） */
+    if (swo.w) wkWatch(() => swe.run === R && !R.doneO && !swo.off, () => swe.seen + swo.seen, 3, swoFail);
     swe.w.postMessage({ id, tMax: SIM_MAX, DT: SWE_DT, MX: SWE_MX, evs: L.map(e => ({ t0: e.t0, U: e.tsunami.raw.geo.S.U, F: e.tsunami.raw.geo.F || null, re: wvRuptEnd(e) })), pts: swe.pts, band: !!swo.w });
   }
   function sweMsg(m) {
@@ -20180,6 +20207,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     ev.stopPropagation();
     $('band').hidden = true;
   };
+  /* このコマで進める時間。早送り中や重い端末で、津波の計算が必要な時刻に間に合わないときは、画面を止めて一気に計算する代わりに、
+     計算が済むまで時計をその直前で待たせる（描画と操作は続く。1回の地震で実時間あわせて4秒まで。それでも済まなければ simBody で一気に） */
+  function simStep(dt) {
+    const d = dt * speed;
+    sim.holdF = false;
+    if (sim.fake || (sim.held || 0) > 4) return d;
+    let lim = Infinity;
+    for (const e of sim.evs) {
+      if (e.tsJob && !e.tsJob.fin) lim = Math.min(lim, e.tsNeed);
+      for (const x of e.tsPre || []) if (x.j && !x.j.fin && x.t > sim.t) lim = Math.min(lim, x.t);
+    }
+    if (sim.t + d < lim) return d;
+    /* 待っているコマは計算の時間を多めに取る（frame の floor） */
+    sim.holdF = true;
+    sim.held = (sim.held || 0) + dt;
+    return Math.max(0, Math.min(d, lim - 0.001 - sim.t));
+  }
   function frame(now) {
     /* 負の値にしない：時刻の移動（シーク）は終わった時点の時計を last に入れるので、その後の最初のコマでは now（コマの開始時刻）の方が古いことがある。
      時間が逆に進むと、地図の自動ズームが反対向きに飛んで縮尺が壊れ、画面が固まることがある */
@@ -20219,7 +20263,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     last = now;
     if (sim && sim.running && !sim.paused) {
-      sim.t += dt * speed;
+      sim.t += simStep(dt);
       sim.rt += dt;
       if (!simBody(now)) return requestAnimationFrame(frame);
       setClock(clockStr(sim.t));
@@ -20304,7 +20348,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       /* Version 333：必要な時刻までの残り（実時間 rMin 秒）に応じて、描画で時間を使い切ったコマでも最低限進める量を増やす。
          残り20秒以内は1コマ最低6ms、3秒以内は残りが減るほど増やして最大25ms（発表の瞬間にまとめて計算して止まるのを、小さな分割に変える） */
-      const floor = rMin < 3 ? Math.min(25, 4 + 21 * (1 - Math.max(0, rMin - 0.3) / 2.7)) : rMin < 20 ? 6 : urg ? 4 : 2;
+      const floor = sim && sim.holdF ? 50 : rMin < 3 ? Math.min(25, 4 + 21 * (1 - Math.max(0, rMin - 0.3) / 2.7)) : rMin < 20 ? 6 : urg ? 4 : 2;
       jobTick(Math.max(t1 + floor, now + (urg ? Math.min(14, frIv * 0.8) : Math.min(10, frIv * 0.55))));
     }
     eewHeavy = false;
@@ -33321,6 +33365,15 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
     /* 海の格子などは、手が空いたときに作り始める */
     (window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 1500))(() => {
       seaJobGet();
+      /* 津波の波の計算の準備（海の格子ができてから。もう計算を始めていれば要らない） */
+      jobAdd('swePre', 2e12, function* () {
+        seaEnsure();
+        try {
+          if (!swe.w && !swe.off) yield* swePreG();
+          if (jobLate()) yield;
+          if (!swe.w && !swo.w) yield* swoPreG();
+        } catch (e) {} /* 失敗したら、計算を始めるときにもう一度試す（そこでだめなら使わない） */
+      });
       /* 停電の区画も（地図の停電の表示と、室内の停電に使う） */
       jobAdd('outZ', 1e11, outZonesG);
     });

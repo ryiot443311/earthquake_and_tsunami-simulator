@@ -886,3 +886,20 @@ test('外側の格子への受け渡し：中（0.05度）＋外（0.125度）�
   assert.ok(f2 > 1, '波が外側に届いている');
   assert.ok(Math.sqrt(e2 / f2) < 0.04, '差 ' + Math.sqrt(e2 / f2));
 });
+
+test('早送りの時計：津波の計算が必要な時刻に間に合わないときだけ、その直前で待つ（Version 335）', () => {
+  const mk = sim => load(['simStep'], { sim, speed: 20 }).simStep,
+    job = { fin: false };
+  let sim = { t: 100, evs: [{ tsJob: job, tsNeed: 101 }] };
+  assert.ok(Math.abs(mk(sim)(0.1) - 0.999) < 1e-6);
+  sim.t = 90;
+  assert.equal(mk(sim)(0.1), 2, '必要な時刻がまだ先なら待たない');
+  sim.t = 100;
+  job.fin = true;
+  assert.equal(mk(sim)(0.1), 2, '計算が済んでいれば待たない');
+  /* 待つのは合わせて4秒まで。発表が過ぎて要らなくなった計算では待たない */
+  sim = { t: 100, held: 4.1, evs: [{ tsJob: { fin: false }, tsNeed: 101 }] };
+  assert.equal(mk(sim)(0.1), 2);
+  sim = { t: 100, evs: [{ tsPre: [{ t: 99, j: { fin: false } }] }] };
+  assert.equal(mk(sim)(0.1), 2);
+});
