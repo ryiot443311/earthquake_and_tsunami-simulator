@@ -2772,7 +2772,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
 <li>震央地名の境界：0Quake/JMA_Region（CC0、出典：気象庁）を加工</li>
 <li>津波観測点：気象庁防災情報XMLのコード表、ingen084/jma-code-dictionary（MIT License）、0Quake/Zero-Quake</li>
 <li>日本の周りの陸（地図と津波の計算）：Natural Earth（パブリックドメイン）を加工</li>
-<li>海の深さ（津波の到達時刻と波の広がり）：NOAA ETOPO1（パブリックドメイン）を加工（AWS Terrain Tiles の標高タイルから作成）</li>
+<li>海の深さ（津波の到達時刻と波の広がり）：NOAA ETOPO1（パブリックドメイン）を加工（AWS Terrain Tiles の標高タイルから作成。日本から離れた海は10分格子の版から作成）</li>
 <li>港・湾の海岸線（地図の海岸の形、津波の波の当たり判定、海岸からの距離）：国土交通省 国土数値情報（行政区域データ）を加工（smartnews-smri/japan-topography の簡略化データから作成）</li>
 <li>緊急警報放送の信号：昭和60年郵政省告示第405号（緊急警報信号の構成）に基づいてその場で合成</li>
 </ul>
@@ -8446,7 +8446,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 333;
+  const APP_VERSION = 334;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -11168,7 +11168,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     SWE_MX = 40; // 同、最大（m）
   /* ---- ここから sweWkMain までは Worker の中で動く（外の名前を使わない） ---- */
   function sweGrid(o) {
-    const { W, H, d0, lat0, dep0, face, sea0, K, LV, wasm } = o,
+    const { W, H, d0, lat0, dep0, face, sea0, K, LV, wasm, dtMul } = o,
       w = W * K,
       h = H * K,
       d = d0 / K,
@@ -11212,6 +11212,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const dy = 6371000 * d * D2,
       dx1 = dy * Math.cos((lat0 + h * d) * D2);
     let dt = 0.95 / (Math.sqrt(G * hm) * Math.sqrt(1 / (dx1 * dx1) + 1 / (dy * dy)));
+    /* 外側の格子（Version 334）は北の端が高緯度まであり、そこは陸なので、海の格子だけで刻みを決める */
+    if (dtMul) {
+      let q = 0;
+      for (let r = 0; r < h; r++) {
+        const dx = dy * Math.cos((lat0 + (r + 1) * d) * D2);
+        let b = 0;
+        for (let n = r * w; n < r * w + w; n++) if (dep[n] > b) b = dep[n];
+        q = Math.max(q, Math.sqrt(G * b * (1 / (dx * dx) + 1 / (dy * dy))));
+      }
+      dt = 0.95 / q;
+    }
     dt = 30 / Math.ceil(30 / dt);
     /* 流れは「流速×水深×開いた幅（南北は×緯度の cos）」で持ち、1刻みの計算で使う係数を先に1つずつにまとめておく
        au・av：海面の傾き→流れ、fu・fv：摩擦、ic：流れの出入り→海面、sp：縁の吸い込み */
@@ -11553,7 +11564,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         nT = Math.floor(d.tMax / g.dt),
         /* k：いま何刻み目か。地震の時刻は刻みに合わせて切り上げる（ずれは最大で刻み1つ） */
         E = d.evs.map(v => ({ k0: Math.ceil(v.t0 / g.dt - 1e-6), k: 0, U: v.U, F: v.F, S: null, nk: 0, X: null, add: [], b: null })),
-        kS = Math.floor(Math.min(...E.map(v => v.k0)) / per);
+        kS = Math.floor(Math.min(...E.map(v => v.k0)) / per),
+        /* 外側の格子へ渡す帯（sweBand）の海面と流れ。30秒ごと、0.5mm 刻みの16ビット */
+        bd = d.band ? g.band : null;
+      let bdOn = false;
       let j = 0,
         first = 1;
       sweMem(g, E.length + (E.some(v => v.F) ? 1 : 0));
@@ -11602,11 +11616,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           out = [],
           sep = [],
           tm = E.length > 1 ? new Float32Array(g.nS) : null,
+          bs = [],
           j0 = j;
         let done = false;
         for (;;) {
           const k = (kS + j) * per;
-          E.forEach((v, y) => go(v, y, k));
+          for (let i = j && bd ? 2 : 0; i >= 0; i--) {
+            E.forEach((v, y) => go(v, y, k - i * p30));
+            if (!bd) continue;
+            const a = sweBandGet(g, bd, E);
+            if (a) bdOn = true;
+            bs.push(bdOn ? a || new Int16Array(3 * bd.n) : null);
+          }
           const q = new Int8Array(g.nS);
           sum.fill(0);
           for (const v of E) if (v.S) sweMean(g, v.S.e, sum);
@@ -11631,7 +11652,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
         first = 0;
         if (done) E.forEach((v, y) => go(v, y, nT));
-        postMessage({ id, kS, j0, q: out, sep, done }, out.concat(...sep.map(x => x[1].filter(Boolean))).map(q => q.buffer));
+        postMessage({ id, kS, j0, q: out, sep, done, bs: bd ? bs : null }, out.concat(...sep.map(x => x[1].filter(Boolean)), bs.filter(Boolean)).map(q => q.buffer));
         if (done) {
           postMessage({ id, arr: E.map(v => (v.nk ? sweArr(v.X, np, v.nk) : null)) });
           return;
@@ -11644,6 +11665,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const d = m.data;
       if (d.init) {
         g = sweGrid(d.init);
+        g.band = d.init.band && sweBandPrep(g, d.init.band);
         postMessage({ ready: 1, dt: g.dt, wasm: !!g.step });
       } else if (d.stop) cur = -1;
       else
@@ -11654,17 +11676,399 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
     };
   }
+  /* ===== 日本から離れた海の波（Version 334） =====
+     SG（0.05度の計算）の外は、0.125度の格子（800×720、東経89〜189度・南緯13〜北緯77度）で同じ式を解き、0.25度の形にして残す（外へ行くほど粗くする）。
+     受け渡し：全体の波 T を「T＝χ×I＋R」に分ける。I は SG の中で解いた波、χ は SG の縁で1から0へなだらかに変わる重み（sweRing と同じ）、R は外側の格子で解く残りの波。
+     T が式を満たすには、χ が変わる帯の中だけで、R に「−(流れ I)・∇χ」（海面）と「−g h I ∇χ」（流れ）を足せばよい。
+     こうすると、外へ出ていく波は途切れずに R へ移り、外の陸（カムチャツカ・フィリピンなど）で跳ね返って戻る波は、帯で邪魔されずに日本の近くまで戻る。
+     SG の中の計算（第1波の時刻・向き）は前と同じで、R は地図の絵だけに使う */
+  /* 帯の格子。o：外側の格子（細かい側）の形と、SG の計算の格子の位置。P：格子の番号、X・Y：SG の計算の格子での位置（中心）、C：χ、Q：足し算をする格子の印 */
+  function sweBand(o) {
+    const { w, h, d, lon0, lat0, face, iw, ih, id, ilon, ilat, K } = o,
+      chi = (x, y) => {
+        /* x・y：SG の縁からの位置（SG の格子の数）。sweRing と同じ形 */
+        const m = Math.min(x, y, iw / K - x, ih / K - y) - 0.5,
+          q = Math.max(0, Math.min(1, (m - 14) / 20));
+        return q * q * (3 - 2 * q);
+      },
+      c0 = Math.max(2, Math.floor((ilon - lon0) / d) - 2),
+      c1 = Math.min(w - 3, Math.ceil((ilon + iw * id - lon0) / d) + 2),
+      r0 = Math.max(2, Math.floor((ilat - lat0) / d) - 2),
+      r1 = Math.min(h - 3, Math.ceil((ilat + ih * id - lat0) / d) + 2),
+      bw = c1 - c0 + 1,
+      bh = r1 - r0 + 1,
+      A = new Float32Array(bw * bh),
+      q = new Uint8Array(bw * bh),
+      p = new Uint8Array(bw * bh);
+    for (let r = 0; r < bh; r++) for (let c = 0; c < bw; c++) A[r * bw + c] = chi((lon0 + (c0 + c + 0.5) * d - ilon) / (id * K), (lat0 + (r0 + r + 0.5) * d - ilat) / (id * K));
+    for (let r = 1; r < bh - 1; r++)
+      for (let c = 1; c < bw - 1; c++) {
+        const n = r * bw + c,
+          a = A[n];
+        if (a === A[n - 1] && a === A[n + 1] && a === A[n - bw] && a === A[n + bw]) continue;
+        q[n] = 1;
+        for (const k of [0, 1, -1, bw, -bw]) p[n + k] = 1;
+      }
+    const P = [],
+      X = [],
+      Y = [],
+      C = [],
+      Q = [];
+    for (let r = 0; r < bh; r++)
+      for (let c = 0; c < bw; c++) {
+        const n = r * bw + c;
+        if (!p[n]) continue;
+        P.push((r0 + r) * w + c0 + c);
+        X.push((lon0 + (c0 + c + 0.5) * d - ilon) / id - 0.5);
+        Y.push((lat0 + (r0 + r + 0.5) * d - ilat) / id - 0.5);
+        C.push(A[n]);
+        Q.push(q[n] && face[(r0 + r) * w + c0 + c] ? 1 : 0);
+      }
+    return { n: P.length, P: Int32Array.from(P), X: Float32Array.from(X), Y: Float32Array.from(Y), C: Float32Array.from(C), Q: Uint8Array.from(Q), h: d / id };
+  }
+  /* SG の計算の側：帯の点ごとの補間の位置。海面（陸を除いた4点）、東西の流れ（格子の西の辺）、南北の流れ（南の辺）。流れは √(g×水深) で割って海面と同じ大きさにそろえる */
+  function sweBandPrep(g, b) {
+    const { w, h, dep, face } = g,
+      n = b.n,
+      I = new Int32Array(3 * n).fill(-1),
+      F = new Float32Array(6 * n),
+      put = (k, x, y) => {
+        if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) return;
+        I[k] = (y | 0) * w + (x | 0);
+        F[2 * k] = x - (x | 0);
+        F[2 * k + 1] = y - (y | 0);
+      };
+    for (let i = 0; i < n; i++) {
+      put(3 * i, b.X[i], b.Y[i]);
+      /* 流れ u[n] は格子の西の辺、v[n] は南の辺の値 */
+      put(3 * i + 1, b.X[i] - b.h / 2 + 0.5, b.Y[i]);
+      put(3 * i + 2, b.X[i], b.Y[i] - b.h / 2 + 0.5);
+    }
+    return { n, I, F };
+  }
+  /* 帯の値（海面・東西・南北の順、0.5mm 刻み）。全部0なら null。流れは「×50」で割る（水深4000mの波で海面とほぼ同じ大きさ） */
+  function sweBandGet(g, b, E) {
+    const { I, F, n } = b,
+      { w, face } = g,
+      a = new Int16Array(3 * n);
+    let any = false;
+    for (let k = 0; k < 3 * n; k++) {
+      const m = I[k];
+      if (m < 0) continue;
+      const x = F[2 * k],
+        y = F[2 * k + 1],
+        t = k % 3;
+      let w0 = (1 - x) * (1 - y),
+        w1 = x * (1 - y),
+        w2 = (1 - x) * y,
+        w3 = x * y,
+        z = 0;
+      if (!t) {
+        if (!face[m]) w0 = 0;
+        if (!face[m + 1]) w1 = 0;
+        if (!face[m + w]) w2 = 0;
+        if (!face[m + w + 1]) w3 = 0;
+        const ws = w0 + w1 + w2 + w3;
+        if (!(ws > 0)) continue;
+        w0 /= ws;
+        w1 /= ws;
+        w2 /= ws;
+        w3 /= ws;
+      }
+      for (const v of E) {
+        if (!v.S) continue;
+        const A = t === 0 ? v.S.e : t === 1 ? v.S.u : v.S.v;
+        z += w0 * A[m] + w1 * A[m + 1] + w2 * A[m + w] + w3 * A[m + w + 1];
+      }
+      z = Math.round((t ? z / 200 : z) * 2000);
+      if (z) {
+        a[k] = z > 32767 ? 32767 : z < -32767 ? -32767 : z;
+        any = true;
+      }
+    }
+    return any ? a : null;
+  }
+  /* 外側の格子の側：帯の値 A（30秒の初め）・B（終わり）を時間で補間しながら、30秒進める。dtI：SG の計算の刻み（流れは刻みの半分だけ前の時刻の値） */
+  function sweOutAdv(g, S, b, A, B, dtI) {
+    const { w } = g,
+      [au, av, , , ic] = g.C,
+      { n, P, C, Q, L, D, W } = b,
+      { e, u, v } = S,
+      m = Math.round(30 / g.dt),
+      s = 1 / 2000,
+      sf = 200 / 2000;
+    for (let k = 0; k < m; k++) {
+      const f = k / m,
+        x = Math.min(1, (k + 0.5) / m + dtI / 60);
+      if (A)
+        for (let i = 0; i < n; i++) {
+          if (!Q[i]) continue;
+          const c = P[i],
+            l = L[i],
+            q = D[i],
+            I = (A[3 * i] * (1 - f) + B[3 * i] * f) * s;
+          if (l >= 0 && au[c]) u[c] -= au[c] * (C[i] - C[l]) * 0.5 * (I + (A[3 * l] * (1 - f) + B[3 * l] * f) * s);
+          if (q >= 0 && av[c]) v[c] -= av[c] * (C[i] - C[q]) * 0.5 * (I + (A[3 * q] * (1 - f) + B[3 * q] * f) * s);
+        }
+      sweStep(g, S, 1);
+      if (A)
+        for (let i = 0; i < n; i++) {
+          if (!Q[i]) continue;
+          const c = P[i],
+            l = L[i],
+            q = D[i],
+            r = W[2 * i],
+            t = W[2 * i + 1],
+            fl = (j, o) => (A[3 * j + o] * (1 - x) + B[3 * j + o] * x) * sf;
+          if (!ic[c]) continue;
+          let z = 0;
+          /* 陸の辺（係数0）は流れも0 */
+          if (r >= 0 && au[c + 1]) z += 0.5 * (C[r] - C[i]) * fl(r, 1);
+          if (l >= 0 && au[c]) z -= 0.5 * (C[l] - C[i]) * fl(i, 1);
+          if (t >= 0 && av[c + w]) z += 0.5 * (C[t] - C[i]) * fl(t, 2);
+          if (q >= 0 && av[c]) z -= 0.5 * (C[q] - C[i]) * fl(i, 2);
+          e[c] -= ic[c] * z;
+        }
+    }
+  }
+  /* 帯の格子どうしの隣（L：西、D：南、W：東・北。帯の中の番号、無ければ -1） */
+  function sweOutPrep(g, b) {
+    const by = new Map(),
+      { n, P } = b,
+      at = c => (by.has(c) ? by.get(c) : -1);
+    P.forEach((c, i) => by.set(c, i));
+    b.L = Int32Array.from(P, c => at(c - 1));
+    b.D = Int32Array.from(P, c => at(c - g.w));
+    b.W = new Int32Array(2 * n);
+    P.forEach((c, i) => {
+      b.W[2 * i] = at(c + 1);
+      b.W[2 * i + 1] = at(c + g.w);
+    });
+    return b;
+  }
+  function sweOutState(g, b) {
+    const S = { y: 0, e: sweArrOf(g, 6), u: sweArrOf(g, 7), v: sweArrOf(g, 8), r0: g.h, r1: -1, c0: g.w, c1: -1 };
+    for (const a of [S.e, S.u, S.v]) a.fill(0);
+    for (const c of b.P) {
+      const x = c % g.w,
+        r = (c - x) / g.w;
+      S.r0 = Math.min(S.r0, r);
+      S.r1 = Math.max(S.r1, r);
+      S.c0 = Math.min(S.c0, x);
+      S.c1 = Math.max(S.c1, x);
+    }
+    S.c0 &= ~3;
+    S.c1 |= 3;
+    return S;
+  }
+  /* 外側の Worker。依頼 { id, bs, done, dtI }：帯の値の続き（最初の1つは始まりの時刻、その後は30秒ごと）。90秒ごとの形を返す（まだ波が無ければ null） */
+  function sweWkOut() {
+    let g = null,
+      qz = null,
+      b = null,
+      R = null;
+    onmessage = m => {
+      const d = m.data;
+      try {
+        if (d.init) {
+          g = sweGrid(d.init);
+          b = sweOutPrep(g, d.init.band);
+          sweMem(g, 1);
+          qz = sweQ(g.LV, d.init.MX);
+          postMessage({ ready: 1, dt: g.dt, wasm: !!g.step });
+          return;
+        }
+        if (!R || R.id !== d.id) R = { id: d.id, i: 0, S: null, A: null };
+        const q = [],
+          sum = new Float32Array(g.nS);
+        for (const B of d.bs) {
+          if (R.i && B) {
+            R.S = R.S || sweOutState(g, b);
+            sweOutAdv(g, R.S, b, R.A || new Int16Array(B.length), B, d.dtI);
+          }
+          if (R.i % 3 === 0) {
+            if (!R.S) q.push(null);
+            else {
+              const a = new Int8Array(g.nS);
+              let any = false;
+              sum.fill(0);
+              sweMean(g, R.S.e, sum);
+              for (let i = 0; i < g.nS; i++) if (sum[i] !== 0 && (a[i] = qz(sum[i]))) any = true;
+              q.push(any ? a : null);
+            }
+          }
+          R.A = B;
+          R.i++;
+        }
+        postMessage({ id: d.id, q, done: d.done }, q.filter(Boolean).map(a => a.buffer));
+      } catch (err) {
+        postMessage({ id: d.id, err: String((err && err.stack) || err) });
+      }
+    };
+  }
   /* ---- Worker の外 ---- */
-  const SWE_FN = [okadaC, sweFlt, sweGrid, sweMem, sweArrOf, sweState, sweStep, sweQ, sweMean, sweArr];
+  const SWE_FN = [okadaC, sweFlt, sweGrid, sweMem, sweArrOf, sweState, sweStep, sweQ, sweMean, sweArr, sweBandPrep, sweBandGet];
+  const SWO_FN = [sweGrid, sweMem, sweArrOf, sweStep, sweQ, sweMean, sweOutAdv, sweOutPrep, sweOutState];
+  /* 外側の計算。sea：0.25度の海の格子、fill：海岸の陸の格子が値を借りる海の格子、ix：海の格子の番号 */
+  const swo = { w: null, off: false, sea: null, fill: null, ix: null, dtI: 0 };
+  function swoFail() {
+    swo.off = true;
+    if (swo.w) {
+      try {
+        swo.w.terminate();
+      } catch (e) {}
+      swo.w = null;
+    }
+    wvT = wvTO = NaN;
+    dirty = true;
+  }
+  const sweUrl = (fn, main) => URL.createObjectURL(new Blob(["'use strict';\n" + fn.map(f => String(f)).join('\n') + '\n(' + main + ')();\n'], { type: 'text/javascript' }));
+  /* 帯の表（SG の計算の Worker にも渡す）を返す。使えなければ null（SG の外は、前からの到達時刻から描く方法 wvSim で描く） */
+  function swoInit(wasm) {
+    if (swo.off || typeof SEA_FACE_O !== 'string') return null;
+    try {
+      const p = pngGray8(SEA_FACE_O),
+        dp = pngGray8(SEA_DEP_O),
+        w = p.w,
+        h = p.h,
+        W = WVO.w,
+        H = WVO.h,
+        face = new Uint8Array(w * h),
+        dep0 = new Float32Array(W * H),
+        sea = new Uint8Array(W * H),
+        ix = [];
+      if (w !== W * 2 || h !== H * 2 || dp.w !== W || dp.h !== H) throw 0;
+      for (let r = 0; r < h; r++) face.set(p.px.subarray((h - 1 - r) * w, (h - r) * w), r * w);
+      for (let r = 0; r < H; r++)
+        for (let c = 0; c < W; c++) {
+          const n = r * W + c,
+            k = 2 * r * w + 2 * c;
+          dep0[n] = 10 * Math.pow(900, dp.px[(H - 1 - r) * W + c] / 63);
+          if (face[k] || face[k + 1] || face[k + w] || face[k + w + 1]) {
+            sea[n] = 1;
+            ix.push(n);
+          }
+        }
+      const fill = new Int32Array(W * H).fill(-1);
+      for (let r = 1; r < H - 1; r++)
+        for (let c = 1; c < W - 1; c++) {
+          const n = r * W + c;
+          if (!sea[n]) for (const k of [1, -1, W, -W, W + 1, W - 1, 1 - W, -1 - W]) if (sea[n + k]) {
+            fill[n] = n + k;
+            break;
+          }
+        }
+      wvFillGrow(fill, sea, W, H, 2);
+      const band = sweBand({ w, h, d: WVO.d / 2, lon0: WVO.lon0, lat0: WVO.lat0, face, iw: SG.w * SWE_K, ih: SG.h * SWE_K, id: SG.d / SWE_K, ilon: SG.lon0, ilat: SG.lat0, K: SWE_K }),
+        url = sweUrl(SWO_FN, sweWkOut),
+        wk = new Worker(url);
+      wk.onmessage = swoMsg;
+      wk.onerror = e => {
+        if (e && e.preventDefault) e.preventDefault();
+        swoFail();
+      };
+      wk.postMessage({ init: { W, H, d0: WVO.d, lat0: WVO.lat0, dep0, face, sea0: sea, K: 2, LV: SWE_LV, MX: SWE_MX, wasm, dtMul: 1, band } });
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+      Object.assign(swo, { w: wk, sea, fill, ix: Int32Array.from(ix) });
+      return { n: band.n, X: band.X, Y: band.Y, h: band.h };
+    } catch (e) {
+      swoFail();
+      return null;
+    }
+  }
+  function swoMsg(m) {
+    const d = m.data,
+      R = swe.run;
+    if (d.ready || !R || d.id !== R.id) return;
+    if (d.err) return swoFail();
+    for (const q of d.q) R.qo.push(q);
+    R.doneO = d.done;
+    if (R.missO) {
+      R.missO = false;
+      wvT = wvTO = NaN;
+      dirty = true;
+    }
+  }
+  /* 時刻 t の外側の波があるか。0：使わない（wvSim で描く）、1：ある、2：計算中（届いたら描き直す） */
+  function swoHas(R, t) {
+    if (swo.off || !swo.w || !R) return 0;
+    if (Math.floor(t / SWE_DT) - R.kS + 1 < R.qo.length || (R.doneO && R.qo.length)) return 1;
+    R.missO = true;
+    return 2;
+  }
+  /* 時刻 t の外側の波（0.25度）を swoZ に、近くの振幅を swoE に。波がまだ無ければ false。時間は sweFieldG と同じ3次の補間 */
+  let swoZ = null,
+    swoE = null,
+    swoKey = '';
+  function* swoFieldG(R, t) {
+    const key = R.id + '|' + t + '|' + R.qo.length,
+      N = WVO.w * WVO.h;
+    if (!swoZ) (swoZ = new Float32Array(N)), (swoE = new Float32Array(N));
+    if (key === swoKey) return true;
+    swoKey = '';
+    const nQ = R.qo.length,
+      x = Math.max(0, Math.min(nQ - 1, t / SWE_DT - R.kS)),
+      k = Math.floor(x),
+      f = x - k,
+      wt = [0.5 * f * (-1 + f * (2 - f)), 1 + 0.5 * f * f * (-5 + 3 * f), 0.5 * f * (1 + f * (4 - 3 * f)), 0.5 * f * f * (f - 1)],
+      Q = [-1, 0, 1, 2].map(i => R.qo[Math.max(0, Math.min(nQ - 1, k + i))]);
+    if (!nQ || !Q.some(Boolean)) return false;
+    swoZ.fill(0);
+    const { ix } = swo;
+    for (let j = 0; j < 4; j++) {
+      const q = Q[j],
+        a = wt[j];
+      if (!q || !a) continue;
+      if (jobLate()) yield;
+      for (let i = 0; i < ix.length; i++) if (q[i]) swoZ[ix[i]] += a * SWE_TB[q[i] + 128];
+    }
+    /* 計算の範囲の端（東・南・西）は、切れ目が線に見えないよう3度の幅で薄くする */
+    for (let r = 0, n = 0; r < WVO.h; r++)
+      for (let c = 0; c < WVO.w; c++, n++) {
+        const m = Math.min(r, c, WVO.w - 1 - c) / 12;
+        if (m < 1) swoZ[n] *= m * m * (3 - 2 * m);
+        swoE[n] = swoZ[n] < 0 ? -swoZ[n] : swoZ[n];
+      }
+    if (jobLate()) yield;
+    yield* wvBlurG(swoE, WVO.w, WVO.h, 2, swo.sea, 2);
+    swoKey = key;
+    return true;
+  }
+  /* 外側の波を SG の格子に足す（z：海面、en：振幅。海の格子だけの重みで補間） */
+  function swoAdd(z, en) {
+    const W = WVO.w,
+      { sea } = swo;
+    for (let r = 0, n = 0; r < SG.h; r++) {
+      const y = (SG.lat0 + (r + 0.5) * SG.d - WVO.lat0) / WVO.d - 0.5,
+        y0 = Math.floor(y),
+        fy = y - y0;
+      for (let c = 0; c < SG.w; c++, n++) {
+        if (!seaG[n]) continue;
+        const x = (SG.lon0 + (c + 0.5) * SG.d - WVO.lon0) / WVO.d - 0.5,
+          x0 = Math.floor(x),
+          fx = x - x0,
+          m = y0 * W + x0,
+          a = sea[m] ? (1 - fx) * (1 - fy) : 0,
+          b = sea[m + 1] ? fx * (1 - fy) : 0,
+          d = sea[m + W] ? (1 - fx) * fy : 0,
+          e = sea[m + W + 1] ? fx * fy : 0,
+          s = a + b + d + e;
+        if (!(s > 0)) continue;
+        z[n] += (a * swoZ[m] + b * swoZ[m + 1] + d * swoZ[m + W] + e * swoZ[m + W + 1]) / s;
+        en[n] += (a * swoE[m] + b * swoE[m + 1] + d * swoE[m + W] + e * swoE[m + W + 1]) / s;
+      }
+    }
+  }
   /* w：Worker、off：使わない、id：依頼の番号、run：いまの波（key＝地震の組、q：海面の形の並び、kS：最初の番号、arr：到達時刻、t：始めた実時間） */
   const swe = { w: null, off: false, ok: false, id: 0, run: null, pts: null, seen: 0 };
   function sweInit() {
     if (swe.w || swe.off) return swe.w;
     try {
       if (typeof Worker !== 'function' || typeof Blob !== 'function' || !window.URL || !URL.createObjectURL) throw 0;
-      const src = "'use strict';\n" + SWE_FN.map(f => String(f)).join('\n') + '\n(' + sweWkMain + ')();\n',
-        url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })),
+      const url = sweUrl(SWE_FN, sweWkMain),
         w = new Worker(url),
+        wasm = Uint8Array.from(atob(SWE_WASM), c => c.charCodeAt(0)),
+        band = swoInit(wasm),
         p = pngGray8(SEA_FACE),
         face = new Uint8Array(p.w * p.h);
       for (let r = 0; r < p.h; r++) face.set(p.px.subarray((p.h - 1 - r) * p.w, (p.h - r) * p.w), r * p.w);
@@ -11673,7 +12077,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (e && e.preventDefault) e.preventDefault();
         sweFail();
       };
-      w.postMessage({ init: { W: SG.w, H: SG.h, d0: SG.d, lat0: SG.lat0, dep0: seaDepth().dep, face, sea0: seaG, K: SWE_K, LV: SWE_LV, wasm: Uint8Array.from(atob(SWE_WASM), c => c.charCodeAt(0)) } });
+      w.postMessage({ init: { W: SG.w, H: SG.h, d0: SG.d, lat0: SG.lat0, dep0: seaDepth().dep, face, sea0: seaG, K: SWE_K, LV: SWE_LV, wasm, band } });
       swe.pts = swePts(face, p.w, p.h);
       swe.w = w;
       setTimeout(() => {
@@ -11750,10 +12154,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     if (!sweInit()) return;
     const id = ++swe.id;
-    S.swe = swe.run = { id, key, q: [], sep: new Map(), kS: 0, arr: null, t: performance.now(), done: false };
+    S.swe = swe.run = { id, key, q: [], qo: [], doneO: false, missO: false, sep: new Map(), kS: 0, arr: null, t: performance.now(), done: false };
     const R = swe.run;
     wkWatch(() => swe.run === R && !R.arr && !swe.off, () => swe.seen, 3, sweFail);
-    swe.w.postMessage({ id, tMax: SIM_MAX, DT: SWE_DT, MX: SWE_MX, evs: L.map(e => ({ t0: e.t0, U: e.tsunami.raw.geo.S.U, F: e.tsunami.raw.geo.F || null, re: wvRuptEnd(e) })), pts: swe.pts });
+    swe.w.postMessage({ id, tMax: SIM_MAX, DT: SWE_DT, MX: SWE_MX, evs: L.map(e => ({ t0: e.t0, U: e.tsunami.raw.geo.S.U, F: e.tsunami.raw.geo.F || null, re: wvRuptEnd(e) })), pts: swe.pts, band: !!swo.w });
   }
   function sweMsg(m) {
     const d = m.data,
@@ -11761,6 +12165,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     swe.seen++;
     if (d.ready) {
       swe.ok = true;
+      swo.dtI = d.dt;
       return;
     }
     if (!R || d.id !== R.id) return;
@@ -11773,6 +12178,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       for (const q of d.q) R.q.push(q);
       for (const x of d.sep || []) R.sep.set(x[0], x[1]);
       R.done = d.done;
+      if (d.bs && swo.w) swo.w.postMessage({ id: R.id, bs: d.bs, done: d.done, dtI: swo.dtI }, d.bs.filter(Boolean).map(a => a.buffer));
       /* 待っていた時刻の形が届いたら描き直す */
       if (R.miss) {
         R.miss = false;
@@ -18298,7 +18704,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ring = !rg || rg[0] < 34 || rg[1] > w - 35 || rg[2] < 34 || rg[3] > h - 35;
       if (!wvShI || !wvFillI) yield* wvPrepShG();
       wvFI.EN = null;
-      if (has !== 2 && (!has || ring || R.outP))
+      /* 外側の計算（swo）があれば、縁の近くも外もその波で描く（到達時刻から描く波は使わない） */
+      const oh = has === 1 ? swoHas(S.swe, R.tq) : 0;
+      if (has !== 2 && !oh && (!has || ring || R.outP))
         for (const e of S.evs) {
           if (!e.tsunami || !e.tsunami.gen) continue;
           const p0 = R.tq - e.t0;
@@ -18314,6 +18722,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           { DA, DA2, R: RR } = wvFI;
         wvFI.EN = yield* sweFieldG(S.swe, R.tq, z, S.evs.filter(e => e.tsunami && e.tsunami.gen));
         if (jobLate()) yield;
+        if (oh) {
+          const RW = sweRingW(),
+            EN = wvFI.EN;
+          for (let n = 0; n < N; n++)
+            if (RW[n] !== 1) {
+              z[n] *= RW[n];
+              EN[n] *= RW[n];
+            }
+          if (oh === 1 && (yield* swoFieldG(S.swe, R.tq))) swoAdd(z, EN);
+          eta.set(z);
+        }
         if (!any) RR.set(z);
         else {
           const RW = sweRingW(),
@@ -18647,6 +19066,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     return [X0, Y0, X1 - X0, Y1 - Y0];
   }
+  let wvEnO = null;
   /* SG の外（粗い格子）の波。wvAnyO：何か描いたか */
   function* wvPaintOutG(R) {
     const tq = R.tq,
@@ -18663,6 +19083,36 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const eta = wvEtaO;
     eta.fill(0);
     wvFClear(wvFO);
+    wvFO.EN = null;
+    /* 外側の計算（swo）の波。SG と重なる所は SG の中の絵の値（同じ波）を使う */
+    if (sweHas(S, tq) === 1 && swoHas(S.swe, tq)) {
+      const on = swoHas(S.swe, tq) === 1 && (yield* swoFieldG(S.swe, tq)),
+        EN = wvEnO || (wvEnO = new Float32Array(w * h)),
+        RR = wvFO.R;
+      if (on) {
+        RR.set(swoZ);
+        EN.set(swoE);
+      } else {
+        RR.fill(0);
+        EN.fill(0);
+      }
+      if (wvAny && wvFI.EN)
+        for (let r = WVO_R0; r < WVO_R1; r++)
+          for (let c = WVO_C0; c < WVO_C1; c++) {
+            const fi = Math.floor((WVO.lat0 + (r + 0.5) * WVO.d - SG.lat0) / SG.d) * SG.w + Math.floor((WVO.lon0 + (c + 0.5) * WVO.d - SG.lon0) / SG.d);
+            if (!seaG[fi]) continue;
+            RR[r * w + c] = wvEta[fi];
+            EN[r * w + c] = wvFI.EN[fi];
+          }
+      wvFO.EN = EN;
+      if (jobLate()) yield;
+      const P = yield* wvColorG(wvImgO, w, h, wvUp(), R.rgO, swo.sea, wvFO, swo.fill, EN);
+      if (P) wvCvO.getContext('2d').putImageData(wvImgO, 0, 0, P[0], P[1], P[2], P[3]);
+      wvAnyO = on || wvAny;
+      wvTO = tq;
+      wvRgO = R.rgO;
+      return;
+    }
     let any = false;
     for (const e of S.evs) {
       if (!e.tsunami || !e.tsunami.gen) continue;

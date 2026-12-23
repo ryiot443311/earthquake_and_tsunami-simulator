@@ -841,3 +841,48 @@ test('setHalf：箱の大きさを変えると、点と辺も同じ比で変わ�
   assert.deepEqual(Array.from(b.E, x => +x.toFixed(6)), [0, 0.16, 0.12, -0.01, 0.16, 0.12, 0.01]);
   assert.ok(b.iI.every(x => x > 0 && isFinite(x)));
 });
+
+/* ---- 外側の海の計算（Version 334）---- */
+test('外側の格子への受け渡し：中（0.05度）＋外（0.125度）の波が、全体を1つの格子で解いた波と合う', () => {
+  const S = load(['sweGrid', 'sweMem', 'sweArrOf', 'sweState', 'sweStep', 'sweBand', 'sweBandPrep', 'sweBandGet', 'sweOutAdv', 'sweOutPrep', 'sweOutState'], { WebAssembly }),
+    mk = (W, H, d0, lat0, K) => S.sweGrid({ W, H, d0, lat0, dep0: new Float32Array(W * H).fill(4000), face: new Uint8Array(W * H * K * K).fill(255), sea0: new Uint8Array(W * H).fill(1), K, LV: 0.02, wasm: sweWasm(), dtMul: 1 }),
+    src = (d, o) => {
+      const c0 = Math.floor((17 - o) / d),
+        n = Math.ceil(6 / d),
+        a = new Float32Array(n * n);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) a[r * n + c] = 5 * Math.exp(-((o + (c0 + c + 0.5) * d - 20) ** 2 + (o + (c0 + r + 0.5) * d - 20) ** 2) / 2);
+      return { c0, r0: c0, w: n, h: n, a };
+    },
+    gi = mk(120, 120, 0.1, 14, 2),
+    go = mk(160, 160, 0.25, 0, 2),
+    gr = mk(160, 160, 0.25, 0, 4);
+  for (const g of [gi, go, gr]) S.sweMem(g, 1);
+  const b = S.sweBand({ w: go.w, h: go.h, d: 0.125, lon0: 0, lat0: 0, face: go.face, iw: 240, ih: 240, id: 0.05, ilon: 14, ilat: 14, K: 2 }),
+    bi = S.sweBandPrep(gi, b),
+    I = S.sweState(gi, src(0.1, 14)),
+    F = S.sweState(gr, src(0.25, 0));
+  S.sweOutPrep(go, b);
+  let O = null,
+    A = null;
+  for (let k = 0; k <= 100; k++) {
+    if (k) for (const [g, s] of [[gi, I], [gr, F]]) for (let i = 0; i < Math.round(30 / g.dt); i++) S.sweStep(g, s, 1);
+    const B = S.sweBandGet(gi, bi, [{ S: I }]);
+    if (B && k) S.sweOutAdv(go, (O = O || S.sweOutState(go, b)), b, A || new Int16Array(B.length), B, gi.dt);
+    A = B || A;
+  }
+  /* 50分後。中の波の重みが0の所（帯の外）で比べる */
+  let e2 = 0,
+    f2 = 0;
+  for (let r = 24; r < go.h - 24; r++)
+    for (let c = 24; c < go.w - 24; c++) {
+      const x = (c + 0.5) * 0.125,
+        y = (r + 0.5) * 0.125;
+      if (Math.min(x - 14, 26 - x, y - 14, 26 - y) > 1) continue;
+      const n = 2 * r * gr.w + 2 * c,
+        f = (F.e[n] + F.e[n + 1] + F.e[n + gr.w] + F.e[n + gr.w + 1]) / 4;
+      e2 += (O.e[r * go.w + c] - f) ** 2;
+      f2 += f * f;
+    }
+  assert.ok(f2 > 1, '波が外側に届いている');
+  assert.ok(Math.sqrt(e2 / f2) < 0.04, '差 ' + Math.sqrt(e2 / f2));
+});

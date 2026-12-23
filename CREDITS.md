@@ -7,8 +7,8 @@
 - **表層地盤の増幅率**: 防災科学技術研究所 J-SHIS 地震ハザードステーション（https://www.j-shis.bosai.go.jp/）のデータを加工（約0.025度×0.017度の格子に間引き・画像化）して作成。元データそのものではありません。利用条件は [J-SHIS 利用規約](https://www.j-shis.bosai.go.jp/en/agreement) に従います。
 - **震央地名の境界**: [0Quake/JMA_Region](https://github.com/0Quake/JMA_Region)（CC0、出典：気象庁）を0.02度の格子に加工。
 - **津波観測点**: 気象庁防災情報XMLのコード表と、[ingen084/jma-code-dictionary](https://github.com/ingen084/jma-code-dictionary) の `derived/TsunamiStationLocation.csv`（MIT License）。一部の観測点は [0Quake/Zero-Quake](https://github.com/0Quake/Zero-Quake) の `TsunamiStations.json` で補完。
-- **日本の周りの陸（地図と津波の計算）**: [Natural Earth](https://www.naturalearthdata.com/)（パブリックドメイン）の 1:50m 国境データ（[world-atlas](https://github.com/topojson/world-atlas) 経由）から日本を除き、簡略化して作成。
-- **海の深さ（津波の到達時刻と波の広がり）**: NOAA ETOPO1（パブリックドメイン）を加工（AWS Terrain Tiles の標高タイルから作成）。
+- **日本の周りの陸（地図と津波の計算）**: [Natural Earth](https://www.naturalearthdata.com/)（パブリックドメイン）の 1:50m 国境データ（[world-atlas](https://github.com/topojson/world-atlas) 経由）から日本を除き、簡略化して作成。日本から離れた海の計算の海岸は 1:10m の陸のデータから作成。
+- **海の深さ（津波の到達時刻と波の広がり）**: NOAA ETOPO1（パブリックドメイン）を加工（AWS Terrain Tiles の標高タイルから作成。日本から離れた海は10分格子の版から作成）。
 - **港・湾の海岸線（地図の海岸の形、津波の波の当たり判定、海岸からの距離）**: 国土交通省 国土数値情報（行政区域データ）を加工（[smartnews-smri/japan-topography](https://github.com/smartnews-smri/japan-topography) の簡略化データから作成）。
 - **緊急警報放送の信号**: 昭和60年郵政省告示第405号（緊急警報信号の構成）に基づいてその場で合成（録音ではありません）。
 
