@@ -41,19 +41,27 @@ details.grp.past summary small { font-weight: 400; }
 .log .r .add.open .adbtn { display: none; }
 .log .r .adbtn { margin-left: 6px; padding: 1px 9px; min-height: 0; font-size: 0.8rem; border-radius: 6px; color: var(--fg); }
 .tapgrp { display: inline-flex; align-items: center; gap: 8px 10px; }
-.laybtn { display: none; }
+/* 表示切替（塗り・重ねるもの・津波の波）は、どの画面の幅でも「表示」ボタンで地図の上に開く（Version 336。以前は 999px 以下で全部のボタンを並べていた） */
+.laybtn { display: inline-flex; align-items: center; white-space: nowrap; }
+.laybtn[aria-expanded="true"] { border-color: var(--warn); color: var(--warn); }
+.layers:not(.pop) { display: none !important; }
+.layers.pop { position: fixed; z-index: 60; flex-direction: column; flex-wrap: nowrap; gap: 6px; padding: 10px; min-width: 120px;
+  background: var(--panel, #111a2b); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+/* .solo：「タップで置く」と「表示」を操作ボタンの行へ移した幅（700px以上）。この行は開いた「表示」の入れ物だけになる */
+.stage > .bar.lyrow.solo { display: none; }
+.stage > .bar.lyrow.solo:has(.layers.pop) { display: flex; height: 0; margin: 0; }
+.bar:not(.lyrow) .tapgrp .taplab { display: none; }
 @media (min-width: 1000px) {
-  .bar:not(.lyrow) .tapgrp .taplab { display: none; }
-  .laybtn { display: inline-flex; align-items: center; }
-  .laybtn[aria-expanded="true"] { border-color: var(--warn); color: var(--warn); }
-  .stage > .bar.lyrow { display: none; }
-  .stage > .bar.lyrow:has(.layers.pop) { display: flex; height: 0; margin: 0; }
-  .layers.pop { position: fixed; z-index: 60; flex-direction: column; flex-wrap: nowrap; gap: 6px; padding: 10px; min-width: 120px;
-    background: var(--panel, #111a2b); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
   .layers.pop button { width: 100%; text-align: center; }
   .layers.pop .fill, .layers.pop .lay2 { flex-direction: column; }
   .layers.pop .fill { margin-bottom: 4px; }
   .layers.pop .fill button + button { border-left: 0; border-top: 1px solid var(--line2); }
+}
+@media (max-width: 999px) {
+  .layers.pop { width: min(400px, calc(100vw - 16px)); box-sizing: border-box; gap: 8px; }
+  .layers.pop .fill, .layers.pop .lay2, .layers.pop .lay3 .seg { display: flex; }
+  .layers.pop button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 5px 1px; font-size: 0.84rem; white-space: nowrap; }
+  body[data-tab="room"].rvRoom .laybtn { display: none; }
 }
 /* Layout: PCは左に放送画面（追従）、右にタブ式の操作卓。スマホは画面→操作バー→タブの順に縦積み。放送用地図の世界観に合わせ、ダーク基調で固定 */
 :root {
@@ -1908,9 +1916,6 @@ footer.method {
   .stage > .tv + .bar + .bar > * {
     flex: none;
   }
-  .stage > .tv + .bar + .bar .layers {
-    flex-wrap: nowrap;
-  }
   /* 地図固定時：主要ボタンの列も地図のすぐ下に固定 */
   .main.pinned .tv {
     box-shadow: none;
@@ -2453,11 +2458,7 @@ details.grp + .sec { border-top: 1px solid var(--line); padding-top: 14px; }
   .layers.pop .lay3 .seg { display: flex; flex-direction: column; }
   .layers.pop .lay3 .seg button + button { border-left: 0; border-top: 1px solid var(--line2); }
 }
-@media (max-width: 999px) {
-  .layers .lay3 { flex: 1 1 100%; }
-  .layers .lay3 .seg { flex: 1 1 auto; display: flex; }
-  .layers .lay3 .seg button { flex: 1 1 0; min-width: 0; }
-}
+@media (max-width: 999px) { .layers .lay3 .seg { flex: 1 1 auto; } }
 .lay2 button[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #111; font-weight: 700; }
 .lay2 button[aria-pressed="true"]:hover { background: #ffe44d; }
 .lay2 button:disabled { background: none; border-color: var(--line); color: var(--dim); font-weight: 400; opacity: 0.6; }
@@ -2484,14 +2485,9 @@ details.grp + .sec { border-top: 1px solid var(--line); padding-top: 14px; }
   #p-log[data-ls="lp"] .sec[data-ls="lp"] { display: grid !important; border-top: 0; padding-top: 0; }
 }
 @media (max-width: 999px) {
-  /* 表示切替は2行（横スクロールしない）：地図のすぐ下に塗りの切替を幅いっぱいに、その下に「タップで置くもの」と重ねるものを並べる */
-  .stage > .tv + .bar + .bar { flex-wrap: wrap; overflow-x: visible; gap: 8px; }
-  .stage > .tv + .bar + .bar .layers { display: contents; }
-  .stage > .tv + .bar + .bar .fill { order: -1; flex: 1 1 100%; }
-  .stage > .tv + .bar + .bar .lay2 { flex: 1 1 0; min-width: 0; gap: 5px; }
-  .stage > .tv + .bar + .bar .layers button { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 5px 1px; font-size: 0.84rem; white-space: nowrap; }
+  .stage > .tv + .bar + .bar { gap: 8px; }
   .lyrow .tapgrp .taplab { display: none; }
-  .lyrow .tapgrp .seg button { padding: 8px 9px; min-height: 38px; font-size: 0.84rem; white-space: nowrap; }
+  .tapgrp .seg button, .lyrow .laybtn { padding: 8px 9px; min-height: 38px; font-size: 0.84rem; white-space: nowrap; }
   .morebtn { font-size: 0.9rem; font-weight: 400; letter-spacing: 0; }
   body.hintoff #hint { display: none; }
   /* 「その他」は開いても文字を変えず、矢印の向きと色で開閉を示す。
@@ -8446,7 +8442,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 335;
+  const APP_VERSION = 336;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9243,11 +9239,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     renderTabs();
   };
   pcMQ.addEventListener('change', renderTabs);
-  /* PC：「タップで置く」を操作ボタンの行へ移し、表示切替は「表示」ボタンで地図の上に開く（地図の下を1行減らす） */
+  /* 表示切替は「表示」ボタンで地図の上に開く。幅700px以上では「タップで置く」と「表示」を操作ボタンの行へ移す（地図の下を1行減らす）。
+     それより狭い幅では、この2つだけを次の1行に置く */
+  const tapMQ = matchMedia('(min-width: 700px)');
   function layOpen(o) {
     const L = $('layers'),
       B = $('layBtn');
-    o = !!o && pcMQ.matches;
+    o = !!o;
     L.classList.toggle('pop', o);
     B.setAttribute('aria-expanded', o);
     if (!o) {
@@ -9257,14 +9255,19 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const b = B.getBoundingClientRect(),
       r = L.getBoundingClientRect();
     L.style.left = Math.max(8, b.right - r.width) + 'px';
-    L.style.top = Math.max(8, b.top - r.height - 6) + 'px';
+    /* 上に開く。ボタンの上に入りきらないとき（スマホで下へ送ったときなど）は下に開く */
+    L.style.top = (b.top - r.height - 6 >= 8 || innerHeight - b.bottom < r.height + 14 ? Math.max(8, b.top - r.height - 6) : b.bottom + 6) + 'px';
   }
   function placeTap() {
     const g = $('tapGrp'),
-      row = $('layBtn').parentNode;
-    if (pcMQ.matches) {
-      if (g.parentNode !== row) row.insertBefore(g, row.querySelector('.grow'));
-    } else if (g.parentNode === row) $('layers').before(g);
+      B = $('layBtn'),
+      row = $('go').parentNode,
+      ly = $('layers').parentNode;
+    if (tapMQ.matches) {
+      row.insertBefore(g, row.querySelector('.grow'));
+      row.insertBefore(B, $('pin'));
+    } else $('layers').before(g, B);
+    ly.classList.toggle('solo', tapMQ.matches);
     layOpen(false);
   }
   $('layBtn').onclick = () => layOpen(!$('layers').classList.contains('pop'));
@@ -9276,7 +9279,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   });
   addEventListener('resize', () => layOpen(false));
   addEventListener('scroll', () => layOpen(false), { passive: true });
-  pcMQ.addEventListener('change', placeTap);
+  tapMQ.addEventListener('change', placeTap);
   placeTap();
   /* スマホ：タブを押したら、その内容の先頭が地図（と操作バー）のすぐ下に来るようにスクロール */
   function scrollToPane() {
@@ -13648,7 +13651,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 津波予報の引き直し（M8超の数値への更新・Mの速報値の更新）で使うデータベースの計算（1回で約0.1〜0.4秒）を、
      緊急地震速報が終わってMの見込みが決まったら、必要になる少し前から毎コマの空き時間で先に済ませておく（結果は tsuMemo に残り、発表の時にそれを使う） */
   function tsuPrefetch(e, t) {
-    if (e.farQ || !(e.eewDone || e.infoDone) || !cfg.tsu || sim.fake) return;
+    if (e.farQ || !cfg.tsu || sim.fake) return;
+    if (!(e.eewDone || e.infoDone)) {
+      /* Version 336：緊急地震速報の続報が続いていて M が決まらないうちでも、第1報を海域の最大級（M9.0）で見積もる地震は、
+         推定の M によらず計算の中身が決まるので、発表が近づいたら先に始める */
+      if (!e.tsuDone && e.tsQual && t >= e.tsT - Math.max(60, speed * 6)) {
+        const M = tsuFcM(e, infoM(e, t));
+        if (M === tsuFcM(e, 0)) tsuPreAt(e, M, e.tsT);
+      }
+      return;
+    }
     if (!e.tsPre) {
       const L = [],
         add = (tt, M) => {
@@ -13666,6 +13678,28 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         x.j = jobAdd(null, x.t, () => tsuDbG(e, x.M, false), null);
         x.j.owner = sim;
       }
+  }
+  /* 予報の引き直しで実際に使う M（巨大地震の第1報は最大級の見込み。tsuFc と同じ） */
+  const tsuFcM = (e, M) => (e.tsQual ? tsuQualM(e, M) : M);
+  /* M での予報の計算のジョブ。まだ無ければ足す（tt：必要になる時刻） */
+  function tsuPreAt(e, M, tt) {
+    let x = (e.tsPre || []).find(v => v.M === M && v.j) || (e.tsAhead || (e.tsAhead = [])).find(v => v.M === M);
+    if (!x) {
+      e.tsAhead.push((x = { t: tt, M, j: jobAdd(null, tt, () => tsuDbG(e, M, false), null) }));
+      x.j.owner = sim;
+    }
+    return x.j;
+  }
+  /* Version 336：発表の時刻になったとき、その M での予報の計算が済んでいるか。済んでいなければ false を返し、
+     発表を次のコマへ送る（simStep が時計を止めて待つので、発表の時刻も内容も変わらない） */
+  function tsuReady(e, M, t) {
+    return e.farQ || jobWait(tsuPreAt(e, tsuFcM(e, M), t));
+  }
+  /* ジョブ j が済むまで時計を待たせる。true：待たなくてよい（済んだ・時刻の移動中・ジョブが捨てられた・待ちが長すぎる） */
+  function jobWait(j) {
+    if (seeking || j.fin || (sim.held || 0) > HOLD_MAX || !jobQ.includes(j)) return true;
+    sim.waitJ = j;
+    return false;
   }
   /* 「地震発生」後に分けて計算する津波：実際の津波と、予報（データベース）で津波が予想されるか。
      結果の当てはめ（tsuStartApply）は start で同時に計算していた場合と同じ値になるようにする（シミュレーションの長さは大きい方を取るだけなので、順番によらない） */
@@ -15371,7 +15405,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function infoXTick(t) {
     for (const e of sim.evs) {
       if (e.lpWill && !e.lpPub && t >= e.lpT) lpInfoPub(e, t);
-      if (e.skmWill && !e.skmPub && t >= e.skmT) skmPub(e, t);
+      if (e.skmWill && !e.skmPub) {
+        /* Version 336：図は震度速報の後の空き時間に先に作る（発表の瞬間に作ると、遅い端末で1秒近く止まっていた） */
+        if (!e.skmJ && e.infoDone && !seeking && !runMemo.has('s' + e.k)) {
+          e.skmJ = jobAdd(null, e.skmT, () => skmMakeG(e), m => runMemo.set('s' + e.k, m));
+          e.skmJ.owner = sim;
+        }
+        if (t >= e.skmT && (!e.skmJ || jobWait(e.skmJ))) skmPub(e, t);
+      }
     }
   }
   function lpInfoPub(e, t) {
@@ -15427,13 +15468,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function skmPred(q, lon, lat, arv) {
     return intensity(q, metrics(q, lon, lat).X, arv || 1, 0);
   }
-  function skmBuild(e) {
+  /* 図と最大の震度階級。途中で空き時間を見て区切る */
+  function* skmMakeG(e) {
+    const est = yield* skmBuildG(e);
+    if (jobLate()) yield;
+    const m = { url: skmImage(e, est), mx: 0 };
+    for (let i = 0; i < NC; i++) if (est[i] >= 3.5) m.mx = Math.max(m.mx, cls(est[i]));
+    return m;
+  }
+  function* skmBuildG(e) {
     const q = e.q,
       pts = [];
-    ST.forEach((s, i) => {
-      if (s.type >= 2 || !(e.stI[i] >= 0.5)) return;
+    for (let i = 0; i < ST.length; i++) {
+      if ((i & 63) === 63 && jobLate()) yield;
+      const s = ST[i];
+      if (s.type >= 2 || !(e.stI[i] >= 0.5)) continue;
       pts.push([s.lon, s.lat, e.stI[i] - skmPred(q, s.lon, s.lat, s.arv), e.stI[i]]);
-    });
+    }
     /* 観測点の区画分けは詰めた配列で持ち、半径の外にしかない区画は丸ごと飛ばす */
     const BIN = 0.2,
       n = pts.length,
@@ -15486,6 +15537,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       DD = SKM_D * SKM_D,
       RM = Math.sqrt(R2) * (1 + 1e-6) /* 区画を飛ばす判定は少し余裕を持たせる */;
     for (let i = 0; i < NC; i++) {
+      if ((i & 255) === 255 && jobLate()) yield;
       const lon = cellLon[i],
         lat = cellLat[i];
       if (lon < x0 || lon > x1 || lat < y0 || lat > y1) continue;
@@ -15638,10 +15690,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 時刻を戻して同じ実行をやり直すときは、作った図を使う */
     let m = runMemo.get('s' + e.k);
     if (!m) {
-      const est = skmBuild(e);
-      m = { url: skmImage(e, est), mx: 0 };
-      for (let i = 0; i < NC; i++) if (est[i] >= 3.5) m.mx = Math.max(m.mx, cls(est[i]));
-      runMemo.set('s' + e.k, m);
+      if (e.skmJ && jobQ.includes(e.skmJ)) jobFinish(e.skmJ);
+      m = runMemo.get('s' + e.k);
+      if (!m) runMemo.set('s' + e.k, (m = jobDrain(skmMakeG(e))));
     }
     const { url, mx } = m;
     if (!url) return;
@@ -19818,9 +19869,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (!tsuWill(e)) continue;
         tsuPrefetch(e, t);
         if (!e.tsuDone) {
-          if (t >= e.tsT) issueTsunami(t, e, false);
-        } else if (e.tsT2 && !e.tsuUpd && t >= e.tsT2) issueTsunami(t, e, true);
-        while (e.tsuDone && e.tsuQ && e.tsuQ.length && t >= e.tsuQ[0].t) tsuReFc(t, e, e.tsuQ.shift().M);
+          if (t >= e.tsT && tsuReady(e, infoM(e, t), t)) issueTsunami(t, e, false);
+        } else if (e.tsT2 && !e.tsuUpd && t >= e.tsT2) {
+          /* 数値への更新では最大級の見込みを使わない（issueTsunami が tsQual を外す） */
+          if (e.farQ || jobWait(tsuPreAt(e, infoM(e, t), t))) issueTsunami(t, e, true);
+        }
+        while (e.tsuDone && e.tsuQ && e.tsuQ.length && t >= e.tsuQ[0].t && tsuReady(e, e.tsuQ[0].M, t)) tsuReFc(t, e, e.tsuQ.shift().M);
       }
     /* 観測された津波から、津波警報・注意報を引き上げる・追加する */
     if (!sim.fake && sim.evs.some(e => e.tsuDone && e.tobs)) {
@@ -20207,18 +20261,30 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     ev.stopPropagation();
     $('band').hidden = true;
   };
-  /* このコマで進める時間。早送り中や重い端末で、津波の計算が必要な時刻に間に合わないときは、画面を止めて一気に計算する代わりに、
-     計算が済むまで時計をその直前で待たせる（描画と操作は続く。1回の地震で実時間あわせて4秒まで。それでも済まなければ simBody で一気に） */
+  /* このコマで進める時間。早送り中や重い端末で、必要な時刻までに計算（津波・室内の揺れの波形・推計震度分布図）が済まないときは、
+     画面を止めて一気に計算する代わりに、済むまで時計をその直前で待たせる（描画と操作は続く）。
+     1回の待ちは実時間で HOLD_MAX 秒まで。それでも済まなければ、使う所で残りを一気に計算する */
+  const HOLD_MAX = 8;
   function simStep(dt) {
     const d = dt * speed;
     sim.holdF = false;
-    if (sim.fake || (sim.held || 0) > 4) return d;
+    if (sim.fake) return d;
     let lim = Infinity;
+    const w = sim.waitJ;
+    sim.waitJ = null;
+    /* 発表の時刻に着いて待っている計算（jobWait）：時計を進めない */
+    if (w && !w.fin) lim = sim.t;
     for (const e of sim.evs) {
       if (e.tsJob && !e.tsJob.fin) lim = Math.min(lim, e.tsNeed);
       for (const x of e.tsPre || []) if (x.j && !x.j.fin && x.t > sim.t) lim = Math.min(lim, x.t);
     }
-    if (sim.t + d < lim) return d;
+    /* 揺れを見る地点の波形（この地点にP波が届く少し前に要る） */
+    if (RM.moJob && !RM.moJob.fin && RM.playing && RM.mode === 'sync') lim = Math.min(lim, RM.moNeed);
+    if (sim.t + d < lim) {
+      sim.held = 0;
+      return d;
+    }
+    if ((sim.held || 0) > HOLD_MAX) return d;
     /* 待っているコマは計算の時間を多めに取る（frame の floor） */
     sim.holdF = true;
     sim.held = (sim.held || 0) + dt;

@@ -887,19 +887,42 @@ test('外側の格子への受け渡し：中（0.05度）＋外（0.125度）�
   assert.ok(Math.sqrt(e2 / f2) < 0.04, '差 ' + Math.sqrt(e2 / f2));
 });
 
-test('早送りの時計：津波の計算が必要な時刻に間に合わないときだけ、その直前で待つ（Version 335）', () => {
-  const mk = sim => load(['simStep'], { sim, speed: 20 }).simStep,
+test('早送りの時計：計算が必要な時刻に間に合わないときだけ、その直前で待つ（Version 335・336）', () => {
+  const mk = (sim, RM = {}) => load(['HOLD_MAX', 'simStep'], { sim, speed: 20, RM }).simStep,
     job = { fin: false };
   let sim = { t: 100, evs: [{ tsJob: job, tsNeed: 101 }] };
   assert.ok(Math.abs(mk(sim)(0.1) - 0.999) < 1e-6);
   sim.t = 90;
   assert.equal(mk(sim)(0.1), 2, '必要な時刻がまだ先なら待たない');
+  assert.equal(sim.held, 0, '待ちが終わったら、待った時間を数え直す');
   sim.t = 100;
   job.fin = true;
   assert.equal(mk(sim)(0.1), 2, '計算が済んでいれば待たない');
-  /* 待つのは合わせて4秒まで。発表が過ぎて要らなくなった計算では待たない */
-  sim = { t: 100, held: 4.1, evs: [{ tsJob: { fin: false }, tsNeed: 101 }] };
+  /* 1回の待ちは HOLD_MAX 秒まで。発表が過ぎて要らなくなった計算では待たない */
+  sim = { t: 100, held: 8.1, evs: [{ tsJob: { fin: false }, tsNeed: 101 }] };
   assert.equal(mk(sim)(0.1), 2);
   sim = { t: 100, evs: [{ tsPre: [{ t: 99, j: { fin: false } }] }] };
   assert.equal(mk(sim)(0.1), 2);
+  /* 発表の時刻に着いて計算を待っている間は、時計を進めない */
+  sim = { t: 100, waitJ: { fin: false }, evs: [] };
+  assert.equal(mk(sim)(0.1), 0);
+  assert.equal(mk(sim)(0.1), 2, '次のコマで待ちが頼まれなければ進む');
+  /* 揺れを見る地点の波形 */
+  sim = { t: 100, evs: [] };
+  const RM = { moJob: { fin: false }, moNeed: 101, playing: true, mode: 'sync' };
+  assert.ok(Math.abs(mk(sim, RM)(0.1) - 0.999) < 1e-6);
+  RM.playing = false;
+  assert.equal(mk(sim, RM)(0.1), 2, '室内の再生をしていなければ待たない');
+});
+
+test('計算の待ち（jobWait）：済んだ・捨てられた・時刻の移動中・待ちすぎのときは待たない（Version 336）', () => {
+  const j = { fin: false },
+    mk = (sim, jobQ, seeking) => load(['HOLD_MAX', 'jobWait'], { sim, jobQ, seeking }).jobWait;
+  const sim = {};
+  assert.equal(mk(sim, [j], false)(j), false);
+  assert.equal(sim.waitJ, j);
+  assert.equal(mk({}, [j], true)(j), true);
+  assert.equal(mk({}, [], false)(j), true);
+  assert.equal(mk({ held: 9 }, [j], false)(j), true);
+  assert.equal(mk({}, [], false)({ fin: true }), true);
 });
