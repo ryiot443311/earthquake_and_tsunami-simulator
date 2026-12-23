@@ -963,3 +963,16 @@ test('長い断層の端に近い地点のP波は弱く、近くの断層の揺�
   /* 断層の長さが効かない地点（S波＝P波×1.73）は変わらない */
   assert.equal(rtShake(5, 20, 34.6, 10, 30, true, 0), rtShake(5, 20, 34.6, 10, 30, true));
 });
+
+test('続報で増えた県の点滅：0.6秒は黄色、その後0.52秒ごとに消える・点く、約5.8秒で終わる（横・縦テロップ共通）', () => {
+  const { blinkOn, blinkDark } = load(['INSET_BLINK', 'insetBlinkEnd', 'blinkOn', 'blinkDark']);
+  const b = { t0: 1000 };
+  assert.equal(blinkDark(b, 1500), false);
+  assert.equal(blinkDark(b, 1700), true);
+  assert.equal(blinkDark(b, 2200), false);
+  assert.equal(blinkDark(b, 2800), true);
+  assert.equal(blinkOn(b, 6700), true);
+  assert.equal(blinkOn(b, 6900), false);
+  assert.equal(blinkDark(b, 6900), false);
+  assert.equal(blinkOn(undefined, 0), false);
+});

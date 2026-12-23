@@ -8462,7 +8462,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 338;
+  const APP_VERSION = 339;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -14138,6 +14138,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     dirty = true;
   }
 
+  /* 警報の発表・続報は、地震の検知から180秒まで（気象庁 2019年7月18日から。それまでは90秒）。その後は予報だけを続け、警報の対象地域は増やさない（Version 339） */
+  const EEW_WARN_T = 180;
   function eewTick(e, t) {
     const s = sim;
     if (s.fake && e.reports.length && !s.canceled && t >= e.firstDet + e.dly + 7) {
@@ -14189,11 +14191,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (s.infoShown && !e.infoDone) newPhase();
     const added = [];
     let warnNow = e.warn;
+    const warnOk = t - e.firstDet <= EEW_WARN_T;
     const hit = o => o.v >= cfg.warnTh || (cfg.lpw && o.lp >= 3);
-    if (!e.warn && (maxP >= cfg.warnTh || (cfg.lpw && maxLp >= 3)) && est.nDet >= 2) warnNow = true;
+    if (warnOk && !e.warn && (maxP >= cfg.warnTh || (cfg.lpw && maxLp >= 3)) && est.nDet >= 2) warnNow = true;
     /* 警報の続報は「まだ警報が出ていない地域で新たに基準以上が予測された」ときだけ。そのとき予測震度4以上（または長周期階級3以上）の地域をまとめて追加 */
     /* 対象地域は地震ごとに管理する（別の地震は別の緊急地震速報）。地図の塗り分けは全地震の合計 */
-    if (warnNow && (!e.warn || pr.some((o, i) => hit(o) && !e.warnAreas.has(i))))
+    if (warnOk && warnNow && (!e.warn || pr.some((o, i) => hit(o) && !e.warnAreas.has(i))))
       pr.forEach((o, i) => {
         if ((o.v >= cfg.areaTh || (cfg.lpw && o.lp >= 3)) && !e.warnAreas.has(i)) {
           e.warnAreas.set(i, o.v);
@@ -14456,6 +14459,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (e.infoDone) {
       /* 別の地震の速報で震度速報が隠れている間は出さない */
       if (s.infoShown && (added.length || miniOn())) {
+        vtBlinkAdd(e, added);
         const ml = s.evs.filter(v => v.warn && v.reports.length && eewActive(v, rep.t));
         if (ml.length) showEEWMini(ml);
       }
@@ -14771,13 +14775,39 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function insetBlinkEnd() {
     return INSET_BLINK.first + INSET_BLINK.per * INSET_BLINK.n;
   }
-  function insetBlinking(now) {
-    return !!insetBlink && (now - insetBlink.t0) / 1000 < insetBlinkEnd();
+  /* b＝{ t0 }：点滅中か・いま暗いか（横テロップと縦テロップで共通） */
+  function blinkOn(b, now) {
+    return !!b && (now - b.t0) / 1000 < insetBlinkEnd();
   }
-  function insetDark(now) {
-    if (!insetBlinking(now)) return false;
-    const d = (now - insetBlink.t0) / 1000 - INSET_BLINK.first;
+  function blinkDark(b, now) {
+    if (!blinkOn(b, now)) return false;
+    const d = (now - b.t0) / 1000 - INSET_BLINK.first;
     return d >= 0 && d % INSET_BLINK.per < INSET_BLINK.off;
+  }
+  const insetBlinking = now => blinkOn(insetBlink, now),
+    insetDark = now => blinkDark(insetBlink, now);
+  /* 縦テロップの小地図の点滅（Version 339）：続報で対象の県が増えたとき、増えた県だけを横テロップと同じ速さで点滅させる。
+     地震ごとに e.vtBl＝{ prefs, t0 }。時刻の移動の途中の続報では点滅しない */
+  let vtBlOn = false;
+  function vtBlinkAdd(e, added) {
+    if (seeking || !added.length || (reduceMotion && reduceMotion.matches)) return;
+    const nw = new Set(added),
+      old = new Set();
+    e.warnAreas.forEach((v, i) => {
+      if (!nw.has(i)) old.add(AREAS[i].pref);
+    });
+    const add = added.map(i => AREAS[i].pref).filter(p => !old.has(p));
+    if (!add.length) return;
+    const now = performance.now(),
+      keep = blinkOn(e.vtBl, now) ? [...e.vtBl.prefs] : [];
+    e.vtBl = { prefs: new Set([...keep, ...add]), t0: now };
+    vtBlOn = true;
+  }
+  /* 毎コマ：暗い／明るいが変わった縦テロップだけ描き直す（drawVInsets の中で同じ内容なら省く） */
+  function vtBlinkTick() {
+    const now = performance.now();
+    vtBlOn = !!sim && sim.evs.some(e => blinkOn(e.vtBl, now));
+    drawVInsets();
   }
   function drawInset() {
     const cvs = $('tmap');
@@ -15268,13 +15298,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 寸法が決まってから描く（DOMを書き換えた直後に測ると、その場でレイアウトを計算させてしまう） */
     requestAnimationFrame(drawVInsets);
   }
-  /* 縦テロップの小地図（横テロップの小地図 drawInset と同じ描き方。点滅はなし） */
+  /* 縦テロップの小地図（横テロップの小地図 drawInset と同じ描き方。増えた県の点滅は vtBlinkAdd） */
   function drawVInsets() {
     const V = $('eewMini');
     if (!V || V.hidden || !V._maps || !sim) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1),
+      now = performance.now();
     for (const [cvs, e] of V._maps) {
       if (!cvs.isConnected) continue;
+      const dark = blinkDark(e.vtBl, now);
+      /* 点滅の途中のコマは、暗い／明るいが同じなら寸法も測らない */
+      if (vtBlOn && cvs._k && cvs._dk === dark && blinkOn(e.vtBl, now)) continue;
+      cvs._dk = dark;
       const r = cvs.getBoundingClientRect();
       if (!r.width || !r.height) continue;
       const w = r.width,
@@ -15300,7 +15335,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         sc = Math.min(w / (sw * K), h / sh),
         cx = ((x0 + x1) / 2) * K,
         cy = -(y0 + y1) / 2,
-        key = [cw, ch, sc, cx, cy, [...on].sort().join(','), ep.lon, ep.lat].join('|');
+        key = [cw, ch, sc, cx, cy, [...on].sort().join(','), ep.lon, ep.lat, dark].join('|');
       if (cvs._k === key) continue;
       cvs._k = key;
       cvs.width = cw;
@@ -15311,7 +15346,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       b.fillRect(0, 0, w, h);
       b.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * (w / 2 - cx * sc), dpr * (h / 2 - cy * sc));
       prefPaths.forEach((pp, i) => {
-        b.fillStyle = on.has(prefPathId[i]) ? '#f2d200' : '#7a7f88';
+        b.fillStyle = on.has(prefPathId[i]) && !(dark && e.vtBl.prefs.has(prefPathId[i])) ? '#f2d200' : '#7a7f88';
         b.fill(pp);
       });
       b.strokeStyle = '#1a1a1a';
@@ -20424,6 +20459,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         drawInset();
       } else if (insetDark(nb) !== insetDk) drawInset();
     }
+    if (vtBlOn) vtBlinkTick();
     syncSeek();
     if (probeAt) probePos();
     roomFrame(dt);
