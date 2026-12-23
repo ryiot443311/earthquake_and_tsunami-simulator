@@ -926,3 +926,40 @@ test('計算の待ち（jobWait）：済んだ・捨てられた・時刻の移�
   assert.equal(mk({ held: 9 }, [j], false)(j), true);
   assert.equal(mk({}, [], false)({ fin: true }), true);
 });
+
+/* ---------- 緊急地震速報：巨大地震の推定Mと、P波による予測（Version 338） ---------- */
+const eewM = () =>
+  load(['VR', 'faultLen', 'fLen', 'fwrOf', 'rupOf', 'sRange', 'rupLenAt', 'M_SAT', 'mBiasOf', 'M_KNEE', 'mGrow', 'mRup', 'mReachT'], { cfg: { grow: 2 } });
+test('緊急地震速報のM：M9.0までの過小評価は従来どおりで、M10でもM9.0に届かない', () => {
+  const { mBiasOf } = eewM();
+  for (const M of [7.6, 8, 8.5, 9]) for (const u of [0, 0.5, 1]) assert.ok(Math.abs(mBiasOf(M, u) - (0.2 + 0.4 * u) * (M - 7.5)) < 1e-9);
+  for (let M = 9; M <= 10; M += 0.1) for (const u of [0, 0.5, 1]) assert.ok(M - mBiasOf(M, u) < 8.81, M + '/' + u);
+  assert.ok(10 - mBiasOf(10, 0.5) > 9 - mBiasOf(9, 0.5), '実際のMが大きいほど速報のMも大きい');
+});
+test('緊急地震速報のM：破壊の途中では最終の値に届かず、時間とともに増える', () => {
+  const { mGrow, mBiasOf, mReachT } = eewM();
+  for (const M of [9, 9.5, 10]) {
+    const q = { M, rup: 'bi' },
+      Mt = M - mBiasOf(M, 0.5),
+      dur = Math.pow(10, 0.5 * M - 1.85) / 2 / 2.6;
+    let p = -9;
+    for (let t = 1; t < 600; t++) {
+      const m = mGrow(q, t, Mt);
+      assert.ok(m >= p - 1e-9);
+      p = m;
+    }
+    assert.ok(mGrow(q, dur / 2, Mt) < Mt - 0.2, 'M' + M);
+    const r = mReachT(q, Mt);
+    assert.ok(r > dur * 0.8 && r < dur * 1.25 + 20, 'M' + M + ' ' + r);
+  }
+});
+test('長い断層の端に近い地点のP波は弱く、近くの断層の揺れ（S波）が来た後は変わらない', () => {
+  const { rtShake } = load(['PDLY_0', 'rtShake']);
+  /* 震源から500km・近くの断層の破壊は192秒後 */
+  const a = rtShake(7, 67, 200, 100, 120, true),
+    b = rtShake(7, 67, 200, 100, 120, true, 0);
+  assert.ok(a > 4.5 && b < 3.5, a + ' ' + b);
+  assert.equal(rtShake(7, 67, 200, 100, 230, true, 0), 7);
+  /* 断層の長さが効かない地点（S波＝P波×1.73）は変わらない */
+  assert.equal(rtShake(5, 20, 34.6, 10, 30, true, 0), rtShake(5, 20, 34.6, 10, 30, true));
+});

@@ -3885,9 +3885,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return Math.min(240, 0.6 / (fc || cornerF(M)) + 0.05 * R + 2);
   }
   /* 地点の揺れの時間変化（震度単位）。cur=その時刻の揺れ、max=それまでの最大 */
-  function rtShake(I, tp, ts, dur, t, wantMax) {
+  /* 長い断層の端に近い地点では、P波は遠い震源から先に届き、近くの断層が破壊するのはずっと後になる。
+     最初のP波の強さを、最後に近くの断層から来る揺れ（I）から決めると強すぎ、破壊が近づく前に PLUM法が強い揺れを予測してしまう（Version 338）。
+     S波の到達が「同じ震源からのS波」（P波の走時×1.73）より遅い分（秒）に比例して、S波が来るまでの揺れを弱める（震度）。
+     係数は、断層までの最短距離 X と震源距離 R での距離減衰（pgvBase）の差に合わせた。P波の後は一定なので、地図の塗りで計算を省く仕組み（届いた格子を待たせる W など）はそのまま使える */
+  const PDLY_0 = 10,
+    PDLY_K = 0.045,
+    PDLY_MAX = 4;
+  /* t0：地震の発生時刻（tp・ts と同じ基準）。渡さなければ弱めない */
+  function rtShake(I, tp, ts, dur, t, wantMax, t0) {
     if (t < tp) return -9;
-    const pv = I - 2.4 + 0.6 * Math.min(1, (t - tp) / 3);
+    let pv = I - 2.4 + 0.6 * Math.min(1, (t - tp) / 3);
+    if (t0 !== undefined) {
+      const x = ts - t0 - 1.73 * (tp - t0) - PDLY_0;
+      if (x > 0) pv -= Math.min(PDLY_MAX, PDLY_K * x);
+    }
     if (t < ts) return pv;
     const u = t - ts,
       tr = Math.min(4, 0.5 + 0.15 * dur),
@@ -4949,7 +4961,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     let v = -9;
     for (const e of sim.evs) {
       if (t < e.t0) continue;
-      const x = rtShake(e.stI[i], e.stTP[i] + e.t0, e.stTS[i] + e.t0, e.stDur[i], t, mx);
+      const x = rtShake(e.stI[i], e.stTP[i] + e.t0, e.stTS[i] + e.t0, e.stDur[i], t, mx, e.t0);
       if (x > v) v = x;
     }
     return v;
@@ -7061,7 +7073,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           const E = evs[j],
             tp = E.TP[i] + E.t0;
           if (tp > t) continue;
-          const x = rtShake(E.I[i], tp, E.TS[i] + E.t0, E.Dur[i], t, mx);
+          const x = rtShake(E.I[i], tp, E.TS[i] + E.t0, E.Dur[i], t, mx, E.t0);
           if (x > v) v = x;
         }
         if (v < 0.5) continue;
@@ -7183,7 +7195,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
         const ts = TS[i] + t0,
           du = DU[i],
-          x = rtShake(EI[i], tp, ts, du, t, true);
+          x = rtShake(EI[i], tp, ts, du, t, true, t0);
         if (x > V[i]) {
           V[i] = x;
           const c = cls(x);
@@ -7353,7 +7365,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const i = ord[k],
           tp = TP[i] + E.t0;
         if (tp > t) continue;
-        const x = rtShake(E.I[i], tp, E.TS[i] + E.t0, E.Dur[i], t, mx);
+        const x = rtShake(E.I[i], tp, E.TS[i] + E.t0, E.Dur[i], t, mx, E.t0);
         if (ss[i] !== stp) {
           ss[i] = stp;
           sv[i] = -9;
@@ -8450,7 +8462,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 337;
+  const APP_VERSION = 338;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -13401,7 +13413,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 巨大地震（M7.5超）は、緊急地震速報の間は規模を小さめに推定する（破壊が長く続き、P波の初めの数秒ではMが決まりきらないため）。
          上限は設けない。M9.0で約0.3〜0.6小さい（最終報はM8.4〜8.7程度）。実際のMには、後の情報の速報値の更新で近づける（e.mwSteps） */
       /* 2011年東北沖（最終報M8.1）と、その後の精度の向上を両方見込んで幅を広げる（ユーザー決定）。M9.0で0.3〜0.9小さい（最終報は約M8.1〜8.7） */
-      e.mBias = q.M > 7.5 ? (0.2 + 0.4 * rj()) * (q.M - 7.5) : 0;
+      /* M9.0を超える分は、速報のMにはほとんど表れない（M_SAT。mBiasOf） */
+      e.mBias = q.M > 7.5 ? mBiasOf(q.M, rj()) : 0;
       const Mt = q.M - e.mBias;
       /* 初期段階の誤差（±0.5、観測点が増え時間がたつと小さくなる）と、最後まで残る誤差（±0.35、巨大地震は±0.17） */
       e.mJit = (rj() - 0.5) * 1.0;
@@ -13542,8 +13555,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         e.mwFinT = t0 + MW_FIN_T + (rw() * 2 - 1) * MW_FIN_J;
         e.endT = Math.min(SIM_MAX, Math.max(e.endT, e.mwFinT + 20));
       }
-      /* 推定Mが Mt に届く時刻（破壊の進み方・M8.5超の緩やかな増え方を含む）から求める */
-      e.tauConv = Math.max(10, mReachT(q, Mt) + 3, fLen(q) / (1.5 * VR), e.dly + ((e.mTau * 2) / cfg.grow) * Math.log(Math.max(1, e.mDef / 0.05)));
+      /* 推定Mが Mt に届く時刻（破壊の進み方・M7.7超の緩やかな増え方を含む）から求める */
+      e.tauConv = Math.min(EEW_TMAX, Math.max(10, mReachT(q, Mt) + 3, fLen(q) / (1.5 * VR), e.dly + ((e.mTau * 2) / cfg.grow) * Math.log(Math.max(1, e.mDef / 0.05))));
       if (e.farEew) e.tauConv = 12;
       e.ang = (q.lon * 97 + q.lat * 31 + e.k * 1.7) % 6.283;
       /* 予報（データベース）でも津波が予想されるか。Mは発表時点の見込み（M8超は最大級を見込む）。
@@ -13779,9 +13792,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 推定M：破壊が広がるにつれて大きくなる（観測データの時間長に依存）。上限はない。
      ①その時点までに破壊した断層の長さ（一方向破壊は片側にしか伸びない）に相当するMをなぞる。
      「推定Mの立ち上がり」（cfg.grow）は時間の進みを 0.5・1・2倍にする（標準＝1倍）。
-     ②M8.5を超える分は増え方を2/3に緩める（M_SOFT・M_SOFT_K。上限は作らない。M9.5級は破壊の終わり近くでしか出ない） */
-  const M_SOFT = 8.5,
-    M_SOFT_K = 2 / 3;
+     ②M7.7を超える分は増え方を緩める（mGrow。Version 338。それまでは破壊の長さをそのままMにしていたので、M10では破壊の途中でM9.0になっていた） */
   /* 沖合の地震の第1報の遅れ（秒）＝DLY_SEA0＋DLY_SEA_J×乱数 */
   const DLY_SEA0 = 1,
     DLY_SEA_J = 3;
@@ -13794,15 +13805,36 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const sr = sRange(q, fLen(q) / 2);
     return Math.min(-sr[0], sr[1], d) + d;
   }
+  /* 緊急地震速報のMは、周期の短い揺れの振幅から求めるため、M8を超えると頭打ちになる。
+     M9.0まで：(0.2〜0.6)×(M−7.5) 小さい（M9.0で約M8.1〜8.7。2011年の実際は8.1、今の方法で計算し直した気象庁の資料では8.4）。
+     M9.0を超える分：実際のMが1大きくなっても速報のMは M_SAT だけ大きくなる。幅も少し狭める（M10で約M8.4〜8.7）。u は0〜1の乱数 */
+  const M_SAT = 0.15;
+  function mBiasOf(M, u) {
+    const v = 0.5 + (u - 0.5) * (1 - 0.4 * Math.max(0, M - 9));
+    return (0.2 + 0.4 * v) * (Math.min(M, 9) - 7.5) + (1 - M_SAT) * Math.max(0, M - 9);
+  }
+  /* 頭打ちの始まるM（M_KNEE）より上の、推定Mの増え方。破壊が終わり、揺れが観測点に届くころ（破壊の長さ×1.25＋15秒）に Mt に届くように緩める。
+     気象庁の資料（緊急地震速報評価・改善検討会 第7回 資料4-1）の計算し直し：東北沖は47秒で8.1・129秒で8.4、南海トラフの想定は13秒で7.9・70秒で8.3。
+     2011年の実際の発表：検知から45秒で7.7・65秒で7.9・105秒で8.1 */
+  /* EEW_TMAX：気象庁の処理は、最初の検知から600秒で終える（緊急地震速報の技術的参考資料） */
+  const M_KNEE = 7.7,
+    EEW_TMAX = 600;
+  function mGrow(q, tau, Mt) {
+    const m = mRup(q, tau);
+    if (m <= M_KNEE || Mt <= M_KNEE) return m;
+    const sr = sRange(q, fLen(q) / 2),
+      tE = Math.min(EEW_TMAX - 40, (1.25 * Math.max(-sr[0], sr[1])) / VR + 15),
+      mE = 2 * Math.log10(rupLenAt(q, tE)) + 3.7;
+    return M_KNEE + (m - M_KNEE) * Math.min(1, (Mt - M_KNEE) / Math.max(0.1, mE - M_KNEE));
+  }
   function mRup(q, tau) {
-    let m = 2 * Math.log10(Math.max(0.5, rupLenAt(q, (Math.max(0.1, tau) * cfg.grow) / 2))) + 3.7;
-    if (m > M_SOFT) m = M_SOFT + (m - M_SOFT) * M_SOFT_K;
+    const m = 2 * Math.log10(Math.max(0.5, rupLenAt(q, (Math.max(0.1, tau) * cfg.grow) / 2))) + 3.7;
     return m - 2.2 * Math.exp(-tau / 3.5);
   }
   /* 推定Mが Mt に届くまでの秒数（e.tauConv 用） */
   function mReachT(q, Mt) {
     let t = 0;
-    while (t < 1200 && mRup(q, t) < Mt - 0.05) t += 1;
+    while (t < 1200 && mGrow(q, t, Mt) < Mt - 0.05) t += 1;
     return t;
   }
   /* 巨大地震（M8以上）は、最初の揺れの振幅だけでも「大きい」とわかるため、最初の数秒は破壊の長さより少し大きく推定する。
@@ -13978,7 +14010,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        破壊が続く大きな地震は、破壊の長さに相当するM（mRup）のほうで抑えられる。上下のぶれ（mJit）は0.3倍に */
     const def = (e.mDef || 0) * Math.exp(-Math.max(0, tau - (e.dly || cfg.delay)) / (((e.mTau || 8) * 2) / cfg.grow));
     let M =
-      Math.min(Mt - def, Math.max(mRup(q, tau), mFloor(q, tau))) +
+      Math.min(Mt - def, Math.max(mGrow(q, tau, Mt), mFloor(q, tau))) +
       0.3 * e.mJit * Math.exp(-tau / 6) * Math.min(1, 1.5 / Math.sqrt(Math.max(1, nDet))) +
       (e.mErr || 0);
     if (misOn(e, t)) {
@@ -14009,9 +14041,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function rtObs(i, t, ev) {
     if (!ev) return stShakeAll(i, t, true);
     const B = misOn(ev, t) ? ev.misWith : null,
-      o = t < ev.t0 ? -9 : rtShake(ev.stI[i], ev.stTP[i] + ev.t0, ev.stTS[i] + ev.t0, ev.stDur[i], t, true);
+      o = t < ev.t0 ? -9 : rtShake(ev.stI[i], ev.stTP[i] + ev.t0, ev.stTS[i] + ev.t0, ev.stDur[i], t, true, ev.t0);
     /* 誤認中は、後の地震の揺れも自分の地震の揺れとして扱う */
-    return B && t >= B.t0 ? Math.max(o, rtShake(B.stI[i], B.stTP[i] + B.t0, B.stTS[i] + B.t0, B.stDur[i], t, true)) : o;
+    return B && t >= B.t0 ? Math.max(o, rtShake(B.stI[i], B.stTP[i] + B.t0, B.stTS[i] + B.t0, B.stDur[i], t, true, B.t0)) : o;
   }
   /* 各地域の予測震度 = max(震源とMによる予測（点震源）, PLUM法による予測)。長周期地震動階級も震源とMから予測 */
   function predictAreas(e, t, ev) {
