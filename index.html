@@ -934,10 +934,43 @@ header.top h1 {
   min-height: 0;
 }
 .vtel .vfoot {
-  background: #4b5592;
+  background: #2b3768;
   border-top: 0.3cqw solid #fff;
   display: grid;
   place-items: center;
+  position: relative;
+  min-height: 0;
+}
+/* Version 333：縦テロップの下の枠に、横テロップと同じ小地図（対象の県を黄色・推定震源を赤い×） */
+.vtel .vfoot canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* 閉じるボタンは「◯◯で地震」の下（区切り線の上）。地震ごとに閉じられる */
+.vtel .vside .vx {
+  margin-top: auto;
+  flex: none;
+}
+.vtel .vcol {
+  position: relative;
+}
+/* スマホなど狭い画面では「◯◯で地震」の下に入る高さがないので、区切り線のすぐ上の左端（地域名の列の下の空き）に小さく置く */
+@container (max-width: 620px) {
+  .vtel .vside .vx {
+    position: absolute;
+    bottom: calc(16% + 0.3cqw + 3px);
+    left: 3px;
+    margin: 0;
+    min-width: 20px;
+    min-height: 20px;
+    font-size: 10px;
+    padding: 0.15em 0.3em;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 1;
+  }
 }
 .vtel .vx {
   pointer-events: auto;
@@ -1506,6 +1539,30 @@ body.nogl3d #rvSw [data-rv="room"] { display: none !important; }
 }
 .log .r .skl .chip {
   padding: 0 6px;
+}
+/* Version 333：発表履歴のタブは縦に収める（推計震度分布図の画像・凡例・長い地域名で右へはみ出し、横にスクロールできていた） */
+.log {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
+}
+.log .r {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.log .r img.skm {
+  max-width: min(420px, 100%);
+  height: auto;
+}
+.log .r .skl {
+  flex-wrap: wrap;
+  max-width: 420px;
+}
+.log .r .skl .chip {
+  flex: 1 1 0;
+  min-width: 2.4em;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  text-align: center;
 }
 .log .r .add,
 .log .r .chg {
@@ -2387,6 +2444,20 @@ details.grp + .sec { border-top: 1px solid var(--line); padding-top: 14px; }
 /* 表示切替：オンは塗りつぶし、オフは控えめな文字色 */
 .layers button { color: var(--muted); }
 .lay2 { display: flex; gap: 6px; }
+.lay3 { display: flex; align-items: center; gap: 6px; }
+.lay3 .lylab { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.lay3 .seg button[aria-pressed="true"] { background: #2b6cb0; border-color: #2b6cb0; color: #fff; font-weight: 700; }
+@media (min-width: 1000px) {
+  .layers.pop .lay3 { flex-direction: column; align-items: stretch; margin-top: 4px; }
+  .layers.pop .lay3 .lylab { text-align: center; }
+  .layers.pop .lay3 .seg { display: flex; flex-direction: column; }
+  .layers.pop .lay3 .seg button + button { border-left: 0; border-top: 1px solid var(--line2); }
+}
+@media (max-width: 999px) {
+  .layers .lay3 { flex: 1 1 100%; }
+  .layers .lay3 .seg { flex: 1 1 auto; display: flex; }
+  .layers .lay3 .seg button { flex: 1 1 0; min-width: 0; }
+}
 .lay2 button[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #111; font-weight: 700; }
 .lay2 button[aria-pressed="true"]:hover { background: #ffe44d; }
 .lay2 button:disabled { background: none; border-color: var(--line); color: var(--dim); font-weight: 400; opacity: 0.6; }
@@ -2480,6 +2551,7 @@ html, body { overflow-x: hidden; overflow-x: clip; }
   }
 }
 .seekrow { max-width: 100%; min-width: 0; }
+.seekrow .stime { flex: none !important; min-width: 0 !important; box-sizing: content-box; overflow: visible !important; } /* 幅は syncSeek が ch で決める（Version 333） */
 @media (max-width: 620px) {
   .seekrow input[type="range"] { min-width: 36px; flex: 1 1 40px; }
   .seekrow .stime { flex: 0 1 auto; min-width: 0; overflow: hidden; }
@@ -2805,6 +2877,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         <div class="layers" id="layers" aria-label="表示レイヤー">
           <div class="seg fill" role="group" aria-label="地図の塗り（どれか1つ）"><button id="Lheat" aria-pressed="true">震度</button><button id="Llp" aria-pressed="false">長周期</button><button id="Lout" aria-pressed="false">停電</button><button id="Lamp" aria-pressed="false">地盤</button></div>
           <div class="lay2" role="group" aria-label="地図に重ねるもの"><button id="Lst" aria-pressed="true">観測点</button><button id="Lflt" aria-pressed="true">断層</button><button id="Lname" aria-pressed="true">地名</button></div>
+          <!-- Version 333：津波の波の広がり（詳細設定から移した）。値は cfg.wv（隠した select が今までどおり持つ） -->
+          <div class="lay3" role="group" aria-label="津波の波の広がり"><span class="lylab">津波の波</span><span class="seg"><button id="Wvi" data-wv="info" aria-pressed="true" title="津波情報の画面で表示">情報の画面</button><button id="Wvo" data-wv="on" aria-pressed="false" title="常に表示（震度の画面でも）">常に</button><button id="Wvx" data-wv="off" aria-pressed="false" title="表示しない">なし</button></span><select id="cWv" hidden aria-hidden="true" tabindex="-1"><option value="info">津波情報の画面で表示</option><option value="on">常に表示（震度の画面でも）</option><option value="off">表示しない</option></select></div>
         </div>
       </div>
       <!-- 地震発生の前は押せない時刻バーを隠す（syncSeek が表示を切り替える） -->
@@ -2860,7 +2934,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         <details class="grp multi" id="multiGrp"><summary><span class="gt">複数の地震（連続・同時発生）</span><small id="multiSum">1つ</small></summary><div class="grpb">
           <div class="qlist" id="qlist" role="group" aria-label="地震の一覧"></div>
           <div class="qbtns"><button id="qAdd">＋ 地震を追加</button><button id="qDel">選んだ地震を削除</button></div>
-          <div class="ctl"><label for="qdt">発生のずれ</label><input id="qdt" type="range" min="0" max="4200" step="1" value="0"><output id="qdto"></output></div>
+          <div class="ctl"><label for="qdt">発生のずれ</label><input id="qdt" type="range" min="0" max="1000" step="1" value="0"><output id="qdto"></output></div>
           <p class="note">一覧で選んだ地震を上で編集します。最大8つ。</p>
         </div></details>
         <div class="sec">
@@ -2974,7 +3048,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           <div class="opt"><div class="ctl"><label for="cZoom">警報時の地図</label><select id="cZoom"><option value="1">対象地域へ自動ズーム</option><option value="0">動かさない</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cWave">P波・S波の円</label><select id="cWave"><option value="1">表示</option><option value="0">非表示</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cWaveKeep">円の消し方</label><select id="cWaveKeep"><option value="0">揺れの範囲を超えたら消す</option><option value="1">表示し続ける</option></select></div></div>
-          <div class="opt"><div class="ctl"><label for="cWv">津波の波の広がり</label><select id="cWv"><option value="info">津波情報の画面で表示</option><option value="on">常に表示（震度の画面でも）</option><option value="off">表示しない</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cExtra">終了を遅らせる</label><input id="cExtra" type="range" min="0" max="600" step="30"><output id="cExtrao"></output></div></div>
         </div></details>
       </div>
@@ -5170,7 +5243,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         l.fillStyle = '#2e3a44';
         l.strokeStyle = 'rgba(150,165,175,.38)';
         l.lineWidth = 0.7 / bs;
-        for (const q of fgnShapes())
+        for (const q of fgnMapShapes())
           if (q.x1 >= vx0 && q.x0 <= vx1 && q.y1 >= vy0 && q.y0 <= vy1) {
             l.fill(q.p, 'evenodd');
             l.stroke(q.p);
@@ -7746,12 +7819,43 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     dI.value = P.depth;
     sI.value = P.strike;
     tyI.value = P.type;
-    $('qdt').value = P.dt || 0;
+    $('qdt').value = qdtT2P(P.dt || 0);
     $('qdto').textContent = fmtDt(P.dt || 0);
     renderQList();
   }
   /* 同時発生の制限：どの30秒間にも地震は4つまで（5つ目以降は直前の4つ目から30秒以上ずらす） */
   const fmtDt = d => (d >= 60 ? Math.floor(d / 60) + '分' + (d % 60 ? d % 60 + '秒' : '') : d + '秒') + '後';
+  /* Version 333：発生のずれのスライダーの目盛り。0〜4200秒を等間隔にすると1画素が約20秒になり、30秒ちょうどに合わせにくかった。
+     位置 0〜1000 のうち、0〜400＝0〜2分（1秒ごと）、400〜700＝2〜10分（5秒ごと）、700〜1000＝10〜70分（30秒ごと）にする */
+  const QDT_K = [[0, 0, 1], [400, 120, 5], [700, 600, 30], [1000, DTMAX, 0]];
+  function qdtP2T(p) {
+    for (let i = QDT_K.length - 2; i >= 0; i--) {
+      const [p0, t0, st] = QDT_K[i],
+        [p1, t1] = QDT_K[i + 1];
+      if (p >= p0) return Math.min(DTMAX, t0 + Math.round(((Math.min(p, p1) - p0) / (p1 - p0)) * (t1 - t0) / st) * st);
+    }
+    return 0;
+  }
+  function qdtT2P(t) {
+    for (let i = QDT_K.length - 2; i >= 0; i--) {
+      const [p0, t0] = QDT_K[i],
+        [p1, t1] = QDT_K[i + 1];
+      if (t >= t0) return Math.round(p0 + (Math.min(t, t1) - t0) / (t1 - t0) * (p1 - p0));
+    }
+    return 0;
+  }
+  /* 選んだずれが「30秒間に4つまで」を破るときは、元に戻さず、守れるいちばん近い秒数に合わせる（1秒ずつ前後を探す） */
+  function qdtNearOK(want) {
+    const old = P.dt || 0;
+    for (let d = 0; d <= DTMAX; d++)
+      for (const t of d ? [want - d, want + d] : [want]) {
+        if (t < 0 || t > DTMAX) continue;
+        P.dt = t;
+        if (rateOK(EQS)) return t;
+      }
+    P.dt = old;
+    return old;
+  }
   function rateOK(list) {
     const a = list.map(q => q.dt || 0).sort((x, y) => x - y);
     for (let i = 0; i + RATE_N < a.length; i++) if (a[i + RATE_N] - a[i] < RATE_T) return false;
@@ -7862,16 +7966,19 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   $('qdt').oninput = () => {
     if (sim && sim.running) return;
     if (sim) reset();
-    const old = P.dt || 0;
-    P.dt = +$('qdt').value;
+    const old = P.dt || 0,
+      want = qdtP2T(+$('qdt').value);
+    P.dt = want;
+    let lim = false;
     if (!rateOK(EQS)) {
-      P.dt = old;
-      $('qdt').value = old;
-      $('qdto').textContent = fmtDt(old) + '（30秒間に地震は4つまで）';
-      return;
+      P.dt = qdtNearOK(want);
+      lim = true;
     }
-    $('qdto').textContent = fmtDt(P.dt);
-    preview();
+    /* つまみは合わせた秒数の位置へ（目盛りの粗い所では、合わせた秒数の近くの位置） */
+    if (lim) $('qdt').value = qdtT2P(P.dt);
+    if (P.dt !== old) preview();
+    /* preview が表示を書き直すので、注記はその後に付ける */
+    $('qdto').textContent = fmtDt(P.dt) + (lim ? '（30秒間に4つまで）' : '');
   };
   let previewTimer = 0;
   /* 「おすすめの体験」を出している間だけ、起動時の地震の内容（JSON）。空なら見ない */
@@ -8339,7 +8446,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 332;
+  const APP_VERSION = 333;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9381,17 +9488,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   let fgnSgM = null,
     fgnPolys = null;
   /* 周りの陸の形：[{ p: Path2D（穴は evenodd）, x0, x1, y0, y1（地図の座標） }] */
+  /* 地図に描く周りの陸（data/map.js の FGN_MAP。無ければ FGN_POLY） */
+  let fgnMapPolys = null;
+  function fgnMapShapes() {
+    if (fgnMapPolys) return fgnMapPolys;
+    if (typeof FGN_MAP !== 'string') return fgnShapes();
+    return (fgnMapPolys = fgnDecode(FGN_MAP));
+  }
   function fgnShapes() {
     if (fgnPolys) return fgnPolys;
+    return (fgnPolys = fgnDecode(FGN_POLY));
+  }
+  function fgnDecode(SRC) {
     const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',
       V = new Int8Array(128).fill(-1);
     for (let i = 0; i < 64; i++) V[A.charCodeAt(i)] = i;
-    fgnPolys = [];
+    const out = [];
     let cur = null;
-    for (const rs of FGN_POLY.split('~')) {
+    for (const rs of SRC.split('~')) {
       if (rs[0] === 'o') {
         cur = { p: new Path2D(), x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
-        fgnPolys.push(cur);
+        out.push(cur);
       }
       let i = 1,
         X = 0,
@@ -9422,7 +9539,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       cur.p.closePath();
     }
-    return fgnPolys;
+    return out;
   }
   /* 得撫島以北の千島列島は島と狭い海峡の連なりとして大きく弱める（島そのものは上の陸） */
   const KURIL = [
@@ -13109,7 +13226,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       (e.mwSteps || []).forEach((st, i) => add(st.t + 30, mwM(e, i)));
       e.tsPre = L;
     }
-    const lead = Math.max(120, speed * 4);
+    /* Version 333：M が決まったらすぐ始める（以前は発表の120秒前から。描画が重い間は1コマ2〜4msしか進まず、間に合わずに発表の瞬間に残りを一気に計算して止まっていた） */
+    const lead = Math.max(900, speed * 60);
     for (const x of e.tsPre)
       if (!x.j && t >= x.t - lead) {
         x.j = jobAdd(null, x.t, () => tsuDbG(e, x.M, false), null);
@@ -14249,14 +14367,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (const e of eps) {
       const ex = (e.lon * K - cx) * sc + w / 2,
         ey = (-e.lat - cy) * sc + h / 2;
+      /* Version 333：実際の放送と同じく、赤い×に白い輪郭を付ける（白を太く描いてから赤を重ねる） */
       c.lineCap = 'round';
-      c.strokeStyle = '#e8001c';
-      c.lineWidth = z * 0.42;
       c.beginPath();
       c.moveTo(ex - z, ey - z);
       c.lineTo(ex + z, ey + z);
       c.moveTo(ex + z, ey - z);
       c.lineTo(ex - z, ey + z);
+      c.strokeStyle = '#fff';
+      c.lineWidth = z * 0.42 + Math.max(1.6, z * 0.22);
+      c.stroke();
+      c.strokeStyle = '#e8001c';
+      c.lineWidth = z * 0.42;
       c.stroke();
     }
   }
@@ -14574,11 +14696,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function showEEWMini(phase) {
     if (cfg.style !== 'nhk') return showBandSub(phase); /* 「詳細」では縦テロップを出さない */
     const s = sim,
-      ws = phase.filter(e => e.warn && e.warnRegs && e.warnRegs.length).sort((a, b) => a.k - b.k);
-    if (!ws.length) return;
+      /* Version 333：縦テロップは地震ごとに ✕ で閉じられる。閉じた地震は、対象地域が増えたときだけ出し直す（s.vtX＝閉じたときの対象地域の数） */
+      X = s.vtX || (s.vtX = new Map()),
+      ws = phase
+        .filter(e => e.warn && e.warnRegs && e.warnRegs.length)
+        .filter(e => !(X.has(e.k) && e.warnAreas.size <= X.get(e.k)))
+        .sort((a, b) => a.k - b.k);
     const V = $('eewMini');
+    if (!ws.length) {
+      /* 全部閉じた後の続報（地域が増えていない）では出さない */
+      if (phase.some(e => e.warn && e.warnRegs && e.warnRegs.length)) V.hidden = true;
+      return;
+    }
+    ws.forEach(e => X.delete(e.k));
     V.innerHTML = '';
-    ws.forEach((e, n) => {
+    const maps = [];
+    ws.forEach(e => {
       const r = e.reports[e.reports.length - 1];
       const names = eewRegNames(e);
       const col = document.createElement('div');
@@ -14601,25 +14734,102 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const src = document.createElement('span');
       src.className = 'vsrc';
       src.textContent = (r ? eewName(r.lon, r.lat) + 'で地震' : '');
-      side.append(tag, src);
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'vx';
+      x.textContent = '✕';
+      x.setAttribute('aria-label', (r ? eewName(r.lon, r.lat) + 'で地震の' : '') + '緊急地震速報の表示を閉じる');
+      x.onclick = () => {
+        X.set(e.k, e.warnAreas.size);
+        col.remove();
+        if (!V.querySelector('.vcol')) V.hidden = true;
+      };
+      side.append(tag, src, x);
       main.append(regs, side);
       const foot = document.createElement('div');
       foot.className = 'vfoot';
-      if (n === 0) {
-        const x = document.createElement('button');
-        x.type = 'button';
-        x.className = 'vx';
-        x.textContent = '✕';
-        x.setAttribute('aria-label', '緊急地震速報の表示を閉じる');
-        x.onclick = () => (V.hidden = true);
-        foot.appendChild(x);
-      }
+      const cv = document.createElement('canvas');
+      cv.setAttribute('aria-hidden', 'true');
+      foot.appendChild(cv);
+      maps.push([cv, e]);
       col.append(main, foot);
       V.appendChild(col);
     });
+    V._maps = maps;
     s.miniUntil = s.rt + EEW_MINI_KEEP;
     V.hidden = false;
+    /* 寸法が決まってから描く（DOMを書き換えた直後に測ると、その場でレイアウトを計算させてしまう） */
+    requestAnimationFrame(drawVInsets);
   }
+  /* 縦テロップの小地図（横テロップの小地図 drawInset と同じ描き方。点滅はなし） */
+  function drawVInsets() {
+    const V = $('eewMini');
+    if (!V || V.hidden || !V._maps || !sim) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const [cvs, e] of V._maps) {
+      if (!cvs.isConnected) continue;
+      const r = cvs.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const w = r.width,
+        h = r.height,
+        cw = Math.round(w * dpr),
+        ch = Math.round(h * dpr),
+        ep = e.est || { lon: e.lon, lat: e.lat },
+        on = new Set();
+      let x0 = ep.lon,
+        x1 = x0,
+        y0 = ep.lat,
+        y1 = y0;
+      e.warnAreas.forEach((v, i) => {
+        const a = AREAS[i];
+        on.add(a.pref);
+        x0 = Math.min(x0, a.lon);
+        x1 = Math.max(x1, a.lon);
+        y0 = Math.min(y0, a.lat);
+        y1 = Math.max(y1, a.lat);
+      });
+      const sw = Math.max(2.4, x1 - x0 + 1.4),
+        sh = Math.max(2.4, y1 - y0 + 1.4),
+        sc = Math.min(w / (sw * K), h / sh),
+        cx = ((x0 + x1) / 2) * K,
+        cy = -(y0 + y1) / 2,
+        key = [cw, ch, sc, cx, cy, [...on].sort().join(','), ep.lon, ep.lat].join('|');
+      if (cvs._k === key) continue;
+      cvs._k = key;
+      cvs.width = cw;
+      cvs.height = ch;
+      const b = cvs.getContext('2d');
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      b.fillStyle = '#2b3768';
+      b.fillRect(0, 0, w, h);
+      b.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * (w / 2 - cx * sc), dpr * (h / 2 - cy * sc));
+      prefPaths.forEach((pp, i) => {
+        b.fillStyle = on.has(prefPathId[i]) ? '#f2d200' : '#7a7f88';
+        b.fill(pp);
+      });
+      b.strokeStyle = '#1a1a1a';
+      b.lineWidth = 1.1 / sc;
+      prefPaths.forEach(pp => b.stroke(pp));
+      b.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const ex = (ep.lon * K - cx) * sc + w / 2,
+        ey = (-ep.lat - cy) * sc + h / 2,
+        z = Math.max(4, Math.min(w, h) * 0.09);
+      b.lineCap = 'round';
+      b.beginPath();
+      b.moveTo(ex - z, ey - z);
+      b.lineTo(ex + z, ey + z);
+      b.moveTo(ex + z, ey - z);
+      b.lineTo(ex - z, ey + z);
+      b.strokeStyle = '#fff';
+      b.lineWidth = z * 0.42 + Math.max(1.6, z * 0.22);
+      b.stroke();
+      b.strokeStyle = '#e8001c';
+      b.lineWidth = z * 0.42;
+      b.stroke();
+    }
+  }
+  /* 画面の大きさが変わったら描き直す */
+  new ResizeObserver(() => requestAnimationFrame(drawVInsets)).observe($('eewMini'));
   /* 観測済みの震度：その地点に揺れ（S波）が届いた地震の分だけ反映する（まだ届いていない地点には震度を出さない） */
   /* 観測済みの震度。c.I・a.obs は全地震の累積（操作卓の結果用）。
      c.Ip・a.obsP は表示中の震度速報の地震（sim.infoKs）だけの震度（震度速報・地図の震度アイコン用。実際の震度速報は地震ごと） */
@@ -16212,6 +16422,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     };
   }
   function tsuDb(e, M, qual) {
+    /* Version 333：先に始めていた計算（tsuPrefetch）が途中なら、続きから済ませる（最初からやり直さない） */
+    if (e.tsPre) for (const x of e.tsPre) if (x.j && !x.j.fin && x.M === M) jobFinish(x.j);
     return jobDrain(tsuDbG(e, M, qual));
   }
   function* tsuDbG(e, M, qual) {
@@ -19247,7 +19459,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       el.setAttribute('aria-valuetext', fmtT(tn));
     }
     if (!ok) el.removeAttribute('aria-valuetext');
-    $('stime').textContent = txt;
+    /* Version 333：時刻の文字の幅で時刻バーの長さが変わり、つまみが左右にずれていた（「9:59」→「10:00」など）。
+       幅を「全体の時間」の書式の最大の長さ（数字は等幅）で固定し、同じ地震の間は変えない */
+    const stEl = $('stime'),
+      stW = (ok ? fmtT(Math.ceil(sim.endT)).length * 2 + 3 : 11) + 'ch';
+    if (stEl.style.width !== stW) stEl.style.width = stW;
+    stEl.textContent = txt;
   }
   /* シークバーの目印と、その下の出来事の一覧（押すとその1秒前へ移動）。
      揺れを見る地点のP波・S波の到達は最初から分かるので先に出し（薄い表示）、ほかは起きたときに足す */
@@ -19288,12 +19505,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const d = Math.round(o.t - tw);
     return d >= 0 ? '警報から' + d + '秒' : '警報が' + -d + '秒遅れ';
   }
+  let tlSig0 = '';
   function tlRender() {
     const row = $('tlRow'),
       mk = $('skMk');
     if (!sim || sim.fake) {
       if (tlSig !== '-') {
         tlSig = '-';
+        tlSig0 = '';
         row.hidden = true;
         row.innerHTML = mk.innerHTML = '';
       }
@@ -19304,9 +19523,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       tn = seekPend != null ? seekPend : sim.t,
       nFut = L.filter(o => o.t > tn + 1e-6).length,
       lead = L.filter(o => o.kind === 's').map(tlLead).join(','),
-      sig = TLM.rev + '|' + L.length + '|' + mx + '|' + nFut + '|' + lead;
+      sig = TLM.rev + '|' + L.length + '|' + mx + '|' + nFut + '|' + lead,
+      sig0 = TLM.rev + '|' + L.length + '|' + mx + '|' + lead;
     if (sig === tlSig) return;
+    /* Version 333：時刻が進んで「まだ先の出来事」（.fut）が変わっただけなら、作り直さずに印だけ付け替える
+       （出来事のたびに一覧を作り直す処理が、速報・津波情報の出るコマの重さに加わっていた） */
+    if (tlSig0 === sig0 && row.childElementCount === L.length) {
+      tlSig = sig;
+      L.forEach((o, i) => row.children[i].classList.toggle('fut', o.t > tn + 1e-6));
+      return;
+    }
     tlSig = sig;
+    tlSig0 = sig0;
     let h = '',
       m = '';
     for (const o of L) {
@@ -19612,14 +19840,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (dt > 0 && dt < 0.05) frIv += (dt * 1000 - frIv) * 0.1;
       const t1 = performance.now();
       /* 必要な時刻が近いジョブ（実時間で約3秒以内）があるときは、そのコマの時間を多めに使う（間に合わずに一気に計算して止まるのを減らす） */
-      let urg = false;
+      let urg = false,
+        rMin = Infinity;
       if (sim && sim.running && !sim.paused) {
         const lim = sim.t + Math.max(5, speed * 3);
         /* 波の縁の準備（wv）は、解いた波（swe）が描けている間は急がない（津波の表示が出た直後に、毎コマの時間を使い切っていた） */
         const sw = !!sim.swe && !swe.off;
-        for (const j of jobQ) if (j.owner === sim && j.pri >= 0 && j.pri < lim && !(j.wv && sw)) urg = true;
+        for (const j of jobQ)
+          if (j.owner === sim && j.pri >= 0 && !(j.wv && sw)) {
+            if (j.pri < lim) urg = true;
+            rMin = Math.min(rMin, (j.pri - sim.t) / Math.max(1, speed));
+          }
       }
-      jobTick(Math.max(t1 + (urg ? 4 : 2), now + (urg ? Math.min(14, frIv * 0.8) : Math.min(10, frIv * 0.55))));
+      /* Version 333：必要な時刻までの残り（実時間 rMin 秒）に応じて、描画で時間を使い切ったコマでも最低限進める量を増やす。
+         残り20秒以内は1コマ最低6ms、3秒以内は残りが減るほど増やして最大25ms（発表の瞬間にまとめて計算して止まるのを、小さな分割に変える） */
+      const floor = rMin < 3 ? Math.min(25, 4 + 21 * (1 - Math.max(0, rMin - 0.3) / 2.7)) : rMin < 20 ? 6 : urg ? 4 : 2;
+      jobTick(Math.max(t1 + floor, now + (urg ? Math.min(14, frIv * 0.8) : Math.min(10, frIv * 0.55))));
     }
     eewHeavy = false;
     requestAnimationFrame(frame);
@@ -21132,49 +21368,82 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const b = BLD[bldKey],
       N = b.N,
       k = Math.min(floorNo, N);
-    const phi = k <= 1 ? 0 : Math.sin(((Math.PI / 2) * (k - 1)) / N),
-      G = 1.27 * phi;
-    const w = (2 * Math.PI) / b.T,
-      kk = w * w,
-      cc = 2 * b.z * w,
+    /* Version 333：建物の揺れを1次の揺れ方だけでなく、2次・3次も足して計算する（一様なせん断型の建物の振動形：
+       j次の周期 T1/(2j−1)、形 sin((2j−1)πx/2)、刺激係数 4(−1)^(j+1)/((2j−1)π)。x＝床の高さ÷建物の高さ）。
+       低い階や超高層の中ほどの階では、短い周期の細かい揺れが上に乗る。減衰は高い次数ほど少し大きく（1＋0.4(j−1) 倍）。
+       あわせて、この部屋の階の「層間変形角」（床と天井のずれ÷階の高さ）を計算し、壁のひびに使う（mo.dr＝変形角の時系列、mo.drPk） */
+    const xb = k <= 1 ? 0 : (k - 1) / N,
+      xt = k / N,
+      nM = Math.min(3, N),
       DT = mo.DT,
-      den = 1 + (cc * DT) / 2 + (kk * DT * DT) / 4;
+      md = [];
+    for (let j = 1; j <= nM; j++) {
+      const q = 2 * j - 1,
+        Gm = (4 * (j % 2 ? 1 : -1)) / (q * Math.PI),
+        w = (2 * Math.PI * q) / b.T,
+        z = b.z * (1 + 0.4 * (j - 1));
+      md.push({
+        G: Gm * Math.sin((q * Math.PI * xb) / 2),
+        Gd: Gm * (Math.sin((q * Math.PI * xt) / 2) - Math.sin((q * Math.PI * xb) / 2)),
+        kk: w * w,
+        cc: 2 * z * w,
+        den: 1 + z * w * DT + (w * w * DT * DT) / 4
+      });
+    }
+    const hS = BLD_H[bldKey] || 3; /* 階の高さ(m) */
     const fx = new Float32Array(mo.n),
       fy = new Float32Array(mo.n),
       fdx = new Float32Array(mo.n),
       fdy = new Float32Array(mo.n),
       rlx = new Float32Array(mo.n),
-      rly = new Float32Array(mo.n);
-    for (const [ag, fa, dg, fd, rl] of [
-      [mo.ax, fx, mo.dx, fdx, rlx],
-      [mo.ay, fy, mo.dy, fdy, rly]
+      rly = new Float32Array(mo.n),
+      drx = new Float32Array(mo.n),
+      dry = new Float32Array(mo.n);
+    for (const [ag, fa, dg, fd, rl, dr] of [
+      [mo.ax, fx, mo.dx, fdx, rlx, drx],
+      [mo.ay, fy, mo.dy, fdy, rly, dry]
     ]) {
-      let u = 0,
-        v = 0,
-        a = -ag[0];
       for (let i = 0; i < mo.n; i++) {
-        if ((i & 4095) === 4095 && jobLate()) yield;
-        if (i > 0) {
-          const a1 = (-ag[i] - cc * (v + (DT / 2) * a) - kk * (u + DT * v + ((DT * DT) / 4) * a)) / den;
-          u = u + DT * v + ((DT * DT) / 4) * (a + a1);
-          v = v + (DT / 2) * (a + a1);
-          a = a1;
+        fa[i] = ag[i];
+        fd[i] = dg[i];
+      }
+      for (const m of md) {
+        let u = 0,
+          v = 0,
+          a = -ag[0];
+        const { kk, cc, den, G, Gd } = m;
+        for (let i = 0; i < mo.n; i++) {
+          if ((i & 4095) === 4095 && jobLate()) yield;
+          if (i > 0) {
+            const a1 = (-ag[i] - cc * (v + (DT / 2) * a) - kk * (u + DT * v + ((DT * DT) / 4) * a)) / den;
+            u = u + DT * v + ((DT * DT) / 4) * (a + a1);
+            v = v + (DT / 2) * (a + a1);
+            a = a1;
+          }
+          fa[i] += G * a;
+          fd[i] += (G * u) / 100;
+          rl[i] += G * u;
+          dr[i] += (Gd * u) / 100 / hS;
         }
-        fa[i] = ag[i] + G * a;
-        fd[i] = dg[i] + (G * u) / 100;
-        rl[i] = G * u;
       }
     }
     if (jobLate()) yield;
     let pk = 0,
-      rp = 0;
+      rp = 0,
+      dp = 0;
+    const drA = new Float32Array(mo.n);
     for (let i = 0; i < mo.n; i++) {
       const h = Math.hypot(fx[i], fy[i]);
       if (h > pk) pk = h;
       const q = Math.hypot(rlx[i], rly[i]);
       if (q > rp) rp = q;
+      const d = Math.hypot(drx[i], dry[i]);
+      drA[i] = d;
+      if (d > dp) dp = d;
     }
     mo.relPk = rp; /* この階の、地面に対する最大のずれ(cm) */
+    mo.dr = drA;
+    mo.drPk = dp;
     /* 上下動：建物の上下方向は硬いので、上の階ほど少し大きくなる程度（最上階で1.5倍） */
     const fz = new Float32Array(mo.n),
       kz = 1 + 0.5 * (N <= 1 ? 0 : (k - 1) / (N - 1));
@@ -21187,6 +21456,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     mo.fpk = pk;
     mo.bldK = bk;
   }
+  /* 階の高さ(m)。木造は約2.8m、マンションは約2.9〜3.3m */
+  const BLD_H = { wood: 2.8, rc: 2.9, mid: 3.1, tall: 3.3 };
   function sampleMo(arr, t) {
     const mo = RM.motion;
     const x = t / mo.DT;
@@ -22159,6 +22430,51 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     g.add(rbox(0.36, 0.022, 0.024, 0.009, hm, 0, 0.515, hd + 0.02));
     /* 操作パネル（小さな表示） */
     g.add(box(0.07, 0.025, 0.002, pwLed(mat(0x1e2a30, { emissive: 0x0b3a2a, roughness: 0.3 })), -w / 2 + 0.09, 1.66, hd + 0.001));
+    return g;
+  }
+  /* キャスター付きワゴン（Version 333）：白い金属の細い柱4本、メッシュ棚3段（かご・缶・袋は飾り）、首振りキャスター4つ */
+  function buildWagon(f) {
+    const g = new THREE.Group(),
+      steel = mat(0xe9eaec, { roughness: 0.35, metalness: 0.55 }),
+      dark = mat(0x2a2b2e, { roughness: 0.6 }),
+      hw = f.w / 2,
+      hd = f.d / 2;
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        const x = a * (hw - 0.015),
+          z = b * (hd - 0.015);
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, f.h - 0.07, 10), steel);
+        p.position.set(x, 0.07 + (f.h - 0.07) / 2, z);
+        p.castShadow = true;
+        g.add(p);
+        /* キャスター：金具と車輪（向きは少しずつ違う） */
+        const cx = a * (hw - 0.035),
+          cz = b * (hd - 0.035);
+        const fork = box(0.026, 0.03, 0.03, steel, cx, 0.055, cz);
+        fork.rotation.y = 0.3 * a * b;
+        g.add(fork);
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.018, 14), dark);
+        wh.rotation.z = Math.PI / 2;
+        wh.rotation.y = 0.3 * a * b;
+        wh.position.set(cx, 0.025, cz);
+        wh.castShadow = true;
+        g.add(wh);
+      }
+    const mesh = mat(0xd8dadd, { roughness: 0.4, metalness: 0.4 });
+    for (const y of [0.12, 0.46, f.h - 0.01]) {
+      g.add(box(f.w - 0.01, 0.012, f.d - 0.01, mesh, 0, y, 0));
+      for (const b of [-1, 1]) g.add(box(f.w - 0.01, 0.025, 0.006, steel, 0, y + 0.012, b * (hd - 0.005)));
+    }
+    /* 飾り：上段にかご、中段に缶3つ、下段に袋 */
+    g.add(rbox(0.28, 0.12, 0.34, 0.01, mat(0xb58a55, { roughness: 0.9 }), 0, f.h + 0.055, 0));
+    const can = new THREE.CylinderGeometry(0.045, 0.045, 0.13, 16);
+    [[0xc0392b, -0.09], [0xe0c050, 0], [0x2e6da4, 0.09]].forEach(([c, z]) => {
+      const m = new THREE.Mesh(can, mat(c, { roughness: 0.4, metalness: 0.3 }));
+      m.position.set(0.04, 0.535, z);
+      m.castShadow = true;
+      g.add(m);
+    });
+    g.add(rbox(0.3, 0.16, 0.36, 0.03, mat(0xe8e0cc, { roughness: 1 }), 0, 0.21, 0));
     return g;
   }
   function buildStand(f) {
@@ -24993,6 +25309,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       mu: 0.4,
       mass: 0.2,
       build: buildPhone
+    },
+    {
+      /* Version 333：キャスター付きのキッチンワゴン（冷蔵庫の手前・右の壁際）。車輪で転がるので床との摩擦はとても小さく、
+         弱い揺れでも動き出し、強い揺れでは部屋の中を走り回る（気象庁の震度階級関連解説表の「キャスター付きの物」）。
+         摩擦係数 0.06（キャスターの転がり・首振りの抵抗の推定）。点は車輪の接地点と、外形の箱の角 */
+      key: 'wagon',
+      name: 'キャスター付きワゴン',
+      x: 2.5,
+      z: -1.15,
+      w: 0.36,
+      d: 0.46,
+      h: 0.82,
+      mu: 0.06,
+      mass: 9,
+      build: buildWagon
     }
   ];
   /* 剛体の形（見た目の造形に合わせる）：床面中央を原点にした箱 [中心x,y,z, 半分の幅x,y,z]・重心の高さ・割れやすさ（割れる衝突の速さ m/s）。
@@ -25009,6 +25340,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         [0, 0.95, f.d / 2 + 0.02, 0.18, 0.011, 0.012],
         [0, 0.515, f.d / 2 + 0.02, 0.18, 0.011, 0.012]
       ];
+    if (f.key === 'wagon') {
+      /* 枠の箱（車輪の上 0.07m〜天板）、車輪は点だけ（接地点） */
+      f.col = [[0, 0.445, 0, f.w / 2, 0.375, f.d / 2]];
+      f.pts = boxPts([0, 0.445, 0], [f.w / 2, 0.375, f.d / 2], []);
+      for (const [a, b] of C4) f.pts.push([a * (f.w / 2 - 0.035), 0, b * (f.d / 2 - 0.035)]);
+      f.com = 0.36;
+    }
     if (f.key === 'stand') {
       /* 箱は天板〜底板、脚は点だけ（脚の先が床に着く） */
       f.col = [[0, 0.255, 0, f.w / 2, 0.195, f.d / 2]];
@@ -27180,6 +27518,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function resetRoom() {
     const R = RM.R3;
     if (!R) return;
+    crkReset();
     powerOn();
     RM.pwLive = false;
     RM.pwTm = -1;
@@ -27613,6 +27952,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* ---- 接触の一覧（前の計算の力積を覚えておき、次の計算の出発点にする） ---- */
   const CT = [];
   let nCT = 0;
+  const MU_K = 0.75,
+    MU_VK = 0.01;
   const WS0 = { M: [new Map(), new Map()], B: [new Float64Array(4 * 8192), new Float64Array(4 * 8192)], i: 0 };
   function addCt(A, B, i, wx, wy, wz, nx, ny, nz, pen, mu, hard) {
     const dA = !A.sleep,
@@ -27620,7 +27961,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (!dA && !dB) return null;
     const c = CT[nCT] || (CT[nCT] = {
       A: null, B: null, dA: false, dB: false, ra: new Float64Array(3), rb: new Float64Array(3), n: new Float64Array(3), t1: new Float64Array(3), t2: new Float64Array(3),
-      rs: new Float64Array(18), kv: new Float64Array(3), pen: 0.5, mu: 0.5, hard: 0.5, key: 0.5, deep: false, vn0: 0.5, kN: 0.5, k1: 0.5, k2: 0.5, imA: 0.5, imB: 0.5, bias: 0.5,
+      rs: new Float64Array(18), kv: new Float64Array(3), pen: 0.5, mu: 0.5, mf: 0.5, hard: 0.5, key: 0.5, deep: false, vn0: 0.5, kN: 0.5, k1: 0.5, k2: 0.5, imA: 0.5, imB: 0.5, bias: 0.5,
       j: 0.5, f1: 0.5, f2: 0.5, door: null
     });
     nCT++;
@@ -27869,6 +28210,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       relV(c);
       const vn = VRL[0] * n[0] + VRL[1] * n[1] + VRL[2] * n[2];
       c.vn0 = vn;
+      /* Version 333：静止摩擦と動摩擦を分ける。接点が滑っている（接線の速さ MU_VK 超）ときは、摩擦係数を MU_K 倍に下げる
+         （家具・物は動き出すまで粘り、動き出すと滑り続けやすい。木の床・棚板と家具の脚・陶器で動摩擦は静止摩擦の約7〜8割） */
+      {
+        const vt2 = VRL[0] * VRL[0] + VRL[1] * VRL[1] + VRL[2] * VRL[2] - vn * vn;
+        c.mf = vt2 > MU_VK * MU_VK ? c.mu * MU_K : c.mu;
+      }
       /* 摩擦の向き（接触面内の直交する2方向）と、法線・2方向それぞれの有効質量 */
       const t1 = c.t1,
         t2 = c.t2,
@@ -27986,7 +28333,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const g1 = c.f1 - (VRL[0] * t1[0] + VRL[1] * t1[1] + VRL[2] * t1[2]) / c.k1,
           g2 = c.f2 - (VRL[0] * t2[0] + VRL[1] * t2[1] + VRL[2] * t2[2]) / c.k2,
           L = Math.sqrt(g1 * g1 + g2 * g2),
-          fm = c.mu * c.j,
+          fm = c.mf * c.j,
           f = L > fm ? fm / L : 1,
           d1 = g1 * f - c.f1,
           d2 = g2 * f - c.f2;
@@ -29806,11 +30153,335 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const fx = sampleMo(mo.fx, t),
         fy = sampleMo(mo.fy, t);
       act = stepRoom(h, fx / 100, -fy / 100, sampleMo(mo.fz, t) / 100);
+      if (mo.dr) {
+        const d = sampleMo(mo.dr, t);
+        if (d > (RM.drMax || 0)) RM.drMax = d;
+      }
       const v = Math.hypot(fx, fy);
       if (v > aPk) aPk = v;
       if (budget && performance.now() - t0 > budget) break;
     }
+    crkSync();
     return { t, act, aPk };
+  }
+  /* ---- Version 333：壁のひび ----
+     この部屋の階の層間変形角（床と天井の水平のずれ÷階の高さ、mo.dr）の最大が、建物の種類ごとの目安を超えると壁にひびが入る。
+     目安（推定）：木造は石こうボードの継ぎ目に細いひび 1/150、はっきりしたひび 1/75、大きなひび・はがれ 1/40。
+     マンション（鉄筋コンクリート）の壁は 1/400・1/200・1/100、高層・超高層は間仕切り壁で 1/300・1/150・1/80。
+     ひびは窓の角と壁の隅から斜め（±45°）に伸びる（揺れが行き来するので×字に交わる）。ひびの形は地点から決まり、毎回同じ */
+  const CRK_TH = { wood: [1 / 150, 1 / 75, 1 / 40], rc: [1 / 400, 1 / 200, 1 / 100], mid: [1 / 300, 1 / 150, 1 / 80], tall: [1 / 300, 1 / 150, 1 / 80] };
+  const CRK_N = ['なし', '細いひび', 'はっきりしたひび', '大きなひび・壁のはがれ'];
+  function crkLevel(d) {
+    const th = CRK_TH[bldKey] || CRK_TH.rc;
+    return d >= th[2] ? 3 : d >= th[1] ? 2 : d >= th[0] ? 1 : 0;
+  }
+  /* ひびの進み具合 g（0＝出始め、0.5＝はっきり、1＝大きなひび）。層間変形角の最大を、目安の間で対数で割り振る。g が上がるとひびが伸び・太くなる */
+  function crkProg(d) {
+    const th = CRK_TH[bldKey] || CRK_TH.rc;
+    if (d < th[0]) return -1;
+    if (d < th[1]) return (0.5 * Math.log(d / th[0])) / Math.log(th[1] / th[0]);
+    return Math.min(1.25, 0.5 + (0.5 * Math.log(d / th[1])) / Math.log(th[2] / th[1]));
+  }
+  /* ひびの線（壁の左下を原点、m単位）を作る。実際のひびは、大きくは斜め45°に進みながら、細かくはぎざぎざに折れ、
+     先へ行くほど細くなり、途中で枝分かれする。点は1〜2.5cmごと。g0＝出てくる進み具合、w＝根元の太さの倍率 */
+  function crkPaths(W, H, starts, sd) {
+    let h = sd >>> 0 || 1;
+    const rnd = () => {
+      h ^= h << 13;
+      h >>>= 0;
+      h ^= h >>> 17;
+      h ^= h << 5;
+      h >>>= 0;
+      return h / 4294967296;
+    };
+    const out = [];
+    const grow = (x, y, ang, len, g0, w, dep, sj) => {
+      const pts = [[x, y]],
+        jit = sj ? 0.12 : 0.9; /* ボードの継ぎ目のひびは継ぎ目に沿ってほぼまっすぐ */
+      let a = ang,
+        L = 0,
+        drift = 0;
+      while (L < len) {
+        const st = 0.01 + rnd() * 0.015;
+        /* ゆっくり曲がる成分＋細かい折れ。斜めの向きへ少しずつ戻る */
+        drift += (rnd() - 0.5) * 0.18;
+        drift *= 0.92;
+        a = ang + drift * (sj ? 0.15 : 1) + (rnd() - 0.5) * jit;
+        x += Math.cos(a) * st;
+        y += Math.sin(a) * st;
+        L += st;
+        if (x < 0.01 || x > W - 0.01 || y < 0.01 || y > H - 0.01) break;
+        pts.push([x, y]);
+        if (dep < 2 && rnd() < (sj ? 0.004 : 0.018))
+          grow(x, y, ang + (rnd() < 0.5 ? 0.55 : -0.55) + (rnd() - 0.5) * 0.4, len * (0.15 + rnd() * 0.3), Math.min(1.1, g0 + 0.15 + rnd() * 0.2), w * 0.55, dep + 1);
+      }
+      if (pts.length > 2) out.push({ pts, g0, w, len: L });
+    };
+    for (const [x, y, ang, len, g0, w, sj] of starts) grow(x, y, ang, len * (0.75 + rnd() * 0.5), g0, w || 1, 0, sj);
+    return { out, rnd };
+  }
+  function crkDraw(C, g) {
+    const c = C.cv,
+      x2 = c.getContext('2d'),
+      k = C.px,
+      H = c.height;
+    x2.clearRect(0, 0, c.width, H);
+    x2.lineCap = 'round';
+    x2.lineJoin = 'round';
+    /* はがれ（大きなひびの段階）：仕上げの層が欠けて下地（灰色の板・コンクリート）が見える。欠けの縁は上側に影、下側に明るい縁 */
+    for (const sp of C.spall) {
+      const f = Math.min(1, (g - sp.g0) / 0.25);
+      if (f <= 0) continue;
+      const pth = () => {
+        x2.beginPath();
+        sp.poly.forEach(([x, y], i) => {
+          const X = (sp.x + x * f) * k,
+            Y = H - (sp.y + y * f) * k;
+          i ? x2.lineTo(X, Y) : x2.moveTo(X, Y);
+        });
+        x2.closePath();
+      };
+      pth();
+      x2.fillStyle = C.sub;
+      x2.fill();
+      x2.save();
+      pth();
+      x2.clip();
+      x2.translate(0, 2.2);
+      pth();
+      x2.lineWidth = 5;
+      x2.strokeStyle = 'rgba(40,32,26,0.45)';
+      x2.stroke();
+      x2.restore();
+      pth();
+      x2.lineWidth = 1.1;
+      x2.strokeStyle = 'rgba(255,252,246,0.75)';
+      x2.stroke();
+    }
+    for (const p of C.paths) {
+      if (g < p.g0) continue;
+      /* 伸びる長さ：出てから進み具合が0.45上がると全長 */
+      const fr = Math.min(1, 0.25 + (g - p.g0) / 0.45),
+        n = Math.max(2, Math.round(p.pts.length * fr)),
+        w0 = p.w * (0.7 + 2.6 * Math.max(0, Math.min(1.25, g) - p.g0)) * (k / 300);
+      /* 3回重ねる：①片側の明るい欠け（光が上から当たる）、②割れ目の影、③いちばん暗い芯。太さは先へ行くほど細く */
+      for (const pass of [0, 1, 2]) {
+        for (let i = 1; i < n; i++) {
+          const [ax, ay] = p.pts[i - 1],
+            [bx, by] = p.pts[i],
+            t = i / p.pts.length,
+            w = Math.max(0.35, w0 * (1 - 0.8 * t));
+          x2.beginPath();
+          if (pass === 0) {
+            x2.moveTo(ax * k + 0.5, H - ay * k + w * 0.7);
+            x2.lineTo(bx * k + 0.5, H - by * k + w * 0.7);
+            x2.strokeStyle = 'rgba(255,253,248,0.55)';
+            x2.lineWidth = w + 0.8;
+          } else if (pass === 1) {
+            x2.moveTo(ax * k, H - ay * k - w * 0.25);
+            x2.lineTo(bx * k, H - by * k - w * 0.25);
+            x2.strokeStyle = 'rgba(95,82,70,0.55)';
+            x2.lineWidth = w + 0.6;
+          } else {
+            x2.moveTo(ax * k, H - ay * k);
+            x2.lineTo(bx * k, H - by * k);
+            x2.strokeStyle = w > 1.6 ? 'rgba(28,22,18,0.92)' : 'rgba(48,40,34,0.8)';
+            x2.lineWidth = Math.max(0.3, w * 0.55);
+          }
+          x2.stroke();
+        }
+      }
+    }
+    C.tx.needsUpdate = true;
+  }
+  /* 壁の下に落ちた仕上げのかけらと粉（大きなひびの段階） */
+  function crkDust(D, g) {
+    const c = D.cv,
+      x2 = c.getContext('2d');
+    x2.clearRect(0, 0, c.width, c.height);
+    const f = Math.max(0, Math.min(1, (g - 0.85) / 0.35));
+    if (f <= 0) return false;
+    for (const [x, y, r, a, gray] of D.bits) {
+      if (a > f) continue;
+      x2.fillStyle = 'rgba(' + gray + ',' + (gray - 6) + ',' + (gray - 14) + ',' + (r > 2.4 ? 0.95 : 0.5) + ')';
+      x2.beginPath();
+      x2.ellipse(x * c.width, y * c.height, r, r * 0.7, a * 6, 0, 7);
+      x2.fill();
+    }
+    D.tx.needsUpdate = true;
+    return true;
+  }
+  function crkInit() {
+    const R = RM.R3;
+    if (!R || R.crk) return R && R.crk;
+    const sd = (Math.round(SITE.lon * 500) * 7919) ^ (Math.round(SITE.lat * 500) * 104729),
+      px = Math.min(window.innerWidth, window.innerHeight) < 700 ? 220 : 320,
+      wood = bldKey === 'wood',
+      /* 下地の色：木造は石こうボード（灰白）、マンションはコンクリート（灰） */
+      sub = wood ? 'rgb(196,192,184)' : 'rgb(150,148,143)';
+    const mk = (W, H, starts, spalls, put, s2) => {
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(W * px);
+      cv.height = Math.round(H * px);
+      const tx = new THREE.CanvasTexture(cv);
+      tx.anisotropy = Math.min(4, R.renderer.capabilities.getMaxAnisotropy());
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(W, H),
+        new THREE.MeshStandardMaterial({ map: tx, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 })
+      );
+      m.receiveShadow = true;
+      m.visible = false;
+      put(m);
+      R.room.add(m);
+      const P = crkPaths(W, H, starts, s2);
+      /* はがれの形：ぎざぎざの多角形（中心からの距離を角度ごとに変える） */
+      const spall = spalls.map(([x, y, r, g0]) => {
+        const poly = [];
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2,
+            rr = r * (0.55 + P.rnd() * 0.6);
+          poly.push([Math.cos(a) * rr * 1.25, Math.sin(a) * rr * 0.8]);
+        }
+        return { x, y, poly, g0 };
+      });
+      return { cv, tx, m, px, sub, paths: P.out, spall };
+    };
+    const D = Math.PI / 4;
+    /* 木造は石こうボードの継ぎ目（幅91cmごとの縦の線）にもひびが入る */
+    const seams = (W, off) => {
+      const a = [];
+      if (!wood) return a;
+      for (let x = off; x < W - 0.1; x += 0.91) {
+        /* 継ぎ目ごとに、割れるか・どこまで伸びるかを変える（全部の継ぎ目が同じように割れると不自然） */
+        const q = ((Math.imul(Math.round(x * 100) + 17, 2654435761) ^ sd) >>> 0) % 1000;
+        if (q < 350) continue;
+        a.push([x, 0.08, Math.PI / 2, (RH - 0.16) * (0.35 + (q % 7) / 9), 0.25 + (q % 5) * 0.08, 0.7, 1], [x, RH - 0.06, -Math.PI / 2, 0.5 + (q % 3) * 0.25, 0.4 + (q % 4) * 0.08, 0.6, 1]);
+      }
+      return a;
+    };
+    /* 奥の壁（幅 2RW）：上の両隅・天井際・床際から斜めに、×字に交わる組み合わせ */
+    const back = mk(
+      RW * 2,
+      RH,
+      [
+        [0.12, RH - 0.04, -D, 1.7, 0, 1.2],
+        [RW * 2 - 0.12, RH - 0.04, -Math.PI + D, 1.5, 0.05, 1.2],
+        [RW * 0.78, RH - 0.03, -Math.PI + D, 1.3, 0.3, 1],
+        [RW * 0.62, RH - 0.03, -D, 1.2, 0.45, 0.9],
+        [RW * 1.3, 0.1, D, 1.2, 0.35, 1],
+        [RW * 1.45, 0.1, Math.PI - D, 1.0, 0.55, 0.9],
+        [RW * 1.62, RH - 0.03, -D, 1.0, 0.7, 1],
+        [RW * 0.4, 0.09, Math.PI - D, 0.9, 0.8, 1]
+      ].concat(seams(RW * 2, 0.6)),
+      [
+        [RW * 0.7, RH * 0.62, 0.09, 0.95],
+        [RW * 1.4, RH * 0.42, 0.06, 1.05],
+        [RW * 0.2, RH * 0.9, 0.05, 1.1]
+      ],
+      m => m.position.set(0, RH / 2, -RD + 0.002),
+      sd
+    );
+    /* 窓の壁（奥行 2RD、左が奥）：窓の4つの角から斜めに（開口部の隅にひびが集まる） */
+    const zA = -1.45 + RD,
+      zB = -0.35 + RD,
+      y0 = 0.95,
+      y1 = 1.95;
+    const side = mk(
+      RD * 2,
+      RH,
+      [
+        [zB + 0.01, y1 + 0.01, D, 0.75, 0, 1.2],
+        [zA - 0.01, y1 + 0.01, Math.PI - D, 0.75, 0.05, 1.2],
+        [zA - 0.01, y0 - 0.01, -Math.PI + D, 0.85, 0.2, 1.1],
+        [zB + 0.01, y0 - 0.01, -D, 0.85, 0.25, 1.1],
+        [RD * 2 - 0.15, RH - 0.04, -Math.PI + D, 1.1, 0.6, 1],
+        [0.15, 0.1, D, 0.9, 0.75, 0.9]
+      ].concat(seams(RD * 2, 0.35)),
+      [
+        [zB + 0.22, y0 - 0.18, 0.06, 1.0],
+        [zA - 0.18, y1 + 0.16, 0.05, 1.1]
+      ],
+      m => {
+        m.rotation.y = Math.PI / 2;
+        m.position.set(-RW + 0.002, RH / 2, 0);
+      },
+      sd ^ 0x5bd1e995
+    );
+    /* 奥の壁の下の床に落ちたかけら（幅 2RW × 奥行 0.3m） */
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(RW * 2 * 128);
+    cv.height = 40;
+    const tx = new THREE.CanvasTexture(cv),
+      dm = new THREE.Mesh(new THREE.PlaneGeometry(RW * 2, 0.3), new THREE.MeshStandardMaterial({ map: tx, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    dm.rotation.x = -Math.PI / 2;
+    dm.position.set(0, 0.002, -RD + 0.15);
+    dm.receiveShadow = true;
+    dm.visible = false;
+    R.room.add(dm);
+    const bits = [];
+    {
+      const r = back.paths.length ? crkPaths(1, 1, [], sd ^ 0x9e3779b9).rnd : Math.random;
+      /* はがれの真下と、ひびの多い所に集まる */
+      for (const sp of back.spall)
+        for (let i = 0; i < 60; i++) {
+          const u = Math.min(1, Math.max(0, sp.x / (RW * 2) + (r() - 0.5) * 0.08));
+          bits.push([u, Math.pow(r(), 1.8), 0.6 + Math.pow(r(), 3) * 3.5, r(), 165 + Math.floor(r() * 50)]);
+        }
+      for (let i = 0; i < 90; i++) bits.push([r(), Math.pow(r(), 2.5), 0.5 + r() * 0.9, r(), 175 + Math.floor(r() * 40)]);
+    }
+    R.crk = [back, side];
+    R.crkDust = { cv, tx, m: dm, bits };
+    return R.crk;
+  }
+  /* RM.drMax（この再生での最大の層間変形角）から進み具合を決め、0.04以上上がったときだけ描き直す（重くしないため） */
+  function crkSync() {
+    const R = RM.R3;
+    if (!R) return;
+    const d = RM.drMax || 0,
+      lv = crkLevel(d),
+      g = crkProg(d);
+    if (g < 0) {
+      if (RM.crkLv !== 0) {
+        RM.crkLv = 0;
+        RM.crkG = -1;
+        if (R.crk) for (const C of R.crk) C.m.visible = false;
+        if (R.crkDust) R.crkDust.m.visible = false;
+      }
+      return;
+    }
+    RM.crkLv = lv;
+    if (g < (RM.crkG == null ? -1 : RM.crkG) + 0.04) return;
+    RM.crkG = g;
+    for (const C of crkInit()) {
+      crkDraw(C, g);
+      C.m.visible = true;
+    }
+    R.crkDust.m.visible = crkDust(R.crkDust, g);
+    RM.need = RM.shDirty = true;
+  }
+  function crkReset() {
+    RM.drMax = 0;
+    RM.crkLv = -1;
+    const R = RM.R3;
+    /* 地点が変わったらひびの形も変わる */
+    if (R && R.crk) {
+      for (const C of R.crk) {
+        R.room.remove(C.m);
+        C.m.geometry.dispose();
+        C.m.material.dispose();
+        C.tx.dispose();
+      }
+      R.crk = null;
+    }
+    if (R && R.crkDust) {
+      R.room.remove(R.crkDust.m);
+      R.crkDust.m.geometry.dispose();
+      R.crkDust.m.material.dispose();
+      R.crkDust.tx.dispose();
+      R.crkDust = null;
+    }
+    RM.crkG = -1;
+    crkSync();
   }
   /* 建物全体の揺れ（部屋の位置） */
   function roomSway(mo, T) {
@@ -30603,7 +31274,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 終わった後に地点を変えたときも、時刻バーの下のP波・S波の到達（sim.sites）を新しい地点の値にする */
     if (sim && sim.sites) {
       sim.sites = siteArrs(sim.evs);
-      tlSig = '';
+      tlSig = tlSig0 = '';
     }
     updateSiteTsu();
     tsuMine();
@@ -30787,6 +31458,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     $('cWaveKeep').value = cfg.wavesKeep ? '1' : '0';
     $('cWaveKeep').disabled = !cfg.waves;
     $('cWv').value = cfg.wv;
+    for (const x of document.querySelectorAll('#layers .lay3 button')) x.setAttribute('aria-pressed', x.dataset.wv === cfg.wv);
     tv.classList.toggle('nowv', cfg.wv === 'off');
     markCfg();
   }
@@ -30799,7 +31471,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         cGrow: cfg.grow !== d.grow, cErr: cfg.err !== d.err, cPlum: cfg.plum !== d.plum, cWarn: cfg.warnTh !== d.warnTh,
         cLpw: cfg.lpw !== d.lpw, cArea: cfg.areaTh !== d.areaTh, cDeep: cfg.deep !== d.deep, cMis: cfg.mis !== d.mis, cDlySea: cfg.dlySea !== d.dlySea,
         cStyle: cfg.style !== d.style, cMag: cfg.mag !== d.mag, cRt: cfg.rt !== d.rt, cZoom: cfg.zoom !== d.zoom, cWave: cfg.waves !== d.waves,
-        cWaveKeep: cfg.wavesKeep !== d.wavesKeep, cExtra: (cfg.extra || 0) !== (d.extra || 0), cTsu: cfg.tsu !== d.tsu, cWv: cfg.wv !== d.wv
+        cWaveKeep: cfg.wavesKeep !== d.wavesKeep, cExtra: (cfg.extra || 0) !== (d.extra || 0), cTsu: cfg.tsu !== d.tsu
       };
     for (const id in ch) {
       const o = $(id).closest('.opt');
@@ -30862,6 +31534,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   onCfg('cZoom', 'onchange', v => (cfg.zoom = v === '1'));
   onCfg('cWave', 'onchange', v => (cfg.waves = v === '1'));
   onCfg('cWv', 'onchange', v => (cfg.wv = v));
+  for (const x of document.querySelectorAll('#layers .lay3 button'))
+    x.onclick = () => {
+      $('cWv').value = x.dataset.wv;
+      $('cWv').onchange();
+    };
   onCfg('cWaveKeep', 'onchange', v => (cfg.wavesKeep = v === '1'));
   $('cSeed').onclick = () => {
     cfg.seed = (cfg.seed % 9973) + 1;
@@ -30911,7 +31588,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cZoom: [() => (cfg.zoom = CFG0.zoom), false, () => optTxt('cZoom', b01(CFG0.zoom))],
     cWave: [() => (cfg.waves = CFG0.waves), false, () => optTxt('cWave', b01(CFG0.waves))],
     cWaveKeep: [() => (cfg.wavesKeep = CFG0.wavesKeep), false, () => optTxt('cWaveKeep', b01(CFG0.wavesKeep))],
-    cWv: [() => (cfg.wv = CFG0.wv), false, () => optTxt('cWv', CFG0.wv)],
     cExtra: [() => (cfg.extra = CFG0.extra), false, () => (CFG0.extra ? '+' + CFG0.extra + '秒' : 'なし')]
   };
   const rsDo = (id, fn, tr) => {
@@ -30968,7 +31644,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cZoom: '緊急地震速報（警報）が出たとき、震源と対象地域へ地図を自動で寄せるかどうかです。',
     cWave: 'P波（初めの小さな揺れ）とS波（あとから来る大きな揺れ）の広がりを円で示します。',
     cWaveKeep: 'P波・S波の円を、揺れが及ぶ範囲を超えたら消すか、表示し続けるかです。',
-    cWv: '津波の波が海を広がる様子を地図に出すかどうかです。「常に表示」では、津波情報が出る前や震度の画面でも、地震の直後から（断層の破壊が進んだ所から順に）出します。海面がほとんど動かない地震（内陸など）や、津波情報を「発表しない」にしたときは出ません。',
     cExtra: 'シミュレーションの終わりを、指定した時間だけ遅らせます。'
   };
   {
@@ -31205,7 +31880,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     const nOut = r.out.reduce((a, v) => a + v[1], 0) + r.drop.reduce((a, v) => a + v[1], 0),
       nBrk = r.brk.reduce((a, v) => a + v[1], 0);
-    r.lvl = r.big || r.tv ? 3 : r.tip.length || r.move.length || nOut || nBrk ? 2 : 1;
+    r.crk = Math.max(0, RM.crkLv || 0);
+    r.drPk = RM.drMax || 0;
+    r.lvl = r.big || r.tv ? 3 : r.tip.length || r.move.length || nOut || nBrk || r.crk >= 2 ? 2 : 1;
     r.nOut = nOut;
     r.nBrk = nBrk;
     return r;
@@ -31269,7 +31946,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return bad.map(v => escH(v[0]) + '：' + v[3] + (v[2] > 1 ? ' ' + v[1] + '/' + v[2] : '')).join('<br>') + (bad.length < f.length ? '<br>ほかは無事' : '');
   }
   function dmgCells(r) {
-    if (!r) return ['<span class="mut">まだありません</span>', '', '', '', '', '', ''];
+    if (!r) return ['<span class="mut">まだありません</span>', '', '', '', '', '', '', ''];
     const msg = [];
     if (r.big) msg.push('大きな家具が倒れた（下敷きのおそれ）');
     if (r.tv) msg.push('テレビが倒れた・落ちた');
@@ -31281,7 +31958,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       r.out.length || r.drop.length ? r.out.map(v => escH(v[0]) + ' ' + v[1] + '個').concat(r.drop.map(v => escH(v[0]) + (v[1] > 1 ? ' ' + v[1] + '個' : ''))).join('、') : '<span class="mut">なし</span>',
       dmgList(r.brk),
       dmgFixTx(r.fix),
-      r.maxA + ' gal'
+      r.maxA + ' gal',
+      (r.crk ? CRK_N[r.crk] : '<span class="mut">なし</span>') + (r.drPk > 0 ? '（変形角 1/' + Math.max(1, Math.round(1 / r.drPk)) + '）' : '')
     ];
   }
   /* まとめの表（レポートでも使う） */
@@ -31289,7 +31967,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const ks = [...DMG.res.keys()].slice(-3).sort((a, b) => FXORD.indexOf(a) - FXORD.indexOf(b));
     if (!ks.length) return '';
     const cs = ks.map(k => dmgCells(DMG.res.get(k))),
-      rows = ['危険度', '倒れた家具・物', '大きく動いた家具（10cm以上）', '落ちた物', '割れた物', '固定具', '床の最大加速度'];
+      rows = ['危険度', '倒れた家具・物', '大きく動いた家具（10cm以上）', '落ちた物', '割れた物', '固定具', '床の最大加速度', '壁のひび（層間変形角）'];
     let h = '<div class="dmgW"><table class="dmgT"><thead><tr><th></th>' + ks.map(k => '<th>' + (k ? '対策：' + FXL[k].n : '対策なし') + '</th>').join('') + '</tr></thead><tbody>';
     rows.forEach((n, i) => {
       if (i === 5 && !ks.some(k => k)) return;
