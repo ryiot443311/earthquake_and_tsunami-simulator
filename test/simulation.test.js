@@ -976,3 +976,161 @@ test('続報で増えた県の点滅：0.6秒は黄色、その後0.52秒ごと�
   assert.equal(blinkDark(b, 6900), false);
   assert.equal(blinkOn(undefined, 0), false);
 });
+
+/* ---- Version 340：警報の続報の期限 ---- */
+const eewLim = warnT => {
+  const QDAY = new Map([
+    ['142.86,38.1,24,9', Date.parse('2011-03-11T14:46+09:00')],
+    ['144.08,41.78,42,8', Date.parse('2003-09-26T04:50+09:00')]
+  ]);
+  return load(['EEW_LIM', 'eewLimAt', 'eewDayKey', 'eewLimOf', 'eewWarnOk'], { cfg: { warnT }, QDAY, Date });
+};
+test('警報の続報の期限：決まりが変わった日の前後で60・90・180秒、警報が始まる前の地震は今の決まり', () => {
+  const { eewLimAt } = eewLim(-1),
+    at = s => eewLimAt(Date.parse(s));
+  assert.equal(at('2007-10-01T08:59+09:00'), 180);
+  assert.equal(at('2007-10-01T09:00+09:00'), 60);
+  assert.equal(at('2018-03-22T11:59+09:00'), 60);
+  assert.equal(at('2018-03-22T12:00+09:00'), 90);
+  assert.equal(at('2019-07-18T11:59+09:00'), 90);
+  assert.equal(at('2019-07-18T12:00+09:00'), 180);
+  assert.equal(eewLimAt(Infinity), 180);
+});
+test('警報の続報の期限：過去の地震は当時の決まり、値を変えた地震・自分で置いた地震は今の決まり', () => {
+  const { eewLimOf } = eewLim(-1),
+    q = { lon: 142.86, lat: 38.1, depth: 24, M: 9.0, pre: 1 };
+  assert.equal(eewLimOf(q), 60);
+  assert.equal(eewLimOf(Object.assign({}, q, { pre: 0 })), 180);
+  assert.equal(eewLimOf(Object.assign({}, q, { M: 8.9 })), 180);
+  assert.equal(eewLimOf({ lon: 144.08, lat: 41.78, depth: 42, M: 8.0, pre: 1 }), 180);
+  assert.equal(eewLimOf(null), 180);
+});
+test('警報の続報の期限：0秒は最初の警報だけ、500秒はちょうど500秒まで、既定は当時の決まりまで', () => {
+  const q = { lon: 142.86, lat: 38.1, depth: 24, M: 9.0, pre: 1 },
+    ok = (w, warned, dt) => eewLim(w).eewWarnOk(q, warned, dt);
+  assert.equal(ok(0, false, 8), true);
+  assert.equal(ok(0, true, 8), false);
+  assert.equal(ok(0, false, 61), false);
+  assert.equal(ok(500, true, 500), true);
+  assert.equal(ok(500, true, 501), false);
+  assert.equal(ok(500, false, 500), true);
+  assert.equal(ok(-1, true, 60), true);
+  assert.equal(ok(-1, true, 61), false);
+  assert.equal(ok(-1, false, 61), false);
+});
+
+/* ---- Version 340：ワゴンのキャスター ---- */
+const casters = () => {
+  const m = load(['WG', 'RUG', 'IW', 'iw', 'casterStep'], { Float64Array });
+  const { WG } = m,
+    pts = [[1, 1], [1, -1], [-1, 1], [-1, -1]].flatMap(([a, b]) => [a * WG.px, 0, b * WG.pz]);
+  /* ラグの外（x=2）に立つ、質量16kg・重心0.42mのワゴン */
+  const b = { sleep: false, m: 16, im: 1 / 16, iI: [0.8, 1.6, 0.8], R: [1, 0, 0, 0, 1, 0, 0, 0, 1], v: [0, 0, 0], w: [0, 0, 0], p: [2, 0.42, 0], W: pts.map((v, i) => v + (i % 3 ? 0 : 2)) };
+  return { WG, b, o: { b, cst: { th: Float64Array.from(WG.th0), ro: new Float64Array(4) } }, step: m.casterStep };
+};
+test('ワゴンのキャスター：押された向きへ首が回り、回りきると横の抵抗が無くなる', () => {
+  const { WG, b, o, step } = casters(),
+    dt = 1 / 120;
+  for (let i = 0; i < 120; i++) {
+    b.v = [0.5, 0, 0];
+    b.w = [0, 0, 0];
+    step(o, dt, 9.8);
+  }
+  for (const t of o.cst.th) assert.ok(Math.abs(Math.sin(t)) < 1e-3 && Math.cos(t) > 0.999, String(t));
+  b.v = [0.5, 0, 0];
+  b.w = [0, 0, 0];
+  const r0 = o.cst.ro[0];
+  step(o, dt, 9.8);
+  assert.ok(Math.abs(b.v[0] - 0.5) < 1e-4);
+  assert.ok(Math.abs(o.cst.ro[0] - r0 - (0.5 * dt) / WG.r) < 1e-6);
+});
+test('ワゴンのキャスター：抵抗で速くなることはなく、真後ろへ引かれても首が回り、浮いた車輪・倒れたワゴンには効かない', () => {
+  const { b, o, step } = casters(),
+    dt = 1 / 120,
+    E = () => b.m * (b.v[0] ** 2 + b.v[2] ** 2) + b.w[0] ** 2 / 0.8 + b.w[1] ** 2 / 1.6 + b.w[2] ** 2 / 0.8;
+  b.v = [0.3, 0, -0.2];
+  for (let i = 0, e = E(); i < 60; i++) {
+    step(o, dt, 9.8);
+    b.w = [0, 0, 0];
+    assert.ok(E() <= e + 1e-9);
+    e = E();
+  }
+  o.cst.th.fill(Math.PI);
+  for (let i = 0; i < 120; i++) {
+    b.v = [0.5, 0, 0];
+    b.w = [0, 0, 0];
+    step(o, dt, 9.8);
+  }
+  for (const t of o.cst.th) assert.ok(Math.cos(t) > 0.999);
+  o.cst.th.fill(1);
+  b.v = [0.5, 0, 0];
+  b.w = [0, 0, 0];
+  b.W = b.W.map((v, i) => (i % 3 === 1 ? 0.05 : v));
+  step(o, dt, 9.8);
+  assert.deepEqual([b.v[0], o.cst.th[0]], [0.5, 1]);
+  b.R[4] = 0.2;
+  b.W = b.W.map((v, i) => (i % 3 === 1 ? 0 : v));
+  step(o, dt, 9.8);
+  assert.equal(b.v[0], 0.5);
+});
+
+/* ---- Version 341：揺れる時計・カーテン・引き出し、食器棚の扉 ---- */
+test('カーテン：静かなら動かず、揺れると動き、壁へめり込まず、やがて止まる', () => {
+  const RM = { R3: { objs: { tv: { b: { aab: [0, 0, 0, 0, 0, 0] } } } }, curt: null };
+  const { CUR, curtainStep } = load(['RW', 'CUR', 'curtainStep'], { RM });
+  const n = CUR.N + 1,
+    C = (RM.curt = { nr: n, p: new Float64Array(4 * n), v: new Float64Array(4 * n), act: false });
+  assert.equal(curtainStep(1 / 120, [0.02, -9.8, 0.02]), false);
+  let mx = 0;
+  for (let i = 0; i < 1200; i++) {
+    curtainStep(1 / 120, [4 * Math.sin(i / 20), -9.8, 3 * Math.sin(i / 25)]);
+    for (let k = 0; k < 2; k++) for (let j = 0; j < n; j++) assert.ok(C.p[k * 2 * n + j] >= -0.0121);
+    for (let q = 0; q < 4; q++) for (let j = 1; j < n; j++) assert.ok(Math.abs(C.p[q * n + j] - C.p[q * n + j - 1]) < CUR.len / CUR.N);
+    mx = Math.max(mx, ...C.p.map(Math.abs));
+  }
+  assert.ok(mx > 0.05 && mx < CUR.len, String(mx));
+  let k = 0;
+  while (curtainStep(1 / 120, [0, -9.8, 0]) && k < 2400) k++;
+  assert.ok(k < 2400);
+});
+test('壁の時計：震度4ほどの揺れでは掛かったまま止まり、とても強い揺れでは釘から外れる', () => {
+  const run = A => {
+    const F = { k: null, on: true, phi: 0, dphi: 0, dpsi: 0, ds: 0, s: 0, psi: 0 };
+    const { CLK, frameStep } = load(['RW', 'CLK', 'frameLimits', 'frameStep'], { RM: { R3: { bodies: [] } }, frameDrop: f => (f.on = false) });
+    F.k = CLK;
+    F.s = CLK.s0;
+    F.psi = -Math.asin(F.s / CLK.lb);
+    for (let i = 0; i < 2400 && F.on; i++) frameStep(F, 1 / 240, [A * Math.sin(i / 40), -9.8, A * Math.sin(i / 30)]);
+    let act = true;
+    for (let i = 0; i < 4800 && F.on && act; i++) act = frameStep(F, 1 / 240, [0, -9.8, 0]);
+    return [F.on, act];
+  };
+  assert.deepEqual(run(0.5), [true, false]);
+  assert.equal(run(12)[0], false);
+});
+test('引き出し：弱い揺れとラッチありでは開かず、強い揺れでは端までの範囲で開く', () => {
+  const run = (key, A, latch) => {
+    const FT = [0, -9.8, 0],
+      { DRW, drwStep } = load(['DRW', 'drwStep'], { FT, FXF: { latch }, feltAt: () => {}, drwShape: () => {} }),
+      D = Object.assign({ d: [0, 1].map(() => ({ s: 0, v: 0, om: 0 })) }, DRW[key]),
+      o = { f: { w: 0.65, d: 0.68, h: 1.8 }, drw: D, b: { sleep: false, p: [0, 0.9, 0], com: [0, 0.9, 0], R: [1, 0, 0, 0, 1, 0, 0, 0, 1] } };
+    for (let i = 0; i < 2400; i++) {
+      FT[D.ax] = A * Math.sin(i / 25);
+      drwStep(o, 1 / 120, [0, -9.8, 0]);
+      for (const d of D.d) assert.ok(d.s >= 0 && d.s <= D.max);
+    }
+    return Math.max(...D.d.map(d => d.om));
+  };
+  for (const k of ['fridge', 'stand']) {
+    assert.equal(run(k, 1, 0), 0);
+    assert.equal(run(k, 8, 1), 0);
+    assert.ok(run(k, 8, 0) > 0.05);
+  }
+});
+test('食器棚の扉：一度も動いていない扉でも、当たり判定の範囲が扉の位置にある', () => {
+  const o = { f: { w: 1, d: 0.4, h: 1.8 }, items: [], cavD: { lv: [[0.86, 1.29, 0.22]], sd: 0.02, bk: 0.01 }, doors: [{ sd: 1, dw: 0.48, hinge: { position: { x: 0.48, y: 1.32, z: 0.21 } } }] };
+  const { cavInit } = load(['qMat', 'bodyGeom', 'mkBody', 'stBody', 'wsMake', 'cavInit'], { BID: 1, GRAV: 9.8 });
+  cavInit(o);
+  const A = o.doors[0].b.aab;
+  assert.ok(A[0] > -0.01 && A[3] < 0.49 && A[1] < 0.86 && A[4] > 1.7 && A[2] > 0.19, Array.from(A).join());
+});

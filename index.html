@@ -3044,6 +3044,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           <div class="opt"><div class="ctl"><label for="cWarn">警報を出す基準</label><select id="cWarn"><option value="4.5">最大予測震度 5弱以上</option><option value="5">最大予測震度 5強以上</option><option value="5.5">最大予測震度 6弱以上</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cLpw">長周期地震動</label><select id="cLpw"><option value="1">階級3以上でも警報</option><option value="0">震度だけで判断</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cArea">警報の対象地域</label><select id="cArea"><option value="3.5">予測震度 4以上の地域</option><option value="4.5">予測震度 5弱以上の地域</option></select></div></div>
+          <div class="opt"><div class="ctl"><label for="cWarnT">続報の期限</label><input id="cWarnT" type="range" min="0" max="500" step="5"><output id="cWarnTo"></output></div></div>
           <div class="opt"><div class="ctl"><label for="cDeep">深さ150km超</label><select id="cDeep"><option value="1">震源・Mからは警報しない</option><option value="0">区別しない</option></select></div></div>
           <div class="opt"><div class="btns"><button id="cFake">誤報と取消報を試す</button></div></div>
         </div></details>
@@ -4673,6 +4674,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     plum: true,
     warnTh: 4.5,
     areaTh: 3.5,
+    warnT: -1 /* 警報の続報の期限（検知からの秒数、0〜500）。-1＝その地震の当時の決まり（eewLimOf） */,
     deep: true,
     mis: 'rare',
     style: 'nhk',
@@ -4704,13 +4706,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function cfgFrom(c) {
     const nc = JSON.parse(JSON.stringify(CFG0)),
       SEL = { sigma: 'cSig', grow: 'cGrow', warnTh: 'cWarn', areaTh: 'cArea', rt: 'cRt', style: 'cStyle', mag: 'cMag', mis: 'cMis', dlySea: 'cDlySea', wv: 'cWv' },
-      RNG = { bias: 'cBias', delay: 'cDelay', err: 'cErr', extra: 'cExtra' };
+      RNG = { bias: 'cBias', delay: 'cDelay', err: 'cErr', extra: 'cExtra', warnT: 'cWarnT' };
     for (const k in CFG0) {
       if (!(k in c)) continue;
       const v = k === 'sigma' ? sigmaV254(c[k]) : c[k];
       if (k === 'net') {
         if (Array.isArray(v)) nc.net = CFG0.net.map((d, i) => (typeof v[i] === 'boolean' ? v[i] : d));
       } else if (typeof v !== typeof CFG0[k]) continue;
+      else if (k === 'warnT' && !(v >= 0)) continue; /* 負の値＝当時の決まり（既定） */
       else if (SEL[k]) {
         if (optVals(SEL[k]).includes(String(v))) nc[k] = v;
       } else if (RNG[k]) {
@@ -7825,6 +7828,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     $('mo').textContent = 'M' + P.M.toFixed(1);
     $('do').textContent = P.depth === 0 ? 'ごく浅い' : P.depth + 'km';
     $('so').textContent = P.strike + '°';
+    syncWarnT();
     $('epi').innerHTML =
       (EQS.length > 1 ? '<b style="color:var(--warn)">' + QNUM[selQ] + '</b> ' : '') +
       '震源：<b>' +
@@ -7915,7 +7919,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     lockRun();
   }
   /* 地震発生中は、実行中のシミュレーションに反映されない設定（震源・計算・速報の設定）を動かせないようにする。表示の設定は変更可 */
-  const RUN_LOCK = ['m', 'd', 's', 'ty', 'cDip', 'cRup', 'cSig', 'cBias', 'cArc', 'cDelay', 'cDlySea', 'cGrow', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cDeep', 'cMis', 'cMag', 'cTsu', 'cExtra', 'cSeed', 'cSeedRs', 'cPreset'];
+  const RUN_LOCK = ['m', 'd', 's', 'ty', 'cDip', 'cRup', 'cSig', 'cBias', 'cArc', 'cDelay', 'cDlySea', 'cGrow', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cWarnT', 'cDeep', 'cMis', 'cMag', 'cTsu', 'cExtra', 'cSeed', 'cSeedRs', 'cPreset'];
   function lockRun() {
     const run = !!(sim && sim.running),
       tip = run ? '地震発生中は変更できません' : '';
@@ -8075,6 +8079,46 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     ['小笠原 深発 2015年 M8.1', { lon: 140.68, lat: 27.86, depth: 680, M: 8.1, mw: 7.9, strike: 190, type: 'intra' }],
     ['千葉県東方沖 2024年 M5.3', { lon: 140.55, lat: 35.435, depth: 31, M: 5.3, mw: 5.2, strike: 255, type: 'inter', dip: 23 }]
   ];
+  /* ---- 警報の続報の期限（Version 340） ----
+     気象庁は、警報の発表・更新を地震の検知から決まった秒数までとしている（その後は予報だけを続け、警報の対象地域は増やさない）。
+     2007年10月1日の一般向けの開始から60秒（緊急地震速報評価・改善検討会 技術部会 第4回 資料）、2018年3月22日12時から90秒（同検討会 第11回 資料5）、
+     2019年7月18日12時から180秒（気象庁「緊急地震速報（警報）の発表時間の延長について」2019年5月31日）。
+     既定（cfg.warnT＝-1）は、過去の地震はその発生日の決まり、それ以外（想定・自分で置いた地震・直近の地震）は今の決まり。
+     一般向けの警報が始まる前の地震（2003年十勝沖など）は当時の決まりが無いので、今の決まりで出す */
+  const EEW_LIM = [
+    ['2007-10-01T09:00+09:00', 60],
+    ['2018-03-22T12:00+09:00', 90],
+    ['2019-07-18T12:00+09:00', 180]
+  ];
+  function eewLimAt(ms) {
+    let r = null;
+    for (const [d, v] of EEW_LIM) if (ms >= Date.parse(d)) r = v;
+    return r == null ? EEW_LIM[EEW_LIM.length - 1][1] : r;
+  }
+  /* 地震 q の当時の決まり。日付は、過去の地震の一覧（QDAY）と震央・深さ・Mが同じかで引く（共有リンクで開いた地震・古いリンクでも同じになる） */
+  const eewDayKey = q => [q.lon, q.lat, q.depth, q.M].join();
+  function eewLimOf(q) {
+    const d = q && q.pre ? QDAY.get(eewDayKey(q)) : null;
+    return eewLimAt(d == null ? Infinity : d);
+  }
+  /* 検知から dt 秒の報で、警報（warned＝もう警報が出ているなら続報）を出してよいか。
+     期限を設定で短くしても、最初の警報は当時の決まりの間は出す（短くなるのは対象地域を増やす続報）。長くしたときは最初の警報もその秒数まで */
+  function eewWarnOk(q, warned, dt) {
+    const lim0 = eewLimOf(q),
+      lim = cfg.warnT < 0 ? lim0 : cfg.warnT;
+    return dt <= (warned ? lim : Math.max(lim, lim0)) + 1e-6;
+  }
+  /* 過去の地震の発生時刻（ミリ秒）。緊急地震速報の当時の決まり（eewLimOf）に使う。鍵は eewDayKey */
+  const QDAY = new Map();
+  [
+    [2, '2011-03-11T14:46+09:00'],
+    [3, '2024-01-01T16:10+09:00'],
+    [4, '2016-04-16T01:25+09:00'],
+    [5, '2003-09-26T04:50+09:00'],
+    [6, '2022-03-16T23:36+09:00'],
+    [7, '2015-05-30T20:23+09:00'],
+    [8, '2024-03-01T05:43+09:00']
+  ].forEach(([i, d]) => QDAY.set(eewDayKey(PRESETS[i][1]), Date.parse(d)));
   /* 一覧の1行。名前の最後の「 2011年 M9.0」「 想定 M7.3」や「（…）」は右に寄せる。ts＝津波の印。「この震源での予想」と実際の津波の計算の両方で津波注意報以上になるもの（15件を計算して確かめた。
      熊本は推定震央のずれで有明・八代海に津波注意報が出ることがあるが、津波は起きないので付けない） */
   function pastRow(n, ts) {
@@ -8177,7 +8221,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       '2022-03-16T23:34:27+09:00' /* 最初の地震の発生時刻（室内の昼・夜に使う） */
     ]
   ];
-  SCEN.forEach(([, list]) => fixRate(list));
+  SCEN.forEach(([, list, at]) => {
+    fixRate(list);
+    if (at) for (const p of list) QDAY.set(eewDayKey(p), Date.parse(at) + p.dt * 1000);
+  });
   $('pastSum').textContent = PRESETS.length + SCEN.length + '件';
   /* 津波の印（津波注意報以上が見込まれるシナリオ） */
   const SCEN_TS = /^(南海トラフ|東日本大震災|能登半島地震|福島県沖)/;
@@ -8462,7 +8509,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 339;
+  const APP_VERSION = 341;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -14138,8 +14185,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     dirty = true;
   }
 
-  /* 警報の発表・続報は、地震の検知から180秒まで（気象庁 2019年7月18日から。それまでは90秒）。その後は予報だけを続け、警報の対象地域は増やさない（Version 339） */
-  const EEW_WARN_T = 180;
   function eewTick(e, t) {
     const s = sim;
     if (s.fake && e.reports.length && !s.canceled && t >= e.firstDet + e.dly + 7) {
@@ -14191,7 +14236,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (s.infoShown && !e.infoDone) newPhase();
     const added = [];
     let warnNow = e.warn;
-    const warnOk = t - e.firstDet <= EEW_WARN_T;
+    const warnOk = eewWarnOk(e.q, e.warn, t - e.firstDet);
     const hit = o => o.v >= cfg.warnTh || (cfg.lpw && o.lp >= 3);
     if (warnOk && !e.warn && (maxP >= cfg.warnTh || (cfg.lpw && maxLp >= 3)) && est.nDet >= 2) warnNow = true;
     /* 警報の続報は「まだ警報が出ていない地域で新たに基準以上が予測された」ときだけ。そのとき予測震度4以上（または長周期階級3以上）の地域をまとめて追加 */
@@ -23047,7 +23092,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     ].forEach((m, i) => put(new THREE.Mesh(ynGeo, m), 0.0 + i * 0.085, y2 + 0.0425 + 0.0005, 0.12, { half: [0.036, 0.0425, 0.036], cyl: [0.036, 0.0425], m: 0.2, frag: 3.4 }));
     return g;
   }
-  function buildFridge(f) {
+  function buildFridge(f, o) {
     /* ステンレス調の冷蔵庫：本体（角を丸く）、上の扉・野菜室・冷凍室、取っ手、下の通気口、扉のすき間 */
     const g = new THREE.Group(),
       bt = brushedTex(),
@@ -23060,60 +23105,418 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     g.add(rbox(w, f.h, f.d - 0.03, 0.015, side, 0, f.h / 2, -0.015));
     g.add(box(w - 0.012, f.h - 0.09, 0.004, dark, 0, 0.045 + (f.h - 0.09) / 2 + 0.03, hd - 0.031));
     g.add(box(w - 0.06, 0.05, 0.01, dark, 0, 0.035, hd - 0.03));
-    [[0.99, 1.79], [0.555, 0.98], [0.085, 0.545]].forEach(([a, b]) => g.add(rbox(w - 0.006, b - a, 0.03, 0.008, door, 0, (a + b) / 2, hd - 0.015)));
+    const fr = ([a, b]) => rbox(w - 0.006, b - a, 0.03, 0.008, door, 0, (a + b) / 2, hd - 0.015),
+      hdl = y => rbox(0.36, 0.022, 0.024, 0.009, hm, 0, y, hd + 0.02);
+    g.add(fr([0.99, 1.79]));
     g.add(rbox(0.022, 0.35, 0.024, 0.009, hm, w / 2 - 0.06, 1.375, hd + 0.02));
-    g.add(rbox(0.36, 0.022, 0.024, 0.009, hm, 0, 0.95, hd + 0.02));
-    g.add(rbox(0.36, 0.022, 0.024, 0.009, hm, 0, 0.515, hd + 0.02));
+    /* 野菜室と冷凍室は引き出し（DRW）。前板・取っ手と、開いたときだけ描く中のかご・食品 */
+    {
+      const dm = mat(0xffffff, { map: drwTex(), roughness: 0.55 }),
+        bx = (c, W, H, D, x, y, z) => drwPart(new THREE.BoxGeometry(W, H, D), c, x, y, z, dm),
+        sp = (c, R, x, y, z, k) => drwPart(new THREE.SphereGeometry(R, 12, 8).scale(1, k || 1, 1), c, x, y, z, dm),
+        /* かご：底・左右・奥・前の低い板（上は開いている） */
+        bin = (y0, H) => [bx(0, 0.54, 0.008, 0.34, 0, y0, hd - 0.2), bx(0, 0.008, H, 0.34, -0.27, y0 + H / 2, hd - 0.2), bx(0, 0.008, H, 0.34, 0.27, y0 + H / 2, hd - 0.2), bx(0, 0.54, H, 0.008, 0, y0 + H / 2, hd - 0.37), bx(0, 0.54, H, 0.008, 0, y0 + H / 2, hd - 0.032)],
+        L = [
+          bin(0.59, 0.24).concat([sp(1, 0.085, -0.15, 0.68, hd - 0.13, 0.9), sp(7, 0.075, 0.03, 0.67, hd - 0.12, 0.85), bx(2, 0.035, 0.035, 0.2, 0.15, 0.66, hd - 0.16), bx(2, 0.035, 0.035, 0.19, 0.2, 0.66, hd - 0.15), sp(3, 0.045, -0.02, 0.76, hd - 0.2), sp(3, 0.043, 0.08, 0.755, hd - 0.23), bx(12, 0.09, 0.2, 0.09, -0.19, 0.7, hd - 0.28), bx(10, 0.16, 0.06, 0.1, 0.16, 0.76, hd - 0.27)]),
+          bin(0.13, 0.26).concat([bx(5, 0.2, 0.2, 0.05, -0.14, 0.25, hd - 0.09), bx(6, 0.2, 0.19, 0.05, -0.14, 0.245, hd - 0.15), bx(4, 0.2, 0.21, 0.05, -0.14, 0.255, hd - 0.21), bx(10, 0.2, 0.18, 0.06, 0.11, 0.24, hd - 0.1), bx(12, 0.2, 0.2, 0.06, 0.11, 0.25, hd - 0.17), bx(14, 0.42, 0.1, 0.1, 0, 0.2, hd - 0.3)])
+        ];
+      for (const m of drwMake(o, 'fridge', [slideSet(door, [[fr([0.555, 0.98])], [fr([0.085, 0.545])]], 2, true), slideSet(hm, [[hdl(0.95)], [hdl(0.515)]], 2, true)], slideSet(dm, L, 2, !RM.lowP))) g.add(m);
+    }
     /* 操作パネル（小さな表示） */
     g.add(box(0.07, 0.025, 0.002, pwLed(mat(0x1e2a30, { emissive: 0x0b3a2a, roughness: 0.3 })), -w / 2 + 0.09, 1.66, hd + 0.001));
     return g;
   }
-  /* キャスター付きワゴン（Version 333）：白い金属の細い柱4本、メッシュ棚3段（かご・缶・袋は飾り）、首振りキャスター4つ */
-  function buildWagon(f) {
+  /* キャスター付きワゴン（Version 333、造形と動きは Version 340）：鋼の細い柱4本、針金のかご3段、押し手、首振りキャスター4つ（casterStep）。
+     中身16個は棚の本・皿と同じく1つずつの剛体（stepItems）で、かごの縁を越えるとこぼれ落ちる。
+     動かない部分は材質ごとにまとめ、キャスターは2つ（金具・車輪）、中身は1枚の画像の1つの材質にまとめて描く */
+  const WG = { y: [0.115, 0.445, 0.752], rim: 0.055, px: 0.166, pz: 0.216, trail: 0.022, r: 0.025, sw: 0.09, rug: 0.06, fT: 0.13, fZ: 0.06, th0: [0.5, 2.7, -1.1, 3.6] };
+  function wagonAtlas() {
+    return cvTex('wagon', 512, 512, g => {
+      const F = (c, x, y, w, h) => {
+          g.fillStyle = c;
+          g.fillRect(x, y, w, h);
+        },
+        T = (s, x, y, px, c) => {
+          g.fillStyle = c;
+          g.font = 'bold ' + px + 'px sans-serif';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(s, x, y);
+        },
+        dot = (x, y, r, c) => {
+          g.fillStyle = c;
+          g.beginPath();
+          g.arc(x, y, r, 0, Math.PI * 2);
+          g.fill();
+        };
+      /* 缶（128×64、上下の巻き締めの銀の帯）×3 */
+      [['#b5382b', '#f3e6c8', 'トマト'], ['#d9a92f', '#5b3d12', 'コーン'], ['#2f6690', '#eef3f6', 'ツナ']].forEach(([c, k, s], i) => {
+        const x = i * 128;
+        F(c, x, 0, 128, 64);
+        F('#c9ccd0', x, 0, 128, 5);
+        F('#c9ccd0', x, 59, 128, 5);
+        F(k, x, 14, 128, 2);
+        F(k, x, 48, 128, 2);
+        T(s, x + 34, 32, 17, k);
+        T(s, x + 98, 32, 17, k);
+      });
+      /* 陶器の保存びん（木のふた）×2 */
+      ['コーヒー', 'さとう'].forEach((s, i) => {
+        const x = i * 128;
+        F('#efece4', x, 64, 128, 64);
+        F('#a87c4c', x, 64, 128, 13);
+        F('#8a6238', x, 76, 128, 1.5);
+        T(s, x + 34, 102, 13, '#4a4640');
+        T(s, x + 98, 102, 13, '#4a4640');
+      });
+      /* 調味料の小びん×2（赤いふた・緑のふた） */
+      [['#b8392c', '#8c3b1c'], ['#3f7a45', '#6b7a3a']].forEach(([c, b], i) => {
+        const x = 256 + i * 64;
+        F(b, x, 64, 64, 64);
+        F(c, x, 64, 64, 17);
+        F('#f4efe2', x, 88, 64, 26);
+        F(c, x, 99, 64, 3);
+      });
+      /* しょうゆ・油のびん（128×128） */
+      F('#2a1510', 0, 128, 64, 128);
+      F('#b3261e', 0, 128, 64, 15);
+      F('#f1e8d2', 0, 190, 64, 42);
+      T('しょうゆ', 32, 211, 13, '#7c1f16');
+      F('#d9b23c', 64, 128, 64, 128);
+      F('#d8d5cc', 64, 128, 64, 15);
+      F('#fbf6e6', 64, 188, 64, 46);
+      F('#5d8a3a', 64, 188, 64, 6);
+      T('食用油', 96, 214, 15, '#5a4a14');
+      /* お茶の2Lボトル：茶色の中身・緑のラベル・白いふた・胴のくびれ */
+      F('#7a5a1e', 128, 128, 128, 128);
+      F('#e9ebe6', 128, 128, 128, 8);
+      F('#3c7a3e', 128, 160, 128, 46);
+      F('#e8efe0', 128, 164, 128, 2);
+      F('#e8efe0', 128, 200, 128, 2);
+      T('緑茶', 160, 183, 22, '#f2f6ea');
+      T('緑茶', 224, 183, 22, '#f2f6ea');
+      for (let y = 212; y < 252; y += 9) F('rgba(40,26,4,0.35)', 128, y, 128, 2);
+      /* 箱：シリアル・パスタ（正面96×128・側面48×128） */
+      [['#e6d9b8', '#a4552a', 'シリアル'], ['#27496b', '#f0dba0', 'パスタ']].forEach(([c, k, s], i) => {
+        const x = 256 + i * 0,
+          y = 128 + i * 128;
+        F(c, x, y, 144, 128);
+        F(k, x, y + 16, 96, 26);
+        T(s, x + 48, y + 30, 19, c);
+        if (i) for (let q = 0; q < 9; q++) F('#e9c46a', x + 20 + q * 7, y + 56, 3, 58);
+        else for (let q = 0; q < 26; q++) dot(x + 16 + texHash(q, 1, 51) * 64, y + 62 + texHash(q, 2, 51) * 50, 5, q % 3 ? '#c98b3c' : '#a4552a');
+        F('rgba(0,0,0,0.12)', x + 96, y, 48, 128);
+        for (let q = 0; q < 6; q++) F(k, x + 104, y + 24 + q * 9, 32 - (q % 3) * 6, 2);
+      });
+      /* ティッシュの箱（上面64×128・側面） */
+      F('#cfdde2', 0, 256, 96, 128);
+      F('#b4c8d0', 96, 256, 32, 128);
+      g.fillStyle = '#f8f8f6';
+      g.beginPath();
+      g.ellipse(48, 320, 15, 42, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#8fa9b4';
+      g.lineWidth = 2;
+      g.strokeRect(8, 264, 80, 112);
+      /* 保存容器（半透明の白・青いふた） */
+      F('#dfe5e6', 128, 256, 64, 64);
+      F('#4f86a8', 128, 256, 64, 13);
+      F('#4f86a8', 128, 320, 64, 64);
+      F('#6b9cba', 134, 326, 52, 52);
+    });
+  }
+  /* 形の uv（0〜1）を、画像（512×512）の四角 [x, y, 幅, 高さ] へ */
+  function uvRect(geo, r) {
+    const U = geo.attributes.uv;
+    for (let i = 0; i < U.count; i++) U.setXY(i, (r[0] + 0.5 + U.getX(i) * (r[2] - 1)) / 512, 1 - (r[1] + 0.5 + (1 - U.getY(i)) * (r[3] - 1)) / 512);
+    return geo;
+  }
+  function buildWagon(f, o) {
     const g = new THREE.Group(),
-      steel = mat(0xe9eaec, { roughness: 0.35, metalness: 0.55 }),
-      dark = mat(0x2a2b2e, { roughness: 0.6 }),
+      low = RM.lowP,
+      steel = mat(0xd3d5d8, { roughness: 0.3, metalness: 0.62 }),
+      dark = mat(0x232427, { roughness: 0.65 }),
       hw = f.w / 2,
-      hd = f.d / 2;
+      hd = f.d / 2,
+      UP = new THREE.Vector3(0, 1, 0),
+      cyl = (r, n) => new THREE.CylinderGeometry(r, r, 1, n, 1, true);
+    /* 2点を結ぶ丸棒 */
+    const rod = (geo, a, b, cast) => {
+      const A = new THREE.Vector3(...a),
+        d = new THREE.Vector3(...b).sub(A),
+        m = new THREE.Mesh(geo, steel);
+      m.scale.y = d.length();
+      m.position.copy(A).addScaledVector(d, 0.5);
+      m.quaternion.setFromUnitVectors(UP, d.normalize());
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      g.add(m);
+    };
+    const post = cyl(0.0085, 10),
+      bar = cyl(0.0042, 6),
+      wire = cyl(0.0016, 4),
+      cap = new THREE.CylinderGeometry(0.0098, 0.0098, 0.014, 10);
     for (const a of [-1, 1])
       for (const b of [-1, 1]) {
-        const x = a * (hw - 0.015),
-          z = b * (hd - 0.015);
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, f.h - 0.07, 10), steel);
-        p.position.set(x, 0.07 + (f.h - 0.07) / 2, z);
-        p.castShadow = true;
-        g.add(p);
-        /* キャスター：金具と車輪（向きは少しずつ違う） */
-        const cx = a * (hw - 0.035),
-          cz = b * (hd - 0.035);
-        const fork = box(0.026, 0.03, 0.03, steel, cx, 0.055, cz);
-        fork.rotation.y = 0.3 * a * b;
-        g.add(fork);
-        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.018, 14), dark);
-        wh.rotation.z = Math.PI / 2;
-        wh.rotation.y = 0.3 * a * b;
-        wh.position.set(cx, 0.025, cz);
-        wh.castShadow = true;
-        g.add(wh);
+        /* 押し手の側（z の＋）の柱は、上で押し手につながる */
+        rod(post, [a * WG.px, 0.07, b * WG.pz], [a * WG.px, b > 0 ? 0.85 : 0.815, b * WG.pz], true);
+        const m = new THREE.Mesh(cap, dark);
+        m.position.set(a * WG.px, b > 0 ? 0.85 : 0.82, b * WG.pz);
+        m.castShadow = true;
+        g.add(m);
       }
-    const mesh = mat(0xd8dadd, { roughness: 0.4, metalness: 0.4 });
-    for (const y of [0.12, 0.46, f.h - 0.01]) {
-      g.add(box(f.w - 0.01, 0.012, f.d - 0.01, mesh, 0, y, 0));
-      for (const b of [-1, 1]) g.add(box(f.w - 0.01, 0.025, 0.006, steel, 0, y + 0.012, b * (hd - 0.005)));
+    /* 押し手：横の棒と、握りの黒い筒 */
+    rod(cyl(0.0075, 8), [-WG.px, 0.85, WG.pz], [WG.px, 0.85, WG.pz], true);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.2, 10), dark);
+    grip.rotation.z = Math.PI / 2;
+    grip.position.set(0, 0.85, WG.pz);
+    grip.castShadow = true;
+    g.add(grip);
+    /* 針金のかご：底と両側をU字に通る針金、両端の縦の針金、上下の枠の棒 */
+    const X = hw - 0.012,
+      Z = hd - 0.012,
+      nz = low ? 13 : 19,
+      nx = low ? 5 : 7;
+    for (const y of WG.y) {
+      const t = y + WG.rim,
+        yb = y - 0.0022;
+      for (const h of [t, y + 0.002]) {
+        for (const s of [-1, 1]) {
+          rod(bar, [-X, h, s * Z], [X, h, s * Z], true);
+          rod(bar, [s * X, h, -Z], [s * X, h, Z], true);
+        }
+      }
+      for (let k = 1; k < nz; k++) {
+        const z = -Z + (2 * Z * k) / nz;
+        rod(wire, [-X, yb, z], [X, yb, z], !low);
+        for (const s of [-1, 1]) rod(wire, [s * X, yb, z], [s * X, t, z], !low);
+      }
+      for (let k = 1; k < nx; k++) {
+        const x = -X + (2 * X * k) / nx;
+        for (const s of [-1, 1]) rod(wire, [x, yb, s * Z], [x, t, s * Z], !low);
+      }
+      /* 底を支える太い棒 */
+      for (const x of [-0.08, 0.08]) rod(bar, [x, yb - 0.005, -Z], [x, yb - 0.005, Z], true);
     }
-    /* 飾り：上段にかご、中段に缶3つ、下段に袋 */
-    g.add(rbox(0.28, 0.12, 0.34, 0.01, mat(0xb58a55, { roughness: 0.9 }), 0, f.h + 0.055, 0));
-    const can = new THREE.CylinderGeometry(0.045, 0.045, 0.13, 16);
-    [[0xc0392b, -0.09], [0xe0c050, 0], [0x2e6da4, 0.09]].forEach(([c, z]) => {
-      const m = new THREE.Mesh(can, mat(c, { roughness: 0.4, metalness: 0.3 }));
-      m.position.set(0.04, 0.535, z);
-      m.castShadow = true;
-      g.add(m);
-    });
-    g.add(rbox(0.3, 0.16, 0.36, 0.03, mat(0xe8e0cc, { roughness: 1 }), 0, 0.21, 0));
+    /* キャスター：回る座金・フォーク（車輪は首の軸より trail だけ後ろ）・車輪（ゴムの輪と、回るのが見える六角のハブ）。原点＝首の軸の床面 */
+    const L = WG.trail,
+      R = WG.r,
+      at = (geo, x, y, z, rx, rz) => {
+        if (rx) geo.rotateX(rx);
+        if (rz) geo.rotateZ(rz);
+        return geo.translate(x, y, z);
+      },
+      arm = s => at(new THREE.BoxGeometry(0.016, 0.044, 0.0025), -L * 0.55, 0.043, s * 0.0125, 0, -0.42),
+      fork = [at(new THREE.CylinderGeometry(0.0155, 0.0155, 0.006, 10), 0, 0.068, 0), at(new THREE.BoxGeometry(0.03, 0.004, 0.0275), -0.005, 0.063, 0), arm(-1), arm(1)],
+      hub = [at(new THREE.CylinderGeometry(0.0125, 0.0125, 0.0215, 6), 0, 0, 0, Math.PI / 2)],
+      tire = [at(new THREE.CylinderGeometry(R, R, 0.015, low ? 12 : 16), 0, 0, 0, Math.PI / 2)];
+    o.cst = {
+      th: new Float64Array(4),
+      ro: new Float64Array(4),
+      P: [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [a * WG.px, b * WG.pz]),
+      /* 黒い方には、首と一緒に回るストッパーのペダルも入れる */
+      sets: [casterSet(steel, fork, hub), casterSet(dark, [at(new THREE.BoxGeometry(0.02, 0.004, 0.017), -L - 0.024, 0.052, 0, 0, 0.35), at(new THREE.BoxGeometry(0.004, 0.012, 0.012), -L - 0.013, 0.05, 0)], tire)],
+      k: NaN
+    };
+    o.dyn = o.cst.sets.map(s => s.mesh);
+    for (const m of o.dyn) g.add(m);
+    casterReset(o);
+    casterDraw(o);
+    for (const m of o.dyn) {
+      m.geometry.computeBoundingSphere();
+      m.geometry.boundingSphere.radius += 0.05; /* 首が回っても範囲からはみ出さないように */
+    }
+    /* 中身。画像は wagonAtlas の1枚 */
+    const im = mat(0xffffff, { map: wagonAtlas(), roughness: 0.5 }),
+      seg = low ? 8 : 12,
+      gc = {};
+    o.cavD = { bask: 1, sd: 0.012, lv: WG.y.map((y, i) => [y, i < 2 ? WG.y[i + 1] - 0.012 : 1.6, hd]) };
+    o.items = [];
+    const put = (L0, mesh, x, z, y, it) => {
+      mesh.position.set(x, WG.y[L0] + y + 0.0005, z);
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      o.items.push(Object.assign({ mesh, home: mesh.position.clone(), homeQ: mesh.quaternion.clone(), mu: 0.35 }, it));
+    };
+    /* 回転体（prof＝[半径, 高さ]、底から上へ）と、箱（面ごとの画像の四角：左右・天地・前後） */
+    const rot = (L0, key, prof, r, x, z, y0, it) => {
+      const H = prof[prof.length - 1][1],
+        R0 = Math.max(...prof.map(p => p[0]));
+      const geo = gc[key] || (gc[key] = uvRect(latheGeo(prof, seg, H), r).translate(0, -H / 2, 0));
+      geo.computeBoundingSphere();
+      put(L0, new THREE.Mesh(geo, im), x, z, y0 + H / 2, Object.assign({ half: [R0, H / 2, R0], cyl: [R0, H / 2] }, it));
+    };
+    const bx = (L0, h, rs, x, z, it) => {
+      const geo = new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2),
+        U = geo.attributes.uv;
+      for (let i = 0; i < 24; i++) {
+        const r = rs[i >> 3];
+        U.setXY(i, (r[0] + 1 + U.getX(i) * (r[2] - 2)) / 512, 1 - (r[1] + 1 + (1 - U.getY(i)) * (r[3] - 2)) / 512);
+      }
+      put(L0, new THREE.Mesh(geo, im), x, z, h[1], Object.assign({ half: h }, it));
+    };
+    const can = [[0, 0], [0.0365, 0], [0.0375, 0.003], [0.0375, 0.107], [0.0365, 0.11], [0, 0.11]],
+      jar = [[0, 0], [0.043, 0], [0.045, 0.006], [0.045, 0.088], [0.0465, 0.09], [0.0465, 0.108], [0, 0.11]],
+      spice = [[0, 0], [0.0215, 0], [0.0215, 0.066], [0.018, 0.072], [0.018, 0.095], [0, 0.0955]],
+      btl = [[0, 0], [0.031, 0], [0.032, 0.005], [0.032, 0.125], [0.013, 0.168], [0.0145, 0.185], [0.0145, 0.21], [0, 0.2105]],
+      tea = [[0, 0], [0.042, 0], [0.045, 0.008], [0.045, 0.225], [0.017, 0.283], [0.0165, 0.302], [0, 0.303]];
+    /* 上段：ティッシュ・保存びん・調味料 */
+    bx(2, [0.056, 0.0275, 0.114], [[96, 256, 32, 128], [0, 256, 96, 128], [96, 256, 32, 128]], -0.098, -0.082, { m: 0.2, mu: 0.4 });
+    rot(2, 'j0', jar, [0, 64, 128, 64], 0.02, -0.145, 0, { m: 0.45, frag: 3.4 });
+    rot(2, 'j1', jar, [128, 64, 128, 64], 0.112, -0.132, 0, { m: 0.5, frag: 3.4 });
+    rot(2, 'b0', btl, [0, 128, 64, 128], 0.118, 0.03, 0, { m: 0.42, frag: 3.2, liq: [0x210c04, 0.88, 2.6e-4] });
+    rot(2, 'b1', btl, [64, 128, 64, 128], 0.118, 0.118, 0, { m: 0.4, frag: 3.2, liq: [0xc79a2c, 0.42, 2.6e-4] });
+    rot(2, 's0', spice, [256, 64, 64, 64], 0.02, 0.15, 0, { m: 0.12, frag: 3.0 });
+    rot(2, 's1', spice, [320, 64, 64, 64], -0.045, 0.152, 0, { m: 0.12, frag: 3.0 });
+    /* 中段：缶（1つは重ねる）・シリアルとパスタの箱 */
+    rot(1, 'c0', can, [0, 0, 128, 64], -0.105, -0.155, 0, { m: 0.45 });
+    rot(1, 'c1', can, [128, 0, 128, 64], -0.02, -0.158, 0, { m: 0.45 });
+    rot(1, 'c2', can, [256, 0, 128, 64], -0.1, -0.07, 0, { m: 0.45 });
+    rot(1, 'c0', can, [0, 0, 128, 64], -0.104, -0.153, 0.1102, { m: 0.45 });
+    const cr = y => [[352, y, 48, 128], [352, y, 48, 24], [256, y, 96, 128]];
+    bx(1, [0.082, 0.115, 0.032], cr(128), -0.03, 0.158, { m: 0.38, mu: 0.4 });
+    bx(1, [0.082, 0.105, 0.028], cr(256), -0.03, 0.09, { m: 0.55, mu: 0.4 });
+    /* 下段：お茶の2Lボトル2本・保存容器 */
+    rot(0, 't', tea, [128, 128, 128, 128], -0.1, -0.15, 0, { m: 2.05 });
+    rot(0, 't', tea, [128, 128, 128, 128], 0.0, -0.152, 0, { m: 2.05 });
+    bx(0, [0.115, 0.07, 0.085], [[128, 256, 64, 64], [128, 320, 64, 64], [128, 256, 64, 64]], -0.02, 0.105, { m: 1.4 });
+    o.batCast = !low;
     return g;
   }
-  function buildStand(f) {
+  /* ---- 首振りキャスター（Version 340） ----
+     車輪は首の軸より trail だけ後ろにあるので、押された向きへ首が回る：軸が動いた道のりを s とすると、進む向きとのずれ δ は
+     tan(δ/2) が e^(−s/trail) 倍になる（引きずられる車輪の式の解）。真後ろへ引かれたときは、いったん首が180度回るまで動きが曲がる。
+     首が回りきるまでは車輪が横にこすれるので、車輪の横向きにだけ余分な摩擦 WG.sw（推定）がかかり、ワゴンは進む向きがぶれたり回ったりする。
+     ラグの上は毛足で転がりにくい（WG.rug、推定）。転がりの抵抗そのものは FURN の mu */
+  function casterStep(o, dt, ge) {
+    const b = o.b,
+      C = o.cst,
+      R = b.R;
+    if (b.sleep || R[4] < 0.9) return;
+    const N = Math.max(0, ge) * b.m * 0.25 * dt,
+      v = b.v,
+      w = b.w,
+      p = b.p,
+      n0 = b.W.length - 12;
+    for (let i = 0; i < 4; i++) {
+      const wx = b.W[n0 + i * 3],
+        wy = b.W[n0 + i * 3 + 1],
+        wz = b.W[n0 + i * 3 + 2];
+      C.th[i] -= w[1] * dt;
+      if (wy > 0.004) continue;
+      const rx = wx - p[0],
+        ry = wy - p[1],
+        rz = wz - p[2],
+        ux = v[0] + w[1] * rz - w[2] * ry,
+        uz = v[2] + w[0] * ry - w[1] * rx,
+        U = Math.sqrt(ux * ux + uz * uz);
+      if (U < 1e-4) continue;
+      /* 軸の速度を、ワゴンから見た向きにする */
+      const lx = R[0] * ux + R[6] * uz,
+        lz = R[2] * ux + R[8] * uz,
+        fu = Math.atan2(-lz, lx);
+      let d = C.th[i] - fu;
+      d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+      if (Math.abs(d) > 3.12) d = d < 0 ? -3.12 : 3.12;
+      const sd = Math.sin(d);
+      C.ro[i] += (U * Math.cos(d) * dt) / WG.r;
+      C.th[i] = fu + 2 * Math.atan(Math.tan(d / 2) * Math.exp((-U * dt) / WG.trail));
+      /* 車輪の横向きの速さ −U·sin δ を打ち消す向きの摩擦（1輪が受け持つ質量で止まる分まで）。向きは車輪の横 (sin θ', cos θ')＝世界での fu+d の横 */
+      const un = -U * sd,
+        a = Math.atan2(-uz, ux) + d,
+        nx = -Math.sin(a),
+        nz = -Math.cos(a),
+        lim = WG.sw * N,
+        J = Math.max(-lim, Math.min(lim, un * b.m * 0.25));
+      let jx = -J * nx,
+        jz = -J * nz;
+      if (wx > RUG[0] && wx < RUG[1] && wz > RUG[2] && wz < RUG[3]) {
+        const q = Math.min(WG.rug * N, U * b.m * 0.25) / U;
+        jx -= ux * q;
+        jz -= uz * q;
+      }
+      v[0] += jx * b.im;
+      v[2] += jz * b.im;
+      iw(b, ry * jz, rz * jx - rx * jz, -ry * jx);
+      w[0] += IW[0];
+      w[1] += IW[1];
+      w[2] += IW[2];
+    }
+  }
+  function casterReset(o) {
+    o.cst.th.set(WG.th0);
+    o.cst.ro.fill(0);
+  }
+  /* 4輪分の頂点を1つの形にまとめる。A＝首と一緒に回る部品、B＝車輪と一緒に転がる部品 */
+  function casterSet(mt, A, B) {
+    const flat = L => {
+        const G = L.map(q => (q.index ? q.toNonIndexed() : q)),
+          cat = k => Float32Array.from(G.flatMap(q => Array.from(q.attributes[k].array)));
+        return { p: cat('position'), n: cat('normal'), u: cat('uv') };
+      },
+      a = flat(A),
+      b = flat(B),
+      nn = a.p.length + b.p.length,
+      geo = new (bufGeoC())(),
+      BA = bufAttrC();
+    geo.setAttribute('position', new BA(new Float32Array(nn * 4), 3));
+    geo.setAttribute('normal', new BA(new Float32Array(nn * 4), 3));
+    const U = new Float32Array(((nn / 3) * 2) * 4);
+    for (let i = 0; i < 4; i++) {
+      U.set(a.u, i * (nn / 3) * 2);
+      U.set(b.u, i * (nn / 3) * 2 + a.u.length);
+    }
+    geo.setAttribute('uv', new BA(U, 2));
+    const mesh = new THREE.Mesh(geo, mt);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return { mesh, a, b, nn };
+  }
+  /* キャスターの向き・転がりを頂点に反映する（動いたときだけ） */
+  function casterDraw(o) {
+    const C = o.cst,
+      k = C.th.reduce((a, v, i) => a + v * (i + 1) + C.ro[i] * (i + 5), 0);
+    if (Math.abs(k - C.k) < 0.002) return;
+    C.k = k;
+    const E = new Float64Array(16);
+    for (const S of C.sets) {
+      const G = S.mesh.geometry.attributes,
+        P = G.position.array,
+        N = G.normal.array;
+      for (let i = 0; i < 4; i++) {
+        const c = Math.cos(C.th[i]),
+          s = Math.sin(C.th[i]),
+          q = Math.cos(C.ro[i]),
+          t = -Math.sin(C.ro[i]),
+          [x, z] = C.P[i],
+          o0 = i * S.nn;
+        /* 縦の軸まわりに th */
+        E[0] = c;
+        E[2] = -s;
+        E[5] = 1;
+        E[8] = s;
+        E[10] = c;
+        E[1] = E[4] = E[6] = E[9] = 0;
+        E[12] = x;
+        E[13] = 0;
+        E[14] = z;
+        xfVerts(E, S.a.p, S.a.n, P, N, o0, S.a.p.length);
+        /* 車輪：車軸（z）まわりに転がしてから、trail だけ後ろ・半径の高さに置いて th 回す */
+        E[0] = c * q;
+        E[1] = t;
+        E[2] = -s * q;
+        E[4] = -c * t;
+        E[5] = q;
+        E[6] = s * t;
+        E[12] = x - c * WG.trail;
+        E[13] = WG.r;
+        E[14] = z + s * WG.trail;
+        xfVerts(E, S.b.p, S.b.n, P, N, o0 + S.a.p.length, S.b.p.length);
+      }
+      G.position.needsUpdate = G.normal.needsUpdate = true;
+    }
+  }
+  function buildStand(f, o) {
     /* オーク材の低いテレビ台：天板（角を丸く）・側板・背板・仕切り、左右に引き出し、中央は開いた棚にレコーダー。脚は細い4本 */
     const g = new THREE.Group(),
       oakH = woodMat('stdh', [198, 160, 114], [150, 112, 72], 41, 0, false, 0.55),
@@ -23135,10 +23538,20 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     g.add(box(0.01, 0.36, f.d - 0.05, inner, -hw + 0.008, 0.24, 0));
     for (const b of [-1, 1]) g.add(box(f.w - 0.02, 0.34, 0.018, oakZ, -0.005, 0.25, b * 0.24));
     const groove = mat(0x4a3826);
-    for (const b of [-1, 1]) {
-      const zc = b * 0.4875;
-      g.add(box(0.02, 0.33, 0.465, oakH, hw - 0.01, 0.25, zc));
-      g.add(box(0.004, 0.012, 0.22, groove, hw + 0.001, 0.395, zc));
+    /* 引き出し（DRW）：前板と箱（底・左右・奥）は同じ木、中にゲームやディスクのケース */
+    {
+      const dm = mat(0xffffff, { map: drwTex(), roughness: 0.5 }),
+        F = [],
+        V = [],
+        C = [];
+      for (const b of [-1, 1]) {
+        const zc = b * 0.4875,
+          x = hw - 0.02 - 0.17;
+        F.push([box(0.02, 0.33, 0.465, oakH, hw - 0.01, 0.25, zc), box(0.34, 0.008, 0.42, oakH, x, 0.11, zc), box(0.34, 0.2, 0.012, oakH, x, 0.21, zc - 0.21), box(0.34, 0.2, 0.012, oakH, x, 0.21, zc + 0.21), box(0.012, 0.2, 0.42, oakH, x - 0.165, 0.21, zc)]);
+        V.push([box(0.004, 0.012, 0.22, groove, hw + 0.001, 0.395, zc)]);
+        C.push([5, 8, 6, 8, 14, 9, 8, 5, 11, 6, 8, 10].map((c, i) => drwPart(new THREE.BoxGeometry(0.135, 0.17 + 0.012 * (i % 3), 0.0145), c, x + 0.075, 0.2 + 0.006 * (i % 3), zc - 0.185 + (b > 0 ? 0 : 0.1) + i * 0.0165, dm)).concat([drwPart(new THREE.BoxGeometry(0.11, 0.05, 0.16), 8, x - 0.08, 0.14, zc, dm)]));
+      }
+      for (const m of drwMake(o, 'stand', [slideSet(oakH, F, 0, true), slideSet(groove, V, 0, true)], slideSet(dm, C, 0, !RM.lowP))) g.add(m);
     }
     g.add(rbox(0.25, 0.055, 0.38, 0.004, blk, 0.0, 0.11, 0));
     g.add(box(0.002, 0.006, 0.02, pwLed(mat(0x0a2a12, { emissive: 0x18c050 })), 0.126, 0.12, 0.14));
@@ -24231,60 +24644,67 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     nail.position.set(FRM.x, FRM.y - 0.0035, -RD);
     nail.rotation.x = Math.PI / 2 - FRM.beta;
     room.add(nail);
-    const F = { hang, inner, on: true, b: null };
+    const F = { k: FRM, hang, inner, on: true, b: null };
     frameReset(F);
     return F;
   }
   function frameReset(F) {
     if (!F) return;
+    const K = F.k;
     F.phi = F.dphi = F.dpsi = F.ds = 0;
-    F.s = FRM.s0;
-    F.psi = -Math.asin(F.s / FRM.lb);
+    F.s = K.s0;
+    F.psi = -Math.asin(F.s / K.lb);
     F.on = true;
     F.b = null;
     if (F.inner.parent !== F.hang) {
       if (F.inner.parent) F.inner.parent.remove(F.inner);
       F.hang.add(F.inner);
     }
-    F.inner.position.set(0, -FRM.L, FRM.c);
+    F.inner.position.set(0, -K.L, K.c);
     F.inner.quaternion.set(0, 0, 0, 1);
+    if (F.core) {
+      F.core.rotation.x = 0;
+      F.min = -1;
+    }
     framePose(F);
   }
   function framePose(F) {
-    F.hang.position.set(FRM.x, FRM.y, -RD + F.s);
+    const K = F.k;
+    F.hang.position.set(K.x, K.y, -RD + F.s);
     F.hang.rotation.set(-F.psi, 0, F.phi, 'ZXY');
   }
   /* 額の両隣の家具（壁際にある物）の端：面内に傾いた額の角がぶつかる位置 [左, 右] */
   function frameLimits(F) {
+    const K = F.k;
     let lo = -RW,
       hi = RW;
-    const y0 = FRM.y - FRM.lb - 0.05,
-      y1 = FRM.y + FRM.lt + 0.05;
+    const y0 = K.y - K.lb - 0.05,
+      y1 = K.y + K.lt + 0.05;
     for (const b of RM.R3.bodies) {
       const A = b.aab;
       if (!A || b.dead || A[2] > -RD + 0.08 || A[4] < y0 || A[1] > y1) continue;
-      if (A[3] <= FRM.x) lo = Math.max(lo, A[3]);
-      else if (A[0] >= FRM.x) hi = Math.min(hi, A[0]);
+      if (A[3] <= K.x) lo = Math.max(lo, A[3]);
+      else if (A[0] >= K.x) hi = Math.min(hi, A[0]);
     }
     return [lo, hi];
   }
-  function frameStep(dt, G) {
-    const F = RM.frame;
+  function frameStep(F, dt, G) {
     if (!F || !F.on) return false;
-    const m = FRM.m,
-      L = FRM.L,
-      c = FRM.c,
+    const K = F.k,
+      m = K.m,
+      L = K.L,
+      c = K.c,
       Fx = G[0],
       Fy = G[1],
       Fz = G[2],
       ge = Math.max(0, -Fy);
     /* 面内（釘まわりの振り子＋摩擦） */
-    const Ip = m * (L * L + (FRM.w * FRM.w + FRM.h * FRM.h) / 12),
+    const Ip = m * (L * L + (K.w * K.w + K.h * K.h) / 12),
       cp = Math.cos(F.phi),
       sp = Math.sin(F.phi),
       tau = m * L * (Fx * cp + Fy * sp),
-      contact = F.psi <= -Math.asin(F.s / FRM.lb) + 1e-4,
-      tf = (FRM.cf + (contact ? 0.005 : 0)) * m * ge;
+      contact = F.psi <= -Math.asin(F.s / K.lb) + 1e-4,
+      tf = (K.cf + (contact ? 0.005 : 0)) * m * ge;
     if (Math.abs(F.dphi) < 2e-3 && Math.abs(tau) <= tf) F.dphi = 0;
     else {
       const sg = Math.abs(F.dphi) >= 2e-3 ? Math.sign(F.dphi) : Math.sign(tau),
@@ -24300,9 +24720,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       s2 = Math.sin(F.phi);
     let mn = 9,
       mx = -9;
-    for (const cx of [-FRM.w / 2, FRM.w / 2])
-      for (const cy of [FRM.lt, -FRM.lb]) {
-        const x = FRM.x + cx * c2 - cy * s2;
+    for (const cx of [-K.w / 2, K.w / 2])
+      for (const cy of [K.lt, -K.lb]) {
+        const x = K.x + cx * c2 - cy * s2;
         if (x < mn) mn = x;
         if (x > mx) mx = x;
       }
@@ -24311,7 +24731,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       F.dphi = -0.3 * F.dphi;
     }
     /* 壁から離れる向き（下端が壁から離れる角 ψ） */
-    const Ix = m * (L * L + c * c + (FRM.h * FRM.h + FRM.t * FRM.t) / 12),
+    const Ix = m * (L * L + c * c + (K.h * K.h + K.t * K.t) / 12),
       cs = Math.cos(F.psi),
       ss = Math.sin(F.psi),
       ry = -L * cs + c * ss,
@@ -24319,38 +24739,39 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       taux = m * (ry * Fz - rz * Fy);
     F.dpsi += (-taux / Ix - 0.6 * F.dpsi) * dt;
     F.psi += F.dpsi * dt;
-    const pmin = -Math.asin(Math.min(1, F.s / FRM.lb)),
-      pmax = Math.asin(Math.min(1, F.s / FRM.lt));
+    const pmin = -Math.asin(Math.min(1, F.s / K.lb)),
+      pmax = Math.asin(Math.min(1, F.s / K.lt));
     if (F.psi < pmin) {
       F.psi = pmin;
-      if (F.dpsi < 0) F.dpsi = -0.25 * F.dpsi;
+      /* 軽い時計は、壁との細かな跳ね返りを止める */
+      if (F.dpsi < 0) F.dpsi = K.cyl && F.dpsi > -0.03 ? 0 : -0.25 * F.dpsi;
     }
     if (F.psi > pmax) {
       F.psi = pmax;
       if (F.dpsi > 0) {
         /* 上端が壁に当たり、上端を支点に回ろうとする勢いでワイヤーが外へ押される */
-        F.ds += 0.5 * FRM.lt * F.dpsi;
+        F.ds += 0.5 * K.lt * F.dpsi;
         F.dpsi = -0.2 * F.dpsi;
       }
     }
     /* ワイヤーが釘の上を滑る（釘の向きに沿った力と、釘に押し付ける力） */
-    const cb = Math.cos(FRM.beta),
-      sb = Math.sin(FRM.beta),
+    const cb = Math.cos(K.beta),
+      sb = Math.sin(K.beta),
       fa = Fz * cb - ge * sb,
       N = ge * cb + Fz * sb;
     if (N <= 0) F.ds += fa * dt;
-    else if (Math.abs(F.ds) < 1e-4 && Math.abs(fa) <= FRM.mu * N) F.ds = 0;
+    else if (Math.abs(F.ds) < 1e-4 && Math.abs(fa) <= K.mu * N) F.ds = 0;
     else {
       const sg = Math.abs(F.ds) >= 1e-4 ? Math.sign(F.ds) : Math.sign(fa),
-        nd = F.ds + (fa - sg * FRM.mu * N) * dt;
-      F.ds = Math.abs(F.ds) >= 1e-4 && nd * F.ds < 0 && Math.abs(fa) <= FRM.mu * N ? 0 : nd;
+        nd = F.ds + (fa - sg * K.mu * N) * dt;
+      F.ds = Math.abs(F.ds) >= 1e-4 && nd * F.ds < 0 && Math.abs(fa) <= K.mu * N ? 0 : nd;
     }
     F.s += F.ds * dt;
     if (F.s < 0) {
       F.s = 0;
       if (F.ds < 0) F.ds = 0;
     }
-    if (F.s > FRM.sMax) {
+    if (F.s > K.sMax) {
       frameDrop(F);
       return true;
     }
@@ -24358,24 +24779,461 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* ワイヤーが釘から外れた：額を剛体（箱）にして落とす */
   function frameDrop(F) {
-    const R = RM.R3;
+    const R = RM.R3,
+      K = F.k;
     F.on = false;
     framePose(F);
     F.hang.updateMatrixWorld(true);
     const pos = R.room.worldToLocal(F.inner.getWorldPosition(new THREE.Vector3())),
       q = F.inner.getWorldQuaternion(new THREE.Quaternion()),
-      rx = pos.x - FRM.x,
-      ry = pos.y - FRM.y,
+      rx = pos.x - K.x,
+      ry = pos.y - K.y,
       rz = pos.z - (-RD + F.s),
       w = [-F.dpsi, 0, F.dphi],
       v = [w[1] * rz - w[2] * ry, w[2] * rx - w[0] * rz + 0, w[0] * ry - w[1] * rx + F.ds];
     F.hang.remove(F.inner);
     R.room.add(F.inner);
-    const pb = partBody({ m: FRM.m, half: [FRM.w / 2, FRM.h / 2, FRM.t / 2], mu: 0.45 });
+    /* 時計は円い板（軸が y の円柱）として落とす：剛体の向きを壁に垂直な軸に合わせ、見た目は core を逆に回して元のまま */
+    if (K.cyl) {
+      q.multiply(new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2));
+      F.core.rotation.x = -Math.PI / 2;
+    }
+    const pb = partBody(K.cyl ? { m: K.m, cyl: [K.r, K.t / 2], mu: 0.4 } : { m: K.m, half: [K.w / 2, K.h / 2, K.t / 2], mu: 0.45 });
     pb.e = 0.15;
     addPartBody(pb, F.inner, pos, q, v, w);
     F.b = pb;
     RM.need = RM.shDirty = true;
+  }
+
+  /* ===== 壁掛け時計（Version 341） =====
+     直径32cm・約700g。裏の金具を壁の釘に掛けた振り子として、額と同じ式（frameStep）で揺らす。釘から外れると落ちて、円い板として転がる。
+     針は室内の時刻（昼夜と同じ dnClock）に合わせ、落ちたら止まる（電池が外れる）。大きさのほかは推定 */
+  const CLK = { r: 0.16, w: 0.28, h: 0.28, t: 0.03, L: 0.13, c: 0.015, lb: 0.29, lt: 0.03, m: 0.7, sMax: 0.012, s0: 0.004, beta: 0.1745, mu: 0.25, cf: 0.008, x: 1.1, y: 2.13, cyl: 1 };
+  function clockFace(g, W, H, ms) {
+    const d = new Date(ms),
+      m = d.getMinutes(),
+      h = (d.getHours() % 12) + m / 60;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#fbfaf6';
+    g.fillRect(0, 0, W, H);
+    g.translate(W / 2, H / 2);
+    g.fillStyle = '#2a2a2a';
+    for (let k = 0; k < 60; k++) {
+      g.save();
+      g.rotate((k * Math.PI) / 30);
+      if (k % 5 === 0) g.fillRect(-1.6, -58, 3.2, 10);
+      else g.fillRect(-0.5, -58, 1, 4);
+      g.restore();
+    }
+    for (const [a, l, w] of [[(h / 12) * Math.PI * 2, 32, 4], [(m / 60) * Math.PI * 2, 48, 2.6]]) {
+      g.save();
+      g.rotate(a);
+      g.fillRect(-w / 2, -l, w, l + 8);
+      g.restore();
+    }
+    g.fillStyle = '#b4372c';
+    g.beginPath();
+    g.arc(0, 0, 3.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  function buildClock(room) {
+    const hang = new THREE.Group(),
+      inner = new THREE.Group(),
+      core = new THREE.Group(),
+      tex = cvTex('clock', 128, 128, (g, W, H) => clockFace(g, W, H, dnClock())),
+      rim = woodMat('clk', [150, 108, 70], [104, 72, 44], 97, 0, false, 0.5),
+      m = new THREE.Mesh(new THREE.CylinderGeometry(CLK.r, CLK.r, CLK.t, 32), [rim, mat(0xffffff, { map: tex, roughness: 0.4 }), rim]);
+    m.rotation.x = Math.PI / 2;
+    m.rotation.y = Math.PI / 2;
+    m.castShadow = m.receiveShadow = true;
+    core.add(m);
+    inner.add(core);
+    hang.add(inner);
+    room.add(hang);
+    const F = { k: CLK, hang, inner, core, tex, min: -1, on: true, b: null };
+    frameReset(F);
+    return F;
+  }
+  /* 分が変わったら針を描き直す */
+  function clockTick() {
+    const F = RM.clock;
+    if (!F || !F.on) return;
+    const ms = dnClock(),
+      k = Math.floor(ms / 60000);
+    if (k === F.min) return;
+    F.min = k;
+    const c = F.tex.image;
+    clockFace(c.getContext('2d'), c.width, c.height, ms);
+    F.tex.needsUpdate = true;
+    RM.need = true;
+  }
+
+  /* ===== カーテン（Version 341） =====
+     左右の2枚を、レールから吊った8つの節の鎖として、部屋の内外の向き（x）と壁沿いの向き（z）に揺らす。
+     節の張力はそこから下の布の重さ。空気の抵抗（1.6/秒）と布の内部の抵抗（6/秒）は推定。壁とテレビにはめり込まない */
+  const CUR = { N: 8, len: 1.32, y: 2.12, x: 0.075, zc: [-1.6, -0.2], w: 0.3, nx: 18, cd: 1.6, ci: 6 };
+  function buildCurtains(room, m) {
+    const nc = CUR.nx + 1,
+      nr = CUR.N + 1,
+      nv = nc * nr,
+      n = nv * 2,
+      B = new Float32Array(n * 3),
+      Q = new Float32Array(n * 3),
+      U = new Float32Array(n * 2),
+      idx = [];
+    for (let k = 0; k < 2; k++)
+      for (let j = 0; j < nr; j++)
+        for (let i = 0; i < nc; i++) {
+          const v = k * nv + j * nc + i,
+            u = i / CUR.nx - 0.5,
+            a = u * Math.PI * 5,
+            /* ひだ（横方向に波打たせる）と、その面の向き */
+            s = (Math.cos(a) * 0.022 * Math.PI * 5) / CUR.w,
+            l = Math.hypot(1, s);
+          B[v * 3] = -RW + CUR.x + Math.sin(a) * 0.022;
+          B[v * 3 + 1] = 0;
+          B[v * 3 + 2] = CUR.zc[k] - u * CUR.w;
+          Q[v * 3] = 1 / l;
+          Q[v * 3 + 2] = s / l;
+          U[v * 2] = u + 0.5;
+          U[v * 2 + 1] = 1 - j / CUR.N;
+          if (j && i) idx.push(v - nc - 1, v - 1, v - nc, v - 1, v, v - nc);
+        }
+    const geo = new (bufGeoC())(),
+      BA = bufAttrC();
+    geo.setAttribute('position', new BA(B.slice(), 3));
+    geo.setAttribute('normal', new BA(Q.slice(), 3));
+    geo.setAttribute('uv', new BA(U, 2));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    room.add(mesh);
+    const C = { mesh, B, Q, nc, nr, nv, p: new Float64Array(2 * nr * 2), v: new Float64Array(2 * nr * 2), y: new Float64Array(2 * nr), act: false, dirty: true };
+    curtainDraw(C);
+    geo.computeBoundingSphere();
+    return C;
+  }
+  function curtainReset(C) {
+    if (!C) return;
+    C.p.fill(0);
+    C.v.fill(0);
+    C.act = false;
+    C.dirty = true;
+  }
+  function curtainStep(dt, G) {
+    const C = RM.curt;
+    if (!C || (!C.act && Math.abs(G[0]) + Math.abs(G[2]) < 0.08)) return false;
+    const N = CUR.N,
+      l = CUR.len / N,
+      ge = Math.max(0, -G[1]) / l,
+      tv = RM.R3.objs.tv.b.aab,
+      k0 = 1 - CUR.cd * dt;
+    let mx = 0;
+    for (let k = 0; k < 2; k++)
+      for (let q = 0; q < 2; q++) {
+        const o = k * 2 * C.nr + q * C.nr,
+          P = C.p,
+          V = C.v,
+          g = G[q ? 2 : 0];
+        for (let i = 1; i <= N; i++) {
+          const up = P[o + i - 1] - P[o + i],
+            uv = V[o + i - 1] - V[o + i],
+            dn = i < N ? P[o + i] - P[o + i + 1] : 0,
+            dv = i < N ? V[o + i] - V[o + i + 1] : 0;
+          V[o + i] = V[o + i] * k0 + dt * (g + (i < N ? ge * ((N - i + 0.5) * up - (N - i - 0.5) * dn) : ge * up) + CUR.ci * (uv - dv));
+        }
+        for (let i = 1; i <= N; i++) {
+          let x = P[o + i] + V[o + i] * dt;
+          /* 節の間は布の長さより伸びない */
+          const a = P[o + i - 1],
+            lim = 0.68 * l;
+          if (x - a > lim) x = a + lim;
+          else if (x - a < -lim) x = a - lim;
+          if (!q) {
+            /* 壁（ひだの分だけ手前）と、後ろに立つテレビ */
+            let hi = 9;
+            const y = CUR.y - i * l;
+            if (y < tv[4] && y > tv[1] && tv[2] < CUR.zc[k] + 0.15 && tv[5] > CUR.zc[k] - 0.15) hi = Math.max(0, tv[0] - 0.03 + RW - CUR.x);
+            if (x > hi) x = hi;
+            if (x < -0.012) x = -0.012;
+          }
+          const v = (x - P[o + i]) / dt;
+          V[o + i] = Math.abs(v - V[o + i]) > 1e-6 ? v * 0.5 : V[o + i];
+          P[o + i] = x;
+          mx = Math.max(mx, Math.abs(V[o + i]), Math.abs(x) * 0.4);
+        }
+      }
+    C.dirty = true;
+    C.act = mx > 0.004;
+    return C.act;
+  }
+  function curtainDraw(C) {
+    if (!C || !C.dirty) return;
+    C.dirty = false;
+    const N = CUR.N,
+      l = CUR.len / N,
+      A = C.mesh.geometry.attributes,
+      P = A.position.array,
+      n = A.normal.array;
+    for (let k = 0; k < 2; k++) {
+      let y = CUR.y;
+      const ox = k * 2 * C.nr,
+        oz = ox + C.nr;
+      for (let j = 0; j < C.nr; j++) {
+        const j0 = Math.max(0, j - 1),
+          j1 = Math.min(N, j + 1),
+          dx = j ? C.p[ox + j] - C.p[ox + j - 1] : 0,
+          dz = j ? C.p[oz + j] - C.p[oz + j - 1] : 0;
+        if (j) y -= Math.sqrt(Math.max(0.05 * l * l, l * l - dx * dx - dz * dz));
+        /* 面の向き：下へ行くほどずれる分だけ、上下に傾ける */
+        const sx = (C.p[ox + j1] - C.p[ox + j0]) / ((j1 - j0) * l),
+          sz = (C.p[oz + j1] - C.p[oz + j0]) / ((j1 - j0) * l);
+        for (let i = 0; i < C.nc; i++) {
+          const v = (k * C.nv + j * C.nc + i) * 3,
+            a = C.Q[v],
+            c = C.Q[v + 2],
+            b = a * sx + c * sz,
+            r = 1 / Math.sqrt(1 + b * b);
+          P[v] = C.B[v] + C.p[ox + j];
+          P[v + 1] = y;
+          P[v + 2] = C.B[v + 2] + C.p[oz + j];
+          n[v] = a * r;
+          n[v + 1] = b * r;
+          n[v + 2] = c * r;
+        }
+      }
+    }
+    A.position.needsUpdate = A.normal.needsUpdate = true;
+  }
+
+  /* ===== 引き出し（Version 341）：冷蔵庫の野菜室・冷凍室と、テレビ台の左右 =====
+     それぞれ前後にだけ動く1つの質点。閉じている間は、感じる加速度が hold を超えるまで開かない（冷蔵庫は磁石のパッキンの約25N÷中身入りの約13kg、
+     テレビ台は木のレールの摩擦）。開いた後はレールの摩擦 mu で滑り、奥と手前の端で跳ね返る。扉のラッチ（転倒防止対策）があれば開かない。
+     重さ・摩擦・保持力は推定。開いた分は家具の当たり判定にも加える。家具の側の動きへの影響（引き出しの重さ）は入れていない */
+  const DRW = {
+    fridge: { ax: 2, max: 0.3, hold: 1.9, mu: 0.04, n: [[0.7675, 0.2125, 0.3], [0.315, 0.23, 0.3]] },
+    stand: { ax: 0, max: 0.24, hold: 2.9, mu: 0.2, n: [[0.25, 0.165, 0.2325, -0.4875], [0.25, 0.165, 0.2325, 0.4875]] }
+  };
+  /* 引き出しごとの部品（メッシュの並び）を材質ごとに1つにまとめる。前後の位置だけ書き直す */
+  function slideSet(mt, lists, ax, cast) {
+    const L = lists.map(a =>
+        a.map(m => {
+          m.updateMatrix();
+          const g = m.geometry.clone();
+          g.applyMatrix4(m.matrix);
+          return g.index ? g.toNonIndexed() : g;
+        })
+      ),
+      all = L.flat(),
+      cat = k => Float32Array.from(all.flatMap(g => Array.from(g.attributes[k].array))),
+      geo = new (bufGeoC())(),
+      BA = bufAttrC(),
+      P = cat('position');
+    geo.setAttribute('position', new BA(P, 3));
+    geo.setAttribute('normal', new BA(cat('normal'), 3));
+    geo.setAttribute('uv', new BA(cat('uv'), 2));
+    geo.computeBoundingSphere();
+    geo.boundingSphere.radius += 0.3; /* 引き出しても範囲からはみ出さないように */
+    const mesh = new THREE.Mesh(geo, mt),
+      end = [];
+    mesh.castShadow = cast;
+    mesh.receiveShadow = true;
+    L.reduce((a, g) => (end.push((a += g.reduce((s, q) => s + q.attributes.position.array.length, 0))), a), 0);
+    const b = new Float32Array(P.length / 3);
+    for (let i = 0; i < b.length; i++) b[i] = P[i * 3 + ax];
+    return { mesh, end, b };
+  }
+  /* 中身の色見本（1枚の画像）。[列, 行] */
+  function drwTex() {
+    return cvTex('drw', 64, 64, g => {
+      ['#e9edef', '#7fae55', '#d9792f', '#c9a15a', '#f0efe9', '#3f77ad', '#b5403a', '#5b8f4a', '#23262b', '#8b5aa0', '#e0c04a', '#6d7780', '#cfe3ee', '#8a3f2a', '#2f6f63', '#ffffff'].forEach((c, i) => {
+        g.fillStyle = c;
+        g.fillRect((i % 4) * 16, (i >> 2) * 16, 16, 16);
+      });
+    });
+  }
+  function drwPart(geo, c, x, y, z, m) {
+    const U = geo.attributes.uv;
+    for (let i = 0; i < U.count; i++) U.setXY(i, ((c % 4) * 16 + 4 + U.getX(i) * 8) / 64, 1 - ((c >> 2) * 16 + 4 + U.getY(i) * 8) / 64);
+    const o = new THREE.Mesh(geo, m);
+    o.position.set(x, y, z);
+    return o;
+  }
+  function drwMake(o, key, sets, bin) {
+    const D = DRW[key];
+    o.drw = Object.assign({ d: D.n.map(() => ({ s: 0, v: 0, om: 0 })), sets, bin, k: NaN, S: null }, D);
+    bin.mesh.visible = false;
+    o.dyn = sets.concat(bin).map(s => s.mesh);
+    return o.dyn;
+  }
+  /* 当たり判定：開いた分の箱を家具の形に足す（閉じている間は大きさ0） */
+  function drwInit(o) {
+    const D = o.drw;
+    if (!D) return;
+    const cy = o.b.com[1];
+    D.S = D.n.map(n => {
+      const s = { t: 0, c: [D.ax ? 0 : 0, n[0] - cy, D.ax ? 0 : n[3]], h: [0, 0, 0], ne: true };
+      o.b.S.push(s);
+      return s;
+    });
+  }
+  function drwShape(o) {
+    const D = o.drw,
+      f = o.f,
+      hf = (D.ax ? f.d : f.w) / 2;
+    D.d.forEach((d, i) => {
+      const S = D.S[i],
+        n = D.n[i];
+      if (d.s < 0.004) S.h[0] = S.h[1] = S.h[2] = 0;
+      else {
+        S.h[1] = n[1];
+        S.h[D.ax ? 0 : 2] = n[2];
+        S.h[D.ax] = (d.s + 0.08) / 2;
+        S.c[D.ax] = hf + (d.s - 0.08) / 2;
+      }
+      /* 冷蔵庫の取っ手の形も一緒に動かす */
+      if (D.ax) o.b.S[2 + i].c[2] = hf + 0.02 + d.s;
+    });
+    bodyGeom(o.b);
+  }
+  function drwReset(o) {
+    if (!o.drw) return;
+    for (const d of o.drw.d) d.s = d.v = d.om = 0;
+    if (o.drw.S) drwShape(o);
+  }
+  function drwStep(o, dt, G) {
+    const D = o.drw,
+      b = o.b,
+      R = b.R,
+      ax = D.ax;
+    let act = false,
+      ch = false;
+    for (let i = 0; i < 2; i++) {
+      const d = D.d[i];
+      if (d.s === 0 && (FXF.latch || (b.sleep && Math.abs(G[0]) + Math.abs(G[2]) < D.hold * 0.5 && R[4] > 0.98))) continue;
+      feltAt(b, G, ax ? 0 : o.f.w / 2, D.n[i][0], ax ? o.f.d / 2 : D.n[i][3]);
+      const a = FT[ax],
+        fr = D.mu * Math.abs(FT[1]);
+      if (d.s === 0) {
+        if (a <= D.hold) continue;
+        d.s = 1e-4;
+        d.v = 0;
+      }
+      if (Math.abs(d.v) < 0.003 && Math.abs(a) <= fr) {
+        d.v = 0;
+        /* ほぼ閉まっている引き出しは、磁石・レールの傾きで閉まりきる */
+        if (d.s < 0.012) {
+          d.s = 0;
+          ch = true;
+        }
+        continue;
+      }
+      d.v += a * dt;
+      const q = fr * dt;
+      d.v = Math.abs(d.v) <= q ? 0 : d.v - Math.sign(d.v) * q;
+      d.v *= 1 - 0.5 * dt;
+      let s = d.s + d.v * dt;
+      if (s >= D.max) {
+        s = D.max;
+        d.v = d.v > 0.1 ? -0.25 * d.v : 0;
+      }
+      /* 家具が前へ倒れていくとき、引き出しの先が床に当たった分は押し戻される */
+      const fy = R[3 + ax];
+      if (fy < -0.02) {
+        const y = b.p[1] + R[4] * (D.n[i][0] - D.n[i][1] - b.com[1]) + fy * ((ax ? o.f.d : o.f.w) / 2),
+          lim = Math.max(0, y / -fy);
+        if (s > lim) {
+          s = lim;
+          if (d.v > 0) d.v = 0;
+        }
+      }
+      if (s <= 0) {
+        if (d.v < -0.25) {
+          d.v *= -0.2;
+          s = 1e-4;
+        } else s = d.v = 0;
+      }
+      if (s !== d.s) {
+        d.s = s;
+        if (s > d.om) d.om = s;
+        ch = true;
+      }
+      if (d.v) act = true;
+    }
+    if (ch) drwShape(o);
+    return act;
+  }
+  /* 描くとき：動いた引き出しの頂点の前後の位置だけ書き直す */
+  function drwDraw(o) {
+    const D = o.drw,
+      k = D.d[0].s + D.d[1].s * 7;
+    if (Math.abs(k - D.k) < 0.0002) return;
+    D.k = k;
+    D.bin.mesh.visible = D.d.some(d => d.s > 0.002);
+    for (const S of D.sets.concat(D.bin)) {
+      const A = S.mesh.geometry.attributes.position,
+        P = A.array;
+      let i = 0;
+      for (let j = 0; j < S.end.length; j++) for (const s = D.d[j].s; i < S.end[j]; i += 3) P[i + D.ax] = S.b[i / 3] + s;
+      A.needsUpdate = true;
+    }
+  }
+
+  /* ===== 割れたびんからこぼれた液体（Version 341） =====
+     しょうゆ・油のびんが割れると、中身が約1秒かけて床に広がる（厚さは水たまりと同じ）。ab は [色, 濃さ] */
+  function spillAdd(b, it) {
+    const R = RM.R3;
+    if (!it.liq || b.p[1] > 0.4 || (R.spills || []).length > 3) return;
+    const x = Math.max(-RW + 0.05, Math.min(RW - 0.05, b.p[0])),
+      z = Math.max(-RD + 0.05, Math.min(RD - 0.05, b.p[2])),
+      rug = x > RUG[0] && x < RUG[1] && z > RUG[2] && z < RUG[3],
+      key = 'spill' + it.liq[0],
+      m = R[key] || (R[key] = mat(0x000000, { transparent: true, opacity: it.liq[1], roughness: 0.06, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    if (!m.userData.lin) {
+      m.color.setHex(it.liq[0]).convertSRGBToLinear();
+      m.userData.lin = true;
+      m.envMap = R.pudMat.envMap;
+      m.envMapIntensity = 0.1;
+    }
+    const geo = new THREE.CylinderGeometry(1, 1, 0.0008, 28, 1),
+      P = geo.attributes.position,
+      sd = b.id * 1.7;
+    for (let i = 0; i < P.count; i++) {
+      const px = P.getX(i),
+        pz = P.getZ(i),
+        a = Math.atan2(pz, px),
+        k = 1 + 0.12 * Math.sin(a * 2 + sd) + 0.08 * Math.sin(a * 3 + sd * 1.7) + 0.04 * Math.sin(a * 7 + sd);
+      P.setX(i, px * k);
+      P.setZ(i, pz * k);
+    }
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.renderOrder = 1;
+    mesh.receiveShadow = true;
+    mesh.position.set(x, rug ? 0.0108 : 0.0008, z);
+    mesh.scale.set(0.001, 1, 0.001);
+    R.room.add(mesh);
+    const r1 = Math.sqrt(it.liq[2] / (Math.PI * (rug ? 0.004 : 0.0025)));
+    (R.spills || (R.spills = [])).push({ mesh, t: 0, r1 });
+  }
+  function spillStep(dt) {
+    let act = false;
+    for (const s of RM.R3.spills || []) {
+      if (s.t >= 1.2) continue;
+      s.t = Math.min(1.2, s.t + dt);
+      act = true;
+      const r = s.r1 * Math.sqrt(1 - Math.pow(1 - s.t / 1.2, 2));
+      s.mesh.scale.set(r, 1, r);
+    }
+    return act;
+  }
+  function spillReset() {
+    const R = RM.R3;
+    for (const s of R.spills || []) {
+      R.room.remove(s.mesh);
+      s.mesh.geometry.dispose();
+    }
+    R.spills = [];
   }
 
   /* ===== 水の入ったコップ =====
@@ -25516,7 +26374,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       seg = C.L / N,
       r = CAB.r,
       rs = r + 0.0015, /* 角のすき間の余裕 */
-      st = RM.R3.objs.stand && RM.R3.objs.stand.b ? RM.R3.objs.stand : null;
+      st = RM.R3.objs.stand && RM.R3.objs.stand.b ? RM.R3.objs.stand : null,
+      A = st && st.b.aab,
+      g = 2 * rs + 0.06;
     if (!quiet) {
       cabA(C, CAB_A);
       cabO(C, CAB_O);
@@ -25551,7 +26411,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           dx = b[0] - a[0],
           dy = b[1] - a[1],
           dz = b[2] - a[2],
-          d = Math.hypot(dx, dy, dz) || 1e-9,
+          d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9,
           /* 端は動かさない。プラグ（約30g）はケーブルの1区間（約3g）より重い */
           wa = i === 0 ? 0 : 1,
           wb = i + 1 === N ? (C.on ? 0 : 0.1) : 1,
@@ -25581,6 +26441,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           b = P[i + 1].p,
           fa = i === 0,
           fb = i + 1 === N && C.on;
+        /* 両端が床・壁・幅木・テレビ台から離れていれば、間の点も当たらないので調べない（結果は同じ） */
+        if (
+          Math.min(a[1], b[1]) >= CAB_RUG.h + rs && Math.min(a[0], b[0]) >= -RW + TRIM.t + rs && Math.min(a[2], b[2]) >= -RD + TRIM.t + rs &&
+          (!A || Math.min(a[1], b[1]) > A[4] + g || Math.min(a[0], b[0]) > A[3] + g || Math.max(a[0], b[0]) < A[0] - g || Math.min(a[2], b[2]) > A[5] + g || Math.max(a[2], b[2]) < A[2] - g)
+        )
+          continue;
         for (let k = 1; k < 8; k++) {
           const t = k / 8,
             u = 1 - t;
@@ -25949,7 +26815,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     {
       /* Version 333：キャスター付きのキッチンワゴン（冷蔵庫の手前・右の壁際）。車輪で転がるので床との摩擦はとても小さく、
          弱い揺れでも動き出し、強い揺れでは部屋の中を走り回る（気象庁の震度階級関連解説表の「キャスター付きの物」）。
-         摩擦係数 0.06（キャスターの転がり・首振りの抵抗の推定）。点は車輪の接地点と、外形の箱の角 */
+         摩擦係数 0.04 は車輪の転がりの抵抗（推定）。首が回りきるまでの横向きの抵抗は casterStep。点は車輪の接地点と、外形の箱の角。
+         質量は台5.5kg＋中身約10.5kg、重心の高さはその平均（下段の飲み物が重い） */
       key: 'wagon',
       name: 'キャスター付きワゴン',
       x: 2.5,
@@ -25957,8 +26824,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       w: 0.36,
       d: 0.46,
       h: 0.82,
-      mu: 0.06,
-      mass: 9,
+      mu: 0.04,
+      mass: 16,
       build: buildWagon
     }
   ];
@@ -25980,8 +26847,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 枠の箱（車輪の上 0.07m〜天板）、車輪は点だけ（接地点） */
       f.col = [[0, 0.445, 0, f.w / 2, 0.375, f.d / 2]];
       f.pts = boxPts([0, 0.445, 0], [f.w / 2, 0.375, f.d / 2], []);
-      for (const [a, b] of C4) f.pts.push([a * (f.w / 2 - 0.035), 0, b * (f.d / 2 - 0.035)]);
-      f.com = 0.36;
+      for (const [a, b] of C4) f.pts.push([a * WG.px, 0, b * WG.pz]);
+      f.com = 0.42;
     }
     if (f.key === 'stand') {
       /* 箱は天板〜底板、脚は点だけ（脚の先が床に着く） */
@@ -26173,7 +27040,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       geo.setAttribute('normal', new BA(N, 3));
       geo.setAttribute('uv', new BA(U, 2));
       const mesh = new THREE.Mesh(geo, list[0].it.mesh.material);
-      mesh.castShadow = false;
+      mesh.castShadow = !!o.batCast; /* ワゴンは横が開いているので、中身の影も描く（PCだけ） */
       mesh.receiveShadow = true;
       const B = { mesh, ents, P, N, U, sig: '' };
       batchWrite(B, true);
@@ -27478,6 +28345,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const now = performance.now();
     if (!force && now < D.chk) return;
     D.chk = now + 500;
+    clockTick();
     const { p, n } = dnNow(),
       alt = Math.round(p.alt * 2) / 2,
       A = Math.round(p.A * 100) / 100,
@@ -27803,56 +28671,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     yield;
     const ctex = fabricTex('linen', [222, 214, 196], 30, 93),
       cm = mat(0xffffff, { map: ctex, roughness: 0.95, side: THREE.DoubleSide, transparent: true, opacity: 0.93 });
-    for (const zc of [-1.6, -0.2]) {
-      const cg = new THREE.PlaneGeometry(0.3, 1.32, 18, 1),
-        P = cg.attributes.position;
-      /* ひだ（横方向に波打たせる） */
-      for (let i = 0; i < P.count; i++) P.setZ(i, Math.sin((P.getX(i) / 0.3) * Math.PI * 5) * 0.022);
-      cg.computeVertexNormals();
-      const c = new THREE.Mesh(cg, cm);
-      c.rotation.y = Math.PI / 2;
-      c.position.set(-RW + 0.075, 2.12 - 0.66, zc);
-      c.castShadow = true;
-      room.add(c);
-    }
+    const curtG = buildCurtains(room, cm);
     /* ラグ：生成りの平織りに濃い縁取りの2本線 */
     yield;
     const rug = box(1.6, 0.01, 2.2, mat(0xffffff, { map: rugTex(), roughness: 1 }), -0.85, 0.005, 0.4);
     rug.castShadow = false;
     room.add(rug);
-    // 時計（壁掛け）：木の縁、白い文字盤と目盛り・針
-    const faceTex = cvTex('clock', 128, 128, (g, W, H) => {
-      g.fillStyle = '#fbfaf6';
-      g.fillRect(0, 0, W, H);
-      g.translate(W / 2, H / 2);
-      g.fillStyle = '#2a2a2a';
-      for (let k = 0; k < 60; k++) {
-        g.save();
-        g.rotate((k * Math.PI) / 30);
-        if (k % 5 === 0) g.fillRect(-1.6, -58, 3.2, 10);
-        else g.fillRect(-0.5, -58, 1, 4);
-        g.restore();
-      }
-      const hand = (a, l, w) => {
-        g.save();
-        g.rotate(a);
-        g.fillRect(-w / 2, -l, w, l + 8);
-        g.restore();
-      };
-      hand((10 / 12) * Math.PI * 2 + (10 / 60) * (Math.PI / 6), 32, 4);
-      hand((10 / 60) * Math.PI * 2, 48, 2.6);
-      g.fillStyle = '#b4372c';
-      hand((38 / 60) * Math.PI * 2, 52, 1);
-      g.beginPath();
-      g.arc(0, 0, 3.5, 0, Math.PI * 2);
-      g.fill();
-    });
-    const clkRim = woodMat('clk', [150, 108, 70], [104, 72, 44], 97, 0, false, 0.5),
-      clk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 32), [clkRim, mat(0xffffff, { map: faceTex, roughness: 0.4 }), clkRim]);
-    clk.rotation.x = Math.PI / 2;
-    clk.rotation.y = Math.PI / 2;
-    clk.position.set(1.1, 2.0, -RD + 0.02);
-    room.add(clk);
+    // 時計（壁掛け）：木の縁、白い文字盤と目盛り・針。釘に掛かっていて揺れる（buildClock）
+    const clockG = buildClock(room);
     /* 壁の絵（本棚と食器棚の間）：木の額とやわらかい色の抽象画 */
     const artTex = cvTex('art', 128, 160, (g, W, H) => {
       g.fillStyle = '#ece6da';
@@ -27974,7 +28800,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const f = FURN[idx];
       const o = { f, idx, root: new THREE.Group(), pivot: new THREE.Group() };
       o.body = f.build(f, o);
-      mergeStatic(o.body, new Set((o.items || []).map(it => it.mesh).concat([RM.tvScr, RM.phScr].filter(Boolean))));
+      mergeStatic(o.body, new Set((o.items || []).map(it => it.mesh).concat([RM.tvScr, RM.phScr].filter(Boolean), o.dyn || [])));
       if (o.items) itemBatch(o);
       o.pivot.add(o.body);
       o.root.add(o.pivot);
@@ -28034,6 +28860,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
     }
     RM.frame = frameG;
+    RM.clock = clockG;
+    RM.curt = curtG;
     /* 映り込み：部屋を描いた全方位の画像を、ガラス・水・金属の材質にだけ付ける（他の材質は計算を増やさない） */
     const env = envTex();
     scene.traverse(m => {
@@ -28053,7 +28881,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     win.material.envMap = env;
     RM.R3.dn = { hemi, sun, winL, pend: pl, pbM, shM: shade.material, win, skyTex, envMats: [...envMats].map(mt => [mt, mt.envMapIntensity]), key: '', chk: 0, lit: -1, psh: null };
     dnApply(true);
-    for (const o of list) o.b = furnBody(o);
+    for (const o of list) {
+      o.b = furnBody(o);
+      drwInit(o);
+    }
     BID = 100;
     for (const o of list) if (o.items) cavInit(o);
     RM.R3.bid0 = BID;
@@ -28183,7 +29014,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     R.parts = [];
     R.acc = 0;
     BID = R.bid0;
-    for (const W of [WS0, SIW]) W.M.forEach(m => m.clear());
+    for (const W of [WS0].concat(R.list.flatMap(o => (o.cav || []).map(c => c.W)))) wsClear(W);
     /* 室内の細かなばらつきは毎回同じ順の乱数で決める（同じ揺れなら、時刻を戻しても同じように落ちる） */
     RRND = rng(20261222);
     RM.endAcc = 0;
@@ -28202,6 +29033,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           it.mesh.traverse(m => (m.castShadow = false));
         });
       if (o.cav) cavReset(o);
+      if (o.cst) casterReset(o);
+      drwReset(o);
       if (o.doors)
         o.doors.forEach(d => {
           d.phi = 0;
@@ -28221,6 +29054,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     R.lampT = [0, 0];
     R.lampW = [0, 0];
     frameReset(RM.frame);
+    frameReset(RM.clock);
+    curtainReset(RM.curt);
+    spillReset();
     waterReset();
     cableReset();
     fixReset();
@@ -28590,14 +29426,24 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   let nCT = 0;
   const MU_K = 0.75,
     MU_VK = 0.01;
-  const WS0 = { M: [new Map(), new Map()], B: [new Float64Array(4 * 8192), new Float64Array(4 * 8192)], i: 0 };
+  /* 前回の力積の表（Version 341：Map の代わりに、開番地法のハッシュ表。世代の番号 g が違う欄は空とみなすので、毎回の掃除が要らない）。
+     n は覚えられる接触の数（2の累乗）、表の欄はその2倍 */
+  function wsMake(n) {
+    const T = () => ({ k: new Float64Array(n * 2), g: new Int32Array(n * 2), v: new Int32Array(n * 2), f: new Float64Array(n * 4), G: 1 });
+    return { n, m: n * 2 - 1, T: [T(), T()], i: 0 };
+  }
+  function wsClear(W) {
+    W.T[0].G++;
+    W.T[1].G++;
+  }
+  const WS0 = wsMake(8192);
   function addCt(A, B, i, wx, wy, wz, nx, ny, nz, pen, mu, hard) {
     const dA = !A.sleep,
       dB = !!B && !B.sleep;
     if (!dA && !dB) return null;
     const c = CT[nCT] || (CT[nCT] = {
       A: null, B: null, dA: false, dB: false, ra: new Float64Array(3), rb: new Float64Array(3), n: new Float64Array(3), t1: new Float64Array(3), t2: new Float64Array(3),
-      rs: new Float64Array(18), kv: new Float64Array(3), pen: 0.5, mu: 0.5, mf: 0.5, hard: 0.5, key: 0.5, deep: false, vn0: 0.5, kN: 0.5, k1: 0.5, k2: 0.5, imA: 0.5, imB: 0.5, bias: 0.5,
+      rs: new Float64Array(18), kv: new Float64Array(3), pen: 0.5, mu: 0.5, mf: 0.5, hard: 0.5, key: 0.5, deep: false, vn0: 0.5, kN: 0.5, k1: 0.5, k2: 0.5, imA: 0.5, imB: 0.5, bias: 0.5, hs: 0,
       j: 0.5, f1: 0.5, f2: 0.5, door: null
     });
     nCT++;
@@ -28828,13 +29674,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 集めた接触（CT の nCT 個）を解く。WS＝前回の力積の置き場、nIt＝繰り返しの回数、slop＝許す食い込み、maxBias・beta＝押し戻す速さの上限・割合（beta 0 は組み合わせごとの既定値） */
   function ctSolve(dt, WS, nIt, slop, maxBias, beta) {
     /* 解く準備（前回の力積から始める） */
-    const prevM = WS.M[1 - WS.i],
-      prevB = WS.B[1 - WS.i],
-      curM = WS.M[WS.i],
-      curB = WS.B[WS.i],
-      cap = curB.length / 4;
+    const prev = WS.T[1 - WS.i],
+      cur = WS.T[WS.i],
+      msk = WS.m,
+      cap = WS.n,
+      pk = prev.k,
+      pg = prev.g,
+      pG = prev.G,
+      prevB = prev.f,
+      curB = cur.f,
+      cG = ++cur.G;
     let wsN = 0;
-    curM.clear();
     WS.i = 1 - WS.i;
     for (let k = 0; k < nCT; k++) {
       const c = CT[k],
@@ -28919,9 +29769,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
               vn < -0.7 ? -e * vn : 0,
               Math.min(maxBias, ((beta || (Bo && Bo.part && A.part ? 0.1 : PHY.beta)) / dt) * Math.max(0, c.pen - slop))
             );
-      const pi = prevM.get(c.key);
-      if (pi !== undefined) {
-        const o = pi * 4;
+      let hs = (c.key * 0.6180339887498949) % 1;
+      hs = c.hs = (hs * (msk + 1)) | 0;
+      while (pg[hs] === pG && pk[hs] !== c.key) hs = (hs + 1) & msk;
+      if (pg[hs] === pG) {
+        const o = prev.v[hs] * 4;
         /* 摩擦は世界座標のベクトルで覚えているので、今回の2方向へ分け直す */
         const jx = prevB[o + 1],
           jy = prevB[o + 2],
@@ -28934,62 +29786,97 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         c.j = c.f1 = c.f2 = 0;
       }
     }
-    /* 逐次インパルス法 */
+    /* 逐次インパルス法。relV・applyN と同じ計算を、その場の変数で行う（配列を通すより速い。値は同じ） */
     for (let it = 0; it < nIt; it++) {
       let mx = 0;
       for (let k = 0; k < nCT; k++) {
         const c = CT[k],
-          n = c.n;
-        /* 相手が床・壁・棚板（動かない）なら、呼び出しを省いてその場で計算する（接点の半分以上。値は relV・applyN と同じ） */
-        const solo = c.B === null;
-        if (solo) {
-          const v = c.A.v,
-            w = c.A.w,
-            a = c.ra;
-          VRL[0] = v[0] + w[1] * a[2] - w[2] * a[1];
-          VRL[1] = v[1] + w[2] * a[0] - w[0] * a[2];
-          VRL[2] = v[2] + w[0] * a[1] - w[1] * a[0];
-        } else relV(c);
-        const vn = VRL[0] * n[0] + VRL[1] * n[1] + VRL[2] * n[2];
-        let dj = (c.bias - vn) / c.kN;
-        const j0 = c.j;
-        c.j = Math.max(0, j0 + dj);
-        dj = c.j - j0;
+          n = c.n,
+          n0 = n[0],
+          n1 = n[1],
+          n2 = n[2],
+          Av = c.A.v,
+          Aw = c.A.w,
+          a = c.ra,
+          a0 = a[0],
+          a1 = a[1],
+          a2 = a[2],
+          /* 相手が床・壁・棚板（動かない）なら null */
+          Bo = c.B;
+        let x = Av[0] + Aw[1] * a2 - Aw[2] * a1,
+          y = Av[1] + Aw[2] * a0 - Aw[0] * a2,
+          z = Av[2] + Aw[0] * a1 - Aw[1] * a0;
+        if (Bo !== null) {
+          const v = Bo.v,
+            w = Bo.w,
+            r = c.rb;
+          x -= v[0] + w[1] * r[2] - w[2] * r[1];
+          y -= v[1] + w[2] * r[0] - w[0] * r[2];
+          z -= v[2] + w[0] * r[1] - w[1] * r[0];
+        }
+        const kN = c.kN,
+          j0 = c.j,
+          j1 = Math.max(0, j0 + (c.bias - (x * n0 + y * n1 + z * n2)) / kN),
+          dj = j1 - j0;
         if (dj !== 0) {
-          const q = (dj < 0 ? -dj : dj) * c.kN;
+          c.j = j1;
+          const q = (dj < 0 ? -dj : dj) * kN;
           if (q > mx) mx = q;
           const K = c.kv;
-          VRL[0] += dj * K[0];
-          VRL[1] += dj * K[1];
-          VRL[2] += dj * K[2];
+          x += dj * K[0];
+          y += dj * K[1];
+          z += dj * K[2];
         }
         /* 摩擦：接線方向の速度を打ち消す力積を、摩擦係数×垂直の力積の円（円錐）に収める */
         const t1 = c.t1,
-          t2 = c.t2;
-        const g1 = c.f1 - (VRL[0] * t1[0] + VRL[1] * t1[1] + VRL[2] * t1[2]) / c.k1,
-          g2 = c.f2 - (VRL[0] * t2[0] + VRL[1] * t2[1] + VRL[2] * t2[2]) / c.k2,
+          t2 = c.t2,
+          p0 = t1[0],
+          p1 = t1[1],
+          p2 = t1[2],
+          s0 = t2[0],
+          s1 = t2[1],
+          s2 = t2[2],
+          f1 = c.f1,
+          f2 = c.f2,
+          k1 = c.k1,
+          k2 = c.k2,
+          g1 = f1 - (x * p0 + y * p1 + z * p2) / k1,
+          g2 = f2 - (x * s0 + y * s1 + z * s2) / k2,
           L = Math.sqrt(g1 * g1 + g2 * g2),
-          fm = c.mf * c.j,
+          fm = c.mf * j1,
           f = L > fm ? fm / L : 1,
-          d1 = g1 * f - c.f1,
-          d2 = g2 * f - c.f2;
-        c.f1 += d1;
-        c.f2 += d2;
-        const q = (d1 < 0 ? -d1 : d1) * c.k1 + (d2 < 0 ? -d2 : d2) * c.k2;
-        if (q > mx) mx = q;
-        if (dj === 0 && d1 === 0 && d2 === 0) continue;
-        if (solo) {
-          const v = c.A.v,
-            w = c.A.w,
-            rs = c.rs,
-            im = c.imA;
-          v[0] += (n[0] * dj + t1[0] * d1 + t2[0] * d2) * im;
-          v[1] += (n[1] * dj + t1[1] * d1 + t2[1] * d2) * im;
-          v[2] += (n[2] * dj + t1[2] * d1 + t2[2] * d2) * im;
-          w[0] += rs[0] * dj + rs[3] * d1 + rs[6] * d2;
-          w[1] += rs[1] * dj + rs[4] * d1 + rs[7] * d2;
-          w[2] += rs[2] * dj + rs[5] * d1 + rs[8] * d2;
-        } else applyN(c, dj, d1, d2);
+          d1 = g1 * f - f1,
+          d2 = g2 * f - f2;
+        if (d1 !== 0 || d2 !== 0) {
+          c.f1 = f1 + d1;
+          c.f2 = f2 + d2;
+          const q = (d1 < 0 ? -d1 : d1) * k1 + (d2 < 0 ? -d2 : d2) * k2;
+          if (q > mx) mx = q;
+        } else if (dj === 0) continue;
+        const rs = c.rs,
+          jx = n0 * dj + p0 * d1 + s0 * d2,
+          jy = n1 * dj + p1 * d1 + s1 * d2,
+          jz = n2 * dj + p2 * d1 + s2 * d2;
+        if (c.dA) {
+          const im = c.imA;
+          Av[0] += jx * im;
+          Av[1] += jy * im;
+          Av[2] += jz * im;
+          Aw[0] += rs[0] * dj + rs[3] * d1 + rs[6] * d2;
+          Aw[1] += rs[1] * dj + rs[4] * d1 + rs[7] * d2;
+          Aw[2] += rs[2] * dj + rs[5] * d1 + rs[8] * d2;
+        }
+        if (Bo !== null && c.dB) {
+          const v = Bo.v,
+            w = Bo.w,
+            im = c.imB;
+          v[0] -= jx * im;
+          v[1] -= jy * im;
+          v[2] -= jz * im;
+          w[0] -= rs[9] * dj + rs[12] * d1 + rs[15] * d2;
+          w[1] -= rs[10] * dj + rs[13] * d1 + rs[16] * d2;
+          w[2] -= rs[11] * dj + rs[14] * d1 + rs[17] * d2;
+        }
       }
       /* どの接点の速さも毎秒0.5mm以上変わらなくなったら、そこで終える */
       if (mx < 5e-4) break;
@@ -29005,7 +29892,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         curB[o + 1] = c.t1[0] * c.f1 + c.t2[0] * c.f2;
         curB[o + 2] = c.t1[1] * c.f1 + c.t2[1] * c.f2;
         curB[o + 3] = c.t1[2] * c.f1 + c.t2[2] * c.f2;
-        curM.set(c.key, wsN++);
+        let hs = c.hs;
+        while (cur.g[hs] === cG && cur.k[hs] !== c.key) hs = (hs + 1) & msk;
+        cur.g[hs] = cG;
+        cur.k[hs] = c.key;
+        cur.v[hs] = wsN++;
       }
       if (c.vn0 < -1 && c.vn0 * dt < c.pen + 0.002) {
         for (const b of [c.A, c.B])
@@ -29072,6 +29963,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       bodyGeom(b);
     }
     if (!act) return false;
+    casterStep(R.objs.wagon, dt, -gy);
     /* 接触を集める（近いものだけ：外接の箱を x の順に並べて調べる） */
     nCT = 0;
     for (const b of B) {
@@ -29523,7 +30415,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      重力と揺れは「その位置で感じる加速度」（feltAt＋棚のしなり）で加える。棚は中の物の何倍も重いので、棚の側は動かさない（扉だけは押されて開く）。
      縁を越えて棚板から離れた物は、同じ剛体のまま室内の座標系へ移して落とす（ejectItem）。段ごとに、止まったら計算を休む */
   const SI = { it: 8, slop: 0.0006, beta: 0.12, bias: 0.4, damp: 0.25, wdamp: 1.2, sleepT: 0.4, nest: 0.012, tack: 30, rlx: 2 };
-  const SIW = { M: [new Map(), new Map()], B: [new Float64Array(4 * 2048), new Float64Array(4 * 2048)], i: 0 };
   let RRND = rng(1);
   /* 動かない形（棚板など）・扉。質量は使わない */
   function stBody(S) {
@@ -29540,6 +30431,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       hd = f.d / 2,
       C = o.cavD;
     o.cav = C.lv.map(([y0, y1, ze], L) => {
+      if (C.bask) return baskCav(o, L, y0, y1);
       const ym = (y0 + y1) / 2,
         yh = (y1 - y0) / 2 + 0.02,
         Y = stBody([
@@ -29557,6 +30449,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 板は、速く動いた物が突き抜けないよう外側に厚くしてある（内側の面は見た目の板に合わせる） */
       return { L, YW, y0, y1, ze, Y, cover, items: [], awake: false, still: 0, G: new Float64Array([0, -GRAV, 0]), F: new Float64Array(3), wk: 0.1, wkS: 0.1, pk: 0.5, tw: 0.5, pw: 0.5, dirty: false };
     });
+    /* 前回の力積は段ごとに持つ（Version 341。以前は本棚と食器棚で1つを使い回し、両方が動くと前回の力積が使えなかった） */
+    for (const c of o.cav) c.W = wsMake(1024);
     for (const it of o.items) {
       const l = o.cav.reduce((a, c) => (it.home.y > c.y0 && (!a || c.y0 > a.y0) ? c : a), null);
       it.lv = l;
@@ -29578,14 +30472,41 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     if (o.doors)
       for (const d of o.doors) {
-        d.b = stBody([[[(-d.sd * d.dw) / 2, 0, 0.026], [d.dw / 2, 0.46, 0.035]]]);
+        /* 上下は見た目の扉より6cmずつ長くする：扉の下の端と棚板の高さが同じなので、扉に寄りかかった食器が下へ押し出され、閉じた扉の下をすり抜けていた（Version 341） */
+        d.b = stBody([[[(-d.sd * d.dw) / 2, 0, 0.026], [d.dw / 2, 0.52, 0.035]]]);
         d.b.p[0] = d.hinge.position.x;
         d.b.p[1] = d.hinge.position.y;
         d.b.p[2] = d.hinge.position.z;
         d.b.id = d.sd > 0 ? 2 : 3;
         d.b.mu = 0.2;
         d.jt = 0;
+        /* 外接の箱も、置いた位置で作り直す（作り忘れていて、一度も動いていない扉には中の食器が当たらず、すり抜けて落ちていた。Version 341） */
+        bodyGeom(d.b);
       }
+  }
+  /* ワゴンの1段（針金のかご）：底と、高さ WG.rim の低い縁だけ。四方が開いていて、縁を越えた物は落ちる。
+     縁の上の棒（Y.E）は、背の高い物が寄りかかって乗り越えるときの支点になる */
+  function baskCav(o, L, y0, y1) {
+    const f = o.f,
+      hw = f.w / 2,
+      hd = f.d / 2,
+      t = o.cavD.sd,
+      k = 0.01,
+      ry = (WG.rim + 0.02) / 2,
+      yc = y0 + WG.rim - ry,
+      Y = stBody([
+        [[0, y0 - 0.15, 0], [hw + 2 * k - t, 0.15, hd + 2 * k - t]],
+        [[0, y1 + 0.05, 0], [hw - t, 0.05, hd - t]],
+        [[-hw + t - k, yc, 0], [k, ry, hd + 2 * k - t]],
+        [[hw - t + k, yc, 0], [k, ry, hd + 2 * k - t]],
+        [[0, yc, -hd + t - k], [hw + 2 * k - t, ry, k]],
+        [[0, yc, hd - t + k], [hw + 2 * k - t, ry, k]]
+      ]),
+      x = hw - t + k,
+      z = hd - t + k,
+      yt = y0 + WG.rim;
+    Y.E = Float64Array.from([[-x, -z, x, -z], [x, -z, x, z], [x, z, -x, z], [-x, z, -x, -z]].flatMap(([a, b, c, d]) => [0, a, yt, b, c, yt, d]));
+    return { L, bask: 1, y0, y1, ze: 9, ox: hw + 2 * k - t, oz: hd + 2 * k - t, Y, YW: null, cover: null, items: [], awake: false, still: 0, G: new Float64Array([0, -GRAV, 0]), F: new Float64Array(3), wk: 0.1, wkS: 0.1, pk: 0.5, tw: 0.5, pw: 0.5, dirty: false };
   }
   /* 棚から出たばかりの物 a と、その棚 B の自分がいた段の棚板・側板との接触（棚の側は動かさない）。床の近くの段から出た物が、棚の底へもぐって棚を持ち上げないように */
   function cavWorld(a, B) {
@@ -29629,7 +30550,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (const c of o.cav) {
       c.items = [];
       c.awake = false;
-      c.still = c.tw = c.pw = 0;
+      c.still = c.tw = c.pw = c.qn = c.dq = 0; /* qn・dq も戻す（残ると、時刻を戻して見直したときに結果がわずかに変わる） */
       c.G[0] = c.G[2] = 0;
       c.G[1] = -GRAV;
       c.wk = 0.3;
@@ -29665,8 +30586,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       qMat(b);
       bodyGeom(b);
       /* 棚板との摩擦。物ごとのばらつき±15%（同じ物が同じ時刻にそろって落ちないように） */
-      it.fk = 0.85 + 0.3 * RRND();
-      it.bmu = it.mu * (it.cyl ? RCAL.itemMu : RCAL.bookMu) * it.fk;
+      /* ワゴンの中身は、棚の調整値（実効値）を掛けず実際の摩擦のまま。ばらつきは番号から決め、棚の物の乱数の順を変えない */
+      if (it.lv.bask) {
+        it.fk = 0.85 + 0.3 * texHash(b.id, 7, 40);
+        it.bmu = it.mu * it.fk;
+      } else {
+        it.fk = 0.85 + 0.3 * RRND();
+        it.bmu = it.mu * (it.cyl ? RCAL.itemMu : RCAL.bookMu) * it.fk;
+      }
       it.lv.items.push(b);
       /* 動き出す揺れの目安（滑る＝摩擦、倒れる＝幅÷高さ） */
       it.lv.wk = Math.min(it.lv.wk, 0.8 * Math.min(it.bmu, it.cyl ? it.cyl[0] / it.cyl[1] : Math.min(it.half[0], it.half[2]) / it.half[1]));
@@ -29831,10 +30758,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       b = o.b,
       hd = f.d / 2,
       Rm = b.R,
-      frontDown = Rm[5] < -0.5,
+      bask = o.cavD.bask,
+      frontDown = !bask && Rm[5] < -0.5,
+      sheet = FXF.sheet && !bask,
       doors = o.doors;
     let act = false;
-    nCT = 0;
+    if (doors) for (const d of doors) d.jt = 0;
+    /* 段どうしはぶつからないので、段ごとに接触を集めて解く（落ち着いた段は早く解き終わる。Version 341） */
     for (const c of o.cav) {
       if (!c.items.length) continue;
       const y = c.y0 + 0.12,
@@ -29864,6 +30794,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         r1 = Rm[1] * aa[0] + Rm[4] * aa[1] + Rm[7] * aa[2],
         r2 = Rm[2] * aa[0] + Rm[5] * aa[1] + Rm[8] * aa[2];
       const I = c.items;
+      nCT = 0;
       for (const a of I) {
         a.v[0] += F[0] * dt;
         a.v[1] += F[1] * dt;
@@ -29874,14 +30805,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         bodyGeom(a);
         /* 滑り止めシート（転倒防止対策あり）：表面が少し粘るので、載っている物は浮き上がりにくく、倒れにくい。
            棚が立っているときだけ（倒れた棚では、中の物を横へ押し続けて、いつまでも止まらなかった。Version 324） */
-        if (FXF.sheet && Rm[4] > 0.7 && a.aab[1] < c.y0 + 0.004) a.v[1] -= SI.tack * dt;
+        if (sheet && Rm[4] > 0.7 && a.aab[1] < c.y0 + 0.004) a.v[1] -= SI.tack * dt;
         const n0 = nCT,
-          mu = FXF.sheet ? Math.max(GRIP, a.ref.it.mu) : a.ref.it.bmu;
+          mu = sheet ? Math.max(GRIP, a.ref.it.mu) : a.ref.it.bmu;
         SI.on = true;
         ptsInto(a, c.Y);
         for (let k = n0; k < nCT; k++) {
           CT[k].mu = mu;
           CT[k].B = null; /* 棚板は動かないので、相手なしとして解く（軽い） */
+        }
+        if (bask) {
+          /* 縁の棒が物の横腹に当たる接触（物の端の点だけでは、背の高い物が縁をすり抜ける） */
+          const n1 = nCT;
+          if (a.aab[3] > c.ox - 0.02 || a.aab[0] < -c.ox + 0.02 || a.aab[5] > c.oz - 0.02 || a.aab[2] < -c.oz + 0.02) edgesInto(c.Y, a);
+          for (let k = n1; k < nCT; k++) CT[k].mu = mu;
+          continue;
         }
         lipCt(a, c);
         /* 落下防止バー（本棚。前に出た物を高さ BAR_H まで受け止める） */
@@ -29914,33 +30852,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       for (let i = 0; i < I.length; i++) for (let j = i + 1; j < I.length && I[j].aab[0] <= I[i].aab[3]; j++) itemPair(I[i], I[j]);
       SI.on = false;
-    }
-    if (!act) return false;
-    ctSolve(dt, SIW, SI.it, SI.slop, SI.bias, SI.beta);
-    /* 扉を押す力：蝶番のまわりの回転にする。強く押されたら留め具が外れる */
-    if (doors) {
-      for (const d of doors) d.jt = 0;
-      for (let k = 0; k < nCT; k++) {
-        const c = CT[k],
-          d = c.door;
-        if (!d) continue;
-        c.door = null;
-        const fx = -(c.n[0] * c.j),
-          fz = -(c.n[2] * c.j);
-        d.jt += d.sd * (c.rb[2] * fx - c.rb[0] * fz);
-      }
-      for (const d of doors) {
-        if (d.latched && !FXF.latch && d.jt / dt > RCAL.doorN) d.latched = false;
-        if (!d.latched) d.om += Math.max(-1.5, Math.min(1.5, d.jt / ((2.2 * d.dw * d.dw) / 3)));
-      }
-    }
-    for (const c of o.cav) {
-      if (!c.awake || !c.items.length) continue;
+      ctSolve(dt, c.W, SI.it, SI.slop, SI.bias, SI.beta);
+      /* 扉を押す力：蝶番のまわりの回転にする */
+      if (doors)
+        for (let k = 0; k < nCT; k++) {
+          const c = CT[k],
+            d = c.door;
+          if (!d) continue;
+          c.door = null;
+          const fx = -(c.n[0] * c.j),
+            fz = -(c.n[2] * c.j);
+          d.jt += d.sd * (c.rb[2] * fx - c.rb[0] * fz);
+        }
       /* 揺れが収まって1秒たっても震えている物は、だんだん強く弱める（c.qn：静かになってからの0.5秒ごとの数。Version 324） */
       const qd = c.qn > 2 ? Math.min(12, (c.qn - 2) * 3) : 0,
         kv = 1 - (SI.damp + qd) * dt,
         kw = 1 - (SI.wdamp + qd) * dt;
-      for (const a of c.items) {
+      for (const a of I) {
         const v = a.v,
           w = a.w;
         for (let q = 0; q < 3; q++) {
@@ -29949,8 +30877,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
         moveBody(a, dt);
       }
+      ctRelax(SI.rlx);
     }
-    ctRelax(SI.rlx);
+    if (!act) return false;
+    /* 強く押されたら扉の留め具が外れる */
+    if (doors)
+      for (const d of doors) {
+        if (d.latched && !FXF.latch && d.jt / dt > RCAL.doorN) d.latched = false;
+        if (!d.latched) d.om += Math.max(-1.5, Math.min(1.5, d.jt / ((2.2 * d.dw * d.dw) / 3)));
+      }
     for (const c of o.cav) {
       if (!c.awake || !c.items.length) continue;
       let calm = true,
@@ -29960,7 +30895,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           w = a.w;
         if (calm && (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 0.0004 || w[0] * w[0] + w[1] * w[1] + w[2] * w[2] > 0.03)) calm = false;
         const A = a.aab;
-        if (frontDown ? a.p[2] > hd : a.p[2] > c.ze && (A[2] > c.ze - 0.012 || a.p[1] < c.y0 - 0.01 || A[1] < 0.012 || A[4] < c.y0 + 0.03)) gone = a.go = true;
+        if (bask) {
+          /* かごの外へ完全に出た・底より下がった・ワゴンが倒れていて縁より外側へ出た物は、部屋の計算へ移す */
+          const ex = Math.max(Math.abs(a.p[0]) - c.ox, Math.abs(a.p[2]) - c.oz);
+          if (A[0] > c.ox - 0.002 || A[3] < -c.ox + 0.002 || A[2] > c.oz - 0.002 || A[5] < -c.oz + 0.002 || a.p[1] < c.y0 || (Rm[4] < 0.6 && (ex > 0 || a.p[1] > c.y0 + WG.rim + 0.02))) gone = a.go = true;
+        } else if (frontDown ? a.p[2] > hd : a.p[2] > c.ze && (A[2] > c.ze - 0.012 || a.p[1] < c.y0 - 0.01 || A[1] < 0.012 || A[4] < c.y0 + 0.03)) gone = a.go = true;
       }
       if (gone) {
         for (const a of c.items)
@@ -30076,7 +31015,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (it.bk && RRND() < (it.bk[2] === 2 ? 0.4 : 0.6)) bookOpenable(a, it);
     a.sp0 = null;
     a.ign = B;
-    a.lv = it.lv;
+    a.lv = it.lv.bask ? null : it.lv;
     /* 棚から出た物は、棚の外形（中が空いた箱を1つの箱として扱っている）から出きるまで棚とはぶつけない（棚の中に残った本が「箱の中に埋まった」扱いになると、押し出す力で棚が跳ね上がる） */
     a.ignT = 1e9;
     addPartBody(a, m, m.position, Q, V, W);
@@ -30376,6 +31315,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (b.ref && b.ref.it) {
       const it = b.ref.it;
       it.broken = true;
+      spillAdd(b, it);
       it.mesh.visible = false;
       soup = it.soup || soupOf(it.mesh.geometry);
       /* ガラスは2層（色の層と映り込みの層） */
@@ -30556,6 +31496,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     if (chg) setBodies();
     for (const o of R.list) {
+      if (o.drw && drwStep(o, dt, G)) act = true;
       if (!o.items && !o.doors) continue;
       const f = o.f,
         b = o.b,
@@ -30564,8 +31505,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 背の高い収納家具のしなり（固有周期0.18秒・減衰6%の1質点系）。上の段ほど揺れが大きくなる。立っているときだけ */
       feltAt(b, G, 0, 0, 0);
       if (Rm[4] > 0.7) {
-        const w0 = (2 * Math.PI) / RCAL.flexT;
-        o.ua = -w0 * w0 * (o.u || 0) - 2 * RCAL.flexZ * w0 * (o.uv || 0) + RCAL.flexK * FT[2];
+        /* ワゴンの細い枠は、棚より速く小さくしなる（周期 WG.fT・減衰 WG.fZ、推定） */
+        const w0 = (2 * Math.PI) / (o.cst ? WG.fT : RCAL.flexT);
+        o.ua = -w0 * w0 * (o.u || 0) - 2 * (o.cst ? WG.fZ : RCAL.flexZ) * w0 * (o.uv || 0) + (o.cst ? 1 : RCAL.flexK) * FT[2];
         o.uv = (o.uv || 0) + o.ua * dt;
         o.u = (o.u || 0) + o.uv * dt;
       } else o.u = o.uv = o.ua = 0;
@@ -30617,9 +31559,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
       if (o.cav && stepItems(o, dt, G)) act = true;
     }
-    /* 額・コップの水・水滴 */
-    /* 壁の額は軽く細かく揺れるので、半分の刻みで2回進める（1/120秒だと壁との小さな跳ね返りが止まらない） */
-    for (let k = 0; k < 2; k++) if (frameStep(dt / 2, G)) act = true;
+    /* 額・時計・カーテン・コップの水・水滴 */
+    /* 壁の額と時計は軽く細かく揺れるので、半分の刻みで2回進める（1/120秒だと壁との小さな跳ね返りが止まらない） */
+    for (let k = 0; k < 2; k++) {
+      if (frameStep(RM.frame, dt / 2, G)) act = true;
+      if (frameStep(RM.clock, dt / 2, G)) act = true;
+    }
+    if (curtainStep(dt, G)) act = true;
+    if (spillStep(dt)) act = true;
     if (fixStep()) act = true;
     if (cableStep(dt, G)) act = true;
     if (glassStep(dt, G)) act = true;
@@ -30648,6 +31595,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       o.root.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]);
     }
     if (o.doors) for (const d of o.doors) d.hinge.rotation.y = d.sd * d.phi;
+    if (o.cst) casterDraw(o);
+    if (o.drw) drwDraw(o);
   }
   function renderRoom() {
     const R = RM.R3;
@@ -30668,7 +31617,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         b.mesh.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]);
       }
     R.lampArm.rotation.set(R.lampT[1], 0, -R.lampT[0]);
-    if (RM.frame && RM.frame.on) framePose(RM.frame);
+    for (const F of [RM.frame, RM.clock]) if (F && F.on) framePose(F);
+    curtainDraw(RM.curt);
     for (const C of R.cabs || []) cableDraw(C);
     if (RM.glass && !RM.glass.broken) glassMesh(RM.glass);
     puddleSync();
@@ -32084,6 +33034,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       : 'なし';
     $('cWarn').value = String(cfg.warnTh);
     $('cArea').value = String(cfg.areaTh);
+    syncWarnT();
     $('cDeep').value = cfg.deep ? '1' : '0';
     $('cMis').value = cfg.mis;
     $('cDlySea').value = cfg.dlySea;
@@ -32098,6 +33049,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     tv.classList.toggle('nowv', cfg.wv === 'off');
     markCfg();
   }
+  /* 続報の期限：既定のときは、つまみと数字に、選んでいる地震の当時の決まりを出す（地震を選び直すと変わる） */
+  function syncWarnT() {
+    const v = cfg.warnT < 0 ? eewLimOf(P) : cfg.warnT;
+    $('cWarnT').value = v;
+    $('cWarnTo').textContent = v + '秒';
+    const b = document.querySelector('#p-adv .rsOne[data-id="cWarnT"]');
+    if (b) b.textContent = '↺ 既定に戻す（' + b._txt() + '）';
+  }
   /* 詳細設定：既定値から変えた項目に印を付け、グループの見出しに変えた数を出す */
   function markCfg() {
     const d = CFG0,
@@ -32105,7 +33064,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         cDip: P.dipU != null, cRup: P.rupU != null, cSig: cfg.sigma !== d.sigma, cBias: cfg.bias !== d.bias,
         cArc: cfg.arc !== d.arc, cNets: cfg.net.some((v, i) => v !== d.net[i]), cDelay: cfg.delay !== d.delay,
         cGrow: cfg.grow !== d.grow, cErr: cfg.err !== d.err, cPlum: cfg.plum !== d.plum, cWarn: cfg.warnTh !== d.warnTh,
-        cLpw: cfg.lpw !== d.lpw, cArea: cfg.areaTh !== d.areaTh, cDeep: cfg.deep !== d.deep, cMis: cfg.mis !== d.mis, cDlySea: cfg.dlySea !== d.dlySea,
+        cLpw: cfg.lpw !== d.lpw, cArea: cfg.areaTh !== d.areaTh, cWarnT: cfg.warnT !== d.warnT, cDeep: cfg.deep !== d.deep, cMis: cfg.mis !== d.mis, cDlySea: cfg.dlySea !== d.dlySea,
         cStyle: cfg.style !== d.style, cMag: cfg.mag !== d.mag, cRt: cfg.rt !== d.rt, cZoom: cfg.zoom !== d.zoom, cWave: cfg.waves !== d.waves,
         cWaveKeep: cfg.wavesKeep !== d.wavesKeep, cExtra: (cfg.extra || 0) !== (d.extra || 0), cTsu: cfg.tsu !== d.tsu
       };
@@ -32156,6 +33115,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   onCfg('cPlum', 'onchange', v => (cfg.plum = v === '1'));
   onCfg('cWarn', 'onchange', v => (cfg.warnTh = +v));
   onCfg('cArea', 'onchange', v => (cfg.areaTh = +v));
+  onCfg('cWarnT', 'oninput', v => (cfg.warnT = +v));
   onCfg('cDeep', 'onchange', v => (cfg.deep = v === '1'));
   onCfg('cMis', 'onchange', v => (cfg.mis = v));
   onCfg('cDlySea', 'onchange', v => (cfg.dlySea = v));
@@ -32214,6 +33174,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cWarn: [() => (cfg.warnTh = CFG0.warnTh), false, () => optTxt('cWarn', CFG0.warnTh)],
     cLpw: [() => (cfg.lpw = CFG0.lpw), true, () => optTxt('cLpw', b01(CFG0.lpw))],
     cArea: [() => (cfg.areaTh = CFG0.areaTh), false, () => optTxt('cArea', CFG0.areaTh)],
+    cWarnT: [() => (cfg.warnT = CFG0.warnT), false, () => '当時の決まり：' + eewLimOf(P) + '秒'],
     cDeep: [() => (cfg.deep = CFG0.deep), false, () => optTxt('cDeep', b01(CFG0.deep))],
     cMis: [() => (cfg.mis = CFG0.mis), false, () => optTxt('cMis', CFG0.mis)],
     cDlySea: [() => (cfg.dlySea = CFG0.dlySea), false, () => optTxt('cDlySea', CFG0.dlySea)],
@@ -32275,6 +33236,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cWarn: '緊急地震速報（警報）を出す条件です。気象庁は最大予測震度5弱以上です。',
     cLpw: '長周期地震動階級3以上が予測される場合も警報を出すかどうかです（気象庁は2023年2月から）。',
     cArea: '警報の対象にする地域の範囲です。気象庁は予測震度4以上の地域です。',
+    cWarnT: '警報の対象地域を増やす続報を、地震の検知から何秒後まで出すかです。既定はその地震の当時の気象庁の決まり（2018年3月まで60秒、2019年7月まで90秒、今は180秒）です。短くしても、最初の警報は出ます。',
     cDeep: '深さ150kmより深い地震は、震源とMからの予測の精度が低いため、その予測を警報の判断に使いません（気象庁と同じ）。',
     cFake: '地震が起きていないのに速報が出て、あとから取り消される流れを試します。',
     cZoom: '緊急地震速報（警報）が出たとき、震源と対象地域へ地図を自動で寄せるかどうかです。',
@@ -32499,6 +33461,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         r.tv = true;
       } else if (dx >= 0.1) add(r.move, nm);
     }
+    /* 壁から落ちた額・時計、10cm以上飛び出した引き出し（Version 341） */
+    if (RM.frame && !RM.frame.on) add(r.drop, '壁の絵');
+    if (RM.clock && !RM.clock.on) add(r.drop, '壁の時計');
+    for (const o of R.list) if (o.drw) for (const d of o.drw.d) if (d.s >= 0.1) add(r.move, dmgName(o) + 'の引き出し');
     const FX = R.fix;
     if (fixOn && FX) {
       r.fix = [];
