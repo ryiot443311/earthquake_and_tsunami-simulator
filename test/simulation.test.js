@@ -1134,3 +1134,77 @@ test('食器棚の扉：一度も動いていない扉でも、当たり判定�
   const A = o.doors[0].b.aab;
   assert.ok(A[0] > -0.01 && A[3] < 0.49 && A[1] < 0.86 && A[4] > 1.7 && A[2] > 0.19, Array.from(A).join());
 });
+
+/* ---- Version 342：ワゴンの缶・びん・ボトルの落ち方 ---- */
+const rounds = () => {
+  const m = load(['RUG', 'PHY', 'boxPts', 'cylPts', 'boxI', 'mkBody', 'partBody', 'qMat', 'rndPhase', 'rndRing', 'rollStep', 'bodyGeom', 'rndPair', 'wagonMass'], {
+    BID: 100,
+    addCt: (...a) => cts.push(a)
+  });
+  const cts = [];
+  m.cts = cts;
+  m.can = () => m.partBody({ m: 0.45, rs: [[-0.055, 0.055, 0.0375]], mu: 0.3 });
+  m.set = (b, p, q) => {
+    b.p.set(p);
+    b.q.set(q);
+    m.qMat(b);
+    m.bodyGeom(b);
+    return b;
+  };
+  return m;
+};
+test('丸い物：横になってどう転がっても、いちばん低い点が胴のいちばん下にある（床に沈まない）', () => {
+  const m = rounds(),
+    b = m.can();
+  for (let i = 0; i < 40; i++) {
+    /* 軸を水平に倒し（z まわりに90度）、軸のまわりに a だけ回す */
+    const a = (i * Math.PI) / 20,
+      s = Math.SQRT1_2,
+      c = Math.cos(a / 2),
+      d = Math.sin(a / 2);
+    m.set(b, [0, 1, 0], [s * d, s * d, s * c, s * c]);
+    assert.ok(Math.abs(b.R[4]) < 1e-9);
+    let lo = 9;
+    for (let k = 1; k < b.W.length; k += 3) lo = Math.min(lo, b.W[k]);
+    assert.ok(Math.abs(lo - (1 - 0.0375)) < 1e-9, String(lo));
+    assert.ok(Math.abs(b.aab[1] - (1 - 0.0375)) < 1e-9);
+  }
+});
+test('丸い物の転がりの抵抗：やがて止まり、じゅうたんや液体の入った物は早く止まる', () => {
+  const { rollStep } = rounds();
+  const dist = (crr, wet) => {
+    const b = { v: [0.8, 0, 0], w: [0, 0, -20], wet };
+    let x = 0,
+      i = 0;
+    for (; i < 6000 && b.v[0] > 0; i++) {
+      rollStep(b, crr, 9.8, 1 / 120);
+      x += b.v[0] / 120;
+    }
+    assert.ok(i < 6000 && b.w[2] === 0);
+    return x;
+  };
+  assert.ok(dist(0.015) > 1.5 && dist(0.07) < 0.6 && dist(0.015, 1) < dist(0.015));
+});
+test('丸い物どうし：交差・平行に重なったら押し離し、離れていれば当たらない', () => {
+  const m = rounds(),
+    s = Math.SQRT1_2,
+    a = m.set(m.can(), [0, 0, 0], [0, 0, s, s]);
+  const run = (p, q) => {
+    m.cts.length = 0;
+    m.rndPair(a, m.set(m.can(), p, q));
+    return m.cts.slice();
+  };
+  const x = run([0, 0.07, 0], [s, 0, 0, s]);
+  assert.equal(x.length, 1);
+  assert.ok(Math.abs(x[0][7] + 1) < 1e-9 && Math.abs(x[0][9] - 0.005) < 1e-9 && Math.abs(x[0][4] - 0.035) < 1e-9, x[0].slice(2).join());
+  assert.equal(run([0.02, 0.07, 0], [0, 0, s, s]).length, 2);
+  assert.equal(run([0, 0.08, 0], [s, 0, 0, s]).length, 0);
+  assert.equal(run([0.2, 0.01, 0], [0, 0, s, s]).length, 0);
+});
+test('ワゴン：こぼれた分だけ軽くなり、慣性も同じ割合で減る', () => {
+  const { wagonMass } = rounds(),
+    o = { f: { mass: 16 }, items: [{ m: 2, out: true }, { m: 2, out: true }, { m: 1, out: false }], b: { I: [1, 2, 4] } };
+  wagonMass(o);
+  assert.equal(o.b.m, 12);
+  assert.ok(Math.abs(o.b.im - 1 / 12) < 1e-12 && Math.abs(o.b.iI[1] - 16 / 24) < 1e-12);
+});

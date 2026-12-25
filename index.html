@@ -8509,7 +8509,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 341;
+  const APP_VERSION = 342;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -23339,12 +23339,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       o.items.push(Object.assign({ mesh, home: mesh.position.clone(), homeQ: mesh.quaternion.clone(), mu: 0.35 }, it));
     };
     /* 回転体（prof＝[半径, 高さ]、底から上へ）と、箱（面ごとの画像の四角：左右・天地・前後） */
-    const rot = (L0, key, prof, r, x, z, y0, it) => {
+    /* rs＝剛体の形（筒を重ねる：[下端, 上端, 半径]）、hc＝重心の高さ。びん・ボトルは肩から上が細く、重心は半分より低い（Version 342） */
+    const rot = (L0, key, prof, r, x, z, y0, rs, hc, it) => {
       const H = prof[prof.length - 1][1],
         R0 = Math.max(...prof.map(p => p[0]));
-      const geo = gc[key] || (gc[key] = uvRect(latheGeo(prof, seg, H), r).translate(0, -H / 2, 0));
+      const geo = gc[key] || (gc[key] = uvRect(latheGeo(prof, seg, H), r).translate(0, -hc, 0));
       geo.computeBoundingSphere();
-      put(L0, new THREE.Mesh(geo, im), x, z, y0 + H / 2, Object.assign({ half: [R0, H / 2, R0], cyl: [R0, H / 2] }, it));
+      put(L0, new THREE.Mesh(geo, im), x, z, y0 + hc, Object.assign({ half: [R0, H / 2, R0], cyl: [R0, H / 2], rs: rs.map(([a, b, q]) => [a - hc, b - hc, q]), hc }, it));
     };
     const bx = (L0, h, rs, x, z, it) => {
       const geo = new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2),
@@ -23361,25 +23362,25 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       btl = [[0, 0], [0.031, 0], [0.032, 0.005], [0.032, 0.125], [0.013, 0.168], [0.0145, 0.185], [0.0145, 0.21], [0, 0.2105]],
       tea = [[0, 0], [0.042, 0], [0.045, 0.008], [0.045, 0.225], [0.017, 0.283], [0.0165, 0.302], [0, 0.303]];
     /* 上段：ティッシュ・保存びん・調味料 */
-    bx(2, [0.056, 0.0275, 0.114], [[96, 256, 32, 128], [0, 256, 96, 128], [96, 256, 32, 128]], -0.098, -0.082, { m: 0.2, mu: 0.4 });
-    rot(2, 'j0', jar, [0, 64, 128, 64], 0.02, -0.145, 0, { m: 0.45, frag: 3.4 });
-    rot(2, 'j1', jar, [128, 64, 128, 64], 0.112, -0.132, 0, { m: 0.5, frag: 3.4 });
-    rot(2, 'b0', btl, [0, 128, 64, 128], 0.118, 0.03, 0, { m: 0.42, frag: 3.2, liq: [0x210c04, 0.88, 2.6e-4] });
-    rot(2, 'b1', btl, [64, 128, 64, 128], 0.118, 0.118, 0, { m: 0.4, frag: 3.2, liq: [0xc79a2c, 0.42, 2.6e-4] });
-    rot(2, 's0', spice, [256, 64, 64, 64], 0.02, 0.15, 0, { m: 0.12, frag: 3.0 });
-    rot(2, 's1', spice, [320, 64, 64, 64], -0.045, 0.152, 0, { m: 0.12, frag: 3.0 });
+    bx(2, [0.056, 0.0275, 0.114], [[96, 256, 32, 128], [0, 256, 96, 128], [96, 256, 32, 128]], -0.098, -0.082, { m: 0.2, mu: 0.4, e: 0.12 });
+    rot(2, 'j0', jar, [0, 64, 128, 64], 0.02, -0.145, 0, [[0, 0.11, 0.0465]], 0.05, { m: 0.45, frag: 3.4, e: 0.2 });
+    rot(2, 'j1', jar, [128, 64, 128, 64], 0.112, -0.132, 0, [[0, 0.11, 0.0465]], 0.05, { m: 0.5, frag: 3.4, e: 0.2 });
+    rot(2, 'b0', btl, [0, 128, 64, 128], 0.118, 0.03, 0, [[0, 0.142, 0.032], [0.142, 0.2105, 0.0145]], 0.084, { m: 0.42, e: 0.25, wet: 1, frag: 3.2, liq: [0x210c04, 0.88, 2.6e-4] });
+    rot(2, 'b1', btl, [64, 128, 64, 128], 0.118, 0.118, 0, [[0, 0.142, 0.032], [0.142, 0.2105, 0.0145]], 0.084, { m: 0.4, e: 0.25, wet: 1, frag: 3.2, liq: [0xc79a2c, 0.42, 2.6e-4] });
+    rot(2, 's0', spice, [256, 64, 64, 64], 0.02, 0.15, 0, [[0, 0.069, 0.0215], [0.069, 0.0955, 0.018]], 0.042, { m: 0.12, frag: 3.0, e: 0.3 });
+    rot(2, 's1', spice, [320, 64, 64, 64], -0.045, 0.152, 0, [[0, 0.069, 0.0215], [0.069, 0.0955, 0.018]], 0.042, { m: 0.12, frag: 3.0, e: 0.3 });
     /* 中段：缶（1つは重ねる）・シリアルとパスタの箱 */
-    rot(1, 'c0', can, [0, 0, 128, 64], -0.105, -0.155, 0, { m: 0.45 });
-    rot(1, 'c1', can, [128, 0, 128, 64], -0.02, -0.158, 0, { m: 0.45 });
-    rot(1, 'c2', can, [256, 0, 128, 64], -0.1, -0.07, 0, { m: 0.45 });
-    rot(1, 'c0', can, [0, 0, 128, 64], -0.104, -0.153, 0.1102, { m: 0.45 });
+    rot(1, 'c0', can, [0, 0, 128, 64], -0.105, -0.155, 0, [[0, 0.11, 0.0375]], 0.055, { m: 0.45, e: 0.28, mu: 0.3 });
+    rot(1, 'c1', can, [128, 0, 128, 64], -0.02, -0.158, 0, [[0, 0.11, 0.0375]], 0.055, { m: 0.45, e: 0.28, mu: 0.3 });
+    rot(1, 'c2', can, [256, 0, 128, 64], -0.1, -0.07, 0, [[0, 0.11, 0.0375]], 0.055, { m: 0.45, e: 0.28, mu: 0.3 });
+    rot(1, 'c0', can, [0, 0, 128, 64], -0.104, -0.153, 0.1102, [[0, 0.11, 0.0375]], 0.055, { m: 0.45, e: 0.28, mu: 0.3 });
     const cr = y => [[352, y, 48, 128], [352, y, 48, 24], [256, y, 96, 128]];
-    bx(1, [0.082, 0.115, 0.032], cr(128), -0.03, 0.158, { m: 0.38, mu: 0.4 });
-    bx(1, [0.082, 0.105, 0.028], cr(256), -0.03, 0.09, { m: 0.55, mu: 0.4 });
+    bx(1, [0.082, 0.115, 0.032], cr(128), -0.03, 0.158, { m: 0.38, mu: 0.4, e: 0.08 });
+    bx(1, [0.082, 0.105, 0.028], cr(256), -0.03, 0.09, { m: 0.55, mu: 0.4, e: 0.08 });
     /* 下段：お茶の2Lボトル2本・保存容器 */
-    rot(0, 't', tea, [128, 128, 128, 128], -0.1, -0.15, 0, { m: 2.05 });
-    rot(0, 't', tea, [128, 128, 128, 128], 0.0, -0.152, 0, { m: 2.05 });
-    bx(0, [0.115, 0.07, 0.085], [[128, 256, 64, 64], [128, 320, 64, 64], [128, 256, 64, 64]], -0.02, 0.105, { m: 1.4 });
+    rot(0, 't', tea, [128, 128, 128, 128], -0.1, -0.15, 0, [[0, 0.242, 0.045], [0.242, 0.303, 0.017]], 0.132, { m: 2.05, e: 0.22, wet: 1 });
+    rot(0, 't', tea, [128, 128, 128, 128], 0.0, -0.152, 0, [[0, 0.242, 0.045], [0.242, 0.303, 0.017]], 0.132, { m: 2.05, e: 0.22, wet: 1 });
+    bx(0, [0.115, 0.07, 0.085], [[128, 256, 64, 64], [128, 320, 64, 64], [128, 256, 64, 64]], -0.02, 0.105, { m: 1.4, e: 0.3 });
     o.batCast = !low;
     return g;
   }
@@ -26847,6 +26848,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 枠の箱（車輪の上 0.07m〜天板）、車輪は点だけ（接地点） */
       f.col = [[0, 0.445, 0, f.w / 2, 0.375, f.d / 2]];
       f.pts = boxPts([0, 0.445, 0], [f.w / 2, 0.375, f.d / 2], []);
+      /* 車輪の前後：床に落ちた缶やびんに当たる所（Version 342） */
+      for (const [a, b] of C4) f.pts.push([a * WG.px, 0.036, b * WG.pz]);
       for (const [a, b] of C4) f.pts.push([a * WG.px, 0, b * WG.pz]);
       f.com = 0.42;
     }
@@ -29131,7 +29134,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         R: new Float64Array(9), aab: new Float64Array(6), sleep: true, still: 0.5, nC: 0, wk: 0.5, mu: 0.4, e: 0.2, rr: 0.5,
         m: 0.5, I: null, S: null, pts: null, com: null, o: null, frag: 0.5, part: false, im: 0.5, iI: null, P: null, PL: null, W: null, E: null,
         ign: null, lv: null, ignT: 0.5, noHit: false, half: null, cyl: null, xS: null, frg: null, ref: null, pbOk: false, pbT: false, mesh: null,
-        bk: null, foot: null, sq: 0, dpF: null, dpS: 0, plS: 0, sp0: null, spT: 0.5, brk: false, dead: false, go: false
+        bk: null, foot: null, rnd: null, rg: false, rs: null, wet: 0, sq: 0, dpF: null, dpS: 0, plS: 0, sp0: null, spT: 0.5, brk: false, dead: false, go: false
       };
     b.still = b.wk = b.rr = b.frag = b.ignT = b.spT = 0;
     Object.assign(b, o);
@@ -29188,8 +29191,54 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     R[7] = 2 * (y * z + x * w);
     R[8] = 1 - 2 * (x * x + y * y);
   }
+  /* 丸い物の縁の点を、いつもいちばん低い所に1つ来るように軸のまわりに回しておく（Version 342）。
+     点が物に固定された六角形だと、缶やびんは床で平らな面を下にして止まり、床に約6mm沈んだまま滑っていて、転がらなかった。
+     ほとんど立っているとき（傾きが約2度より小さい）は低い向きが決まらないので、前の向きのまま */
+  function rndPhase(b) {
+    const N = b.rnd,
+      R = b.R,
+      x = -R[3],
+      z = -R[5];
+    if (x * x + z * z < 0.0012) return;
+    const ph = Math.atan2(z, x);
+    if (ph !== N.ph) rndRing(b, ph);
+  }
+  function rndRing(b, ph) {
+    const N = b.rnd,
+      P = b.P;
+    N.ph = ph;
+    let i = 0;
+    for (const [y, r, n] of N.rg) {
+      const c = Math.cos((2 * Math.PI) / n),
+        s = Math.sin((2 * Math.PI) / n);
+      let u = r * Math.cos(ph),
+        v = r * Math.sin(ph);
+      for (let j = 0; j < n; j++, i += 3) {
+        P[i] = u;
+        P[i + 1] = y;
+        P[i + 2] = v;
+        const t = u * c - v * s;
+        v = u * s + v * c;
+        u = t;
+      }
+    }
+  }
+  /* 転がる丸い物の抵抗（Version 342）：横になっているときは、速さによらない小さな力（重さの crr 倍）で遅くなり、やがて止まる。
+     液体の入った物は、中身が引きずられる分だけ早く止まる */
+  function rollStep(b, crr, g, dt) {
+    const v = b.v,
+      w = b.w,
+      s = Math.sqrt(v[0] * v[0] + v[2] * v[2]);
+    const k = Math.max(0, 1 - (s > 1e-6 ? (crr * g * dt) / s : 1) - (b.wet ? 0.35 : 0.05) * dt);
+    v[0] *= k;
+    v[2] *= k;
+    w[0] *= k;
+    w[1] *= Math.max(0, 1 - 2 * dt);
+    w[2] *= k;
+  }
   /* 接触を調べる点の世界座標と、形の外接の箱（ほかの物と近いかの判定用） */
   function bodyGeom(b) {
+    if (b.rnd !== null) rndPhase(b);
     const R = b.R,
       P = b.P,
       W = b.W,
@@ -29213,9 +29262,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const cx = p[0] + R[0] * c[0] + R[1] * c[1] + R[2] * c[2],
         cy = p[1] + R[3] * c[0] + R[4] * c[1] + R[5] * c[2],
         cz = p[2] + R[6] * c[0] + R[7] * c[1] + R[8] * c[2];
-      const ex = Math.abs(R[0]) * hx + Math.abs(R[1]) * hy + Math.abs(R[2]) * hz,
+      let ex = Math.abs(R[0]) * hx + Math.abs(R[1]) * hy + Math.abs(R[2]) * hz,
         ey = Math.abs(R[3]) * hx + Math.abs(R[4]) * hy + Math.abs(R[5]) * hz,
         ez = Math.abs(R[6]) * hx + Math.abs(R[7]) * hy + Math.abs(R[8]) * hz;
+      /* 丸い物は、筒のちょうどの大きさ（箱として測ると、斜めのとき大きすぎる） */
+      if (b.rnd !== null) {
+        ex = Math.abs(R[1]) * hy + hx * Math.sqrt(Math.max(0, 1 - R[1] * R[1]));
+        ey = Math.abs(R[4]) * hy + hx * Math.sqrt(Math.max(0, 1 - R[4] * R[4]));
+        ez = Math.abs(R[7]) * hy + hx * Math.sqrt(Math.max(0, 1 - R[7] * R[7]));
+      }
       if (cx - ex < A[0]) A[0] = cx - ex;
       if (cy - ey < A[1]) A[1] = cy - ey;
       if (cz - ez < A[2]) A[2] = cz - ez;
@@ -29246,7 +29301,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const A = b.aab,
       hc = Math.max(0.005, b.p[1] - A[1]),
       tip = Math.min(b.p[0] - A[0], A[3] - b.p[0], b.p[2] - A[2], A[5] - b.p[2], b.o && b.o.f && b.o.f.tipW ? b.o.f.tipW : 9) / hc;
-    b.wk = 0.8 * GRAV * Math.min(b.mu, Math.max(0.02, tip));
+    b.wk = 0.8 * GRAV * (b.rnd !== null && Math.abs(b.R[4]) < 0.5 ? 0.04 : Math.min(b.mu, Math.max(0.02, tip))); /* 横になった丸い物は、弱い揺れでも転がり出す */
   }
   function wakeBody(b) {
     if (!b.sleep) return;
@@ -29760,7 +29815,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           K[2] += im * n[2] + rs[9] * r[1] - rs[10] * r[0];
         }
       }
-      const e = Math.min(A.e, Bo ? Bo.e : 0.3);
+      /* ワゴンの物（rg）は、じゅうたんの上では跳ね返りが小さい */
+      const e = Math.min(A.e, Bo ? Bo.e : 0.3) * (A.rg && !Bo && c.hard === 1.5 ? 0.4 : 1);
       /* すき間があるとき（先に扱った接触）は、すき間を埋める速さまで近づいてよい。食い込んでいるときは少しずつ押し戻す */
       c.bias =
         c.pen < 0
@@ -30013,6 +30069,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           if (edgesInto(a, b)) h1 = true;
           if (edgesInto(b, a)) h2 = true;
         }
+        if (a.rnd !== null && b.rnd !== null) rndPair(a, b);
         /* 棚から出たばかりの物は、棚の形から完全に出るまで棚とはぶつけない */
         if (!h1 && !h2 && (a.ign === b || b.ign === a)) {
           if (a.ign === b) a.ign = null;
@@ -30121,7 +30178,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (b.sleep) continue;
       const v = b.v,
         w = b.w;
-      if (b.rr && b.nC) {
+      if (b.rnd !== null && b.nC && Math.abs(b.R[4]) < 0.5) {
+        /* 横になった缶・びん（Version 342）。木の床ではよく転がり、じゅうたんではすぐ止まる（抵抗の係数は推定） */
+        const x = b.p[0],
+          z = b.p[2];
+        rollStep(b, x > RUG[0] && x < RUG[1] && z > RUG[2] && z < RUG[3] ? 0.07 : 0.015, GRAV, dt);
+      } else if (b.rr && b.nC) {
         /* 転がり抵抗（床や物の上を転がる小物）。ゆっくり動く小物は接触面での損失で止まりやすくする（積み重なった物の細かな震えを抑える） */
         const slow = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 0.09,
           f = Math.max(0, 1 - (slow ? 2 * b.rr : b.rr) * dt),
@@ -30348,8 +30410,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 落ちた物（棚の中身・破片など）の剛体 */
   function partBody(o) {
     const m = o.m || 0.4;
-    let S, pts, I;
-    if (o.cyl) {
+    let S,
+      pts,
+      I,
+      rnd = null;
+    if (o.rs) {
+      /* 丸い物（ワゴンの缶・びん・ボトル。Version 342）：筒を重ねた形。点は、胴の上下の縁に8つずつと、口の縁に6つ（rndPhase が転がりに合わせて回す） */
+      S = o.rs.map(([a, b, r]) => ({ t: 1, c: [0, (a + b) / 2, 0], r, hh: (b - a) / 2 }));
+      const k = o.rs.length - 1,
+        [y0, y1, r] = o.rs[0];
+      rnd = { rg: [[y0, r, 8], [y1, r, 8]], ph: 0 };
+      if (k) rnd.rg.push([o.rs[k][1], o.rs[k][2], 6]);
+      pts = rnd.rg.flatMap(([y, q, n]) => Array.from({ length: n }, (_, j) => Object.assign([q * Math.cos((j * 2 * Math.PI) / n), y, q * Math.sin((j * 2 * Math.PI) / n)], { c: 1 })));
+      /* 慣性は胴の筒の値。液体の中身は、軸のまわりの回転には半分ほどしかついてこない（推定） */
+      const L2 = (y1 - y0) * (y1 - y0) * (k ? 1.25 : 1),
+        q = (m * (3 * r * r + L2)) / 12;
+      I = [q, (m * r * r * (o.wet ? 0.5 : 1)) / 2, q];
+    } else if (o.cyl) {
       const r = o.cyl[0],
         hh = o.cyl[1];
       S = [{ t: 1, c: [0, 0, 0], r, hh }];
@@ -30381,7 +30458,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       pts = boxPts([0, 0, 0], h, []);
       I = boxI(m, h[0] * 2, h[1] * 2, h[2] * 2);
     }
-    const b = mkBody(Object.assign({ m, I, S, pts, mu: o.mu || 0.4, e: 0.25, rr: 2, part: true }, o));
+    const b = mkBody(Object.assign({ m, I, S, pts, mu: o.mu || 0.4, e: 0.25, rr: 2, part: true, rnd }, o));
     b.com = [0, 0, 0];
     return b;
   }
@@ -30455,14 +30532,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const l = o.cav.reduce((a, c) => (it.home.y > c.y0 && (!a || c.y0 > a.y0) ? c : a), null);
       it.lv = l;
       const book = !it.cyl,
-        b = partBody({ m: it.m || 0.4, half: it.half, cyl: it.cyl, xS: it.xS, mu: it.mu, frag: it.frag || 0, e: it.frag ? 0.25 : 0.1 });
+        b = partBody({ m: it.m || 0.4, half: it.half, cyl: it.cyl, xS: it.xS, mu: it.mu, frag: it.frag || 0, e: it.e || (it.frag ? 0.25 : 0.1), rs: it.rs || null, wet: it.wet || 0 });
+      b.rg = !!C.bask;
       b.ref = { it, o };
       b.pbOk = true;
       b.mesh = it.mesh;
       /* 皿・椀・カップの高台の輪（重なったときに下の器に載る所）の4点 */
       if (!book) {
         const r = it.cyl[0] * 0.6,
-          h = it.cyl[1];
+          h = it.hc || it.cyl[1];
         b.foot = [[r, -h, 0], [0, -h, r], [-r, -h, 0], [0, -h, -r]];
       }
       it.b = b;
@@ -30504,8 +30582,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       ]),
       x = hw - t + k,
       z = hd - t + k,
-      yt = y0 + WG.rim;
-    Y.E = Float64Array.from([[-x, -z, x, -z], [x, -z, x, z], [x, z, -x, z], [-x, z, -x, -z]].flatMap(([a, b, c, d]) => [0, a, yt, b, c, yt, d]));
+      yt = y0 + WG.rim,
+      /* 四隅の柱と、いちばん上の段の押し手（Version 342。前は物が柱をすり抜けていた）。線は、柱の内側の面の位置 */
+      px = WG.px - 0.006,
+      pz = WG.pz - 0.006,
+      pt = Math.min(y1, 0.85);
+    Y.E = Float64Array.from(
+      [[-x, -z, x, -z], [x, -z, x, z], [x, z, -x, z], [-x, z, -x, -z]]
+        .map(([a, b, c, d]) => [0, a, yt, b, c, yt, d])
+        .concat([[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [0, a * px, y0, b * pz, a * px, pt, b * pz]))
+        .concat(y1 > 0.85 ? [[0, -px, 0.843, pz, px, 0.843, pz]] : [])
+        .flat()
+    );
     return { L, bask: 1, y0, y1, ze: 9, ox: hw + 2 * k - t, oz: hd + 2 * k - t, Y, YW: null, cover: null, items: [], awake: false, still: 0, G: new Float64Array([0, -GRAV, 0]), F: new Float64Array(3), wk: 0.1, wkS: 0.1, pk: 0.5, tw: 0.5, pw: 0.5, dirty: false };
   }
   /* 棚から出たばかりの物 a と、その棚 B の自分がいた段の棚板・側板との接触（棚の側は動かさない）。床の近くの段から出た物が、棚の底へもぐって棚を持ち上げないように */
@@ -30547,6 +30635,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 初めの並びに戻す */
   function cavReset(o) {
+    if (o.cavD.bask) wagonMass(o);
     for (const c of o.cav) {
       c.items = [];
       c.awake = false;
@@ -30572,6 +30661,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       b.p[2] = it.home.z;
       b.q[0] = b.q[1] = b.q[2] = 0;
       b.q[3] = 1;
+      if (b.rnd !== null) rndRing(b, 0);
       b.v.fill(0);
       b.w.fill(0);
       b.al.fill(0);
@@ -30689,7 +30779,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (B[1] > A[4] || B[4] < A[1] || B[2] > A[5] || B[5] < A[2]) return;
     const sa = a.S[0],
       sb = b.S[0];
-    if (sa.t && sb.t && a.R[4] > 0.93 && b.R[4] > 0.93) {
+    /* 缶・びんは、少しでも傾いたら実際の形で調べる（背が高いので、傾きを無視すると重なって見える） */
+    const rr = a.rnd !== null && b.rnd !== null,
+      tl = rr ? 0.99 : 0.93;
+    if (sa.t && sb.t && a.R[4] > tl && b.R[4] > tl) {
       const dx = a.p[0] - b.p[0],
         dz = a.p[2] - b.p[2],
         d = Math.hypot(dx, dz),
@@ -30697,7 +30790,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (pr <= 0) return;
       const up = a.p[1] > b.p[1] ? a : b,
         lo = up === a ? b : a,
-        py = sa.hh + sb.hh - Math.abs(a.p[1] - b.p[1]);
+        ya = a.p[1] + sa.c[1],
+        yb = b.p[1] + sb.c[1],
+        py = sa.hh + sb.hh - Math.abs(ya - yb);
       if (py <= 0 && Math.min(a.R[4], b.R[4]) > 0.999) return;
       if (py < Math.max(0.008, 0.45 * Math.min(sa.hh, sb.hh)) && py < pr) {
         /* 重なり：高台が下の器のくぼみに収まるので、少しのずれまでは滑りやすく、それより先は縁に当たって滑りにくい */
@@ -30716,7 +30811,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             lx = Q[0] * x + Q[3] * y + Q[6] * z,
             ly = Q[1] * x + Q[4] * y + Q[7] * z,
             lz = Q[2] * x + Q[5] * y + Q[8] * z,
-            pn = sl.hh - ly;
+            pn = sl.c[1] + sl.hh - ly;
           if (pn <= 0 || lx * lx + lz * lz > sl.r * sl.r) continue;
           addCt(up, lo, 960 + k, wx, wy, wz, Q[1], Q[4], Q[7], pn, mu, 1.25);
         }
@@ -30726,7 +30821,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const nx = d > 1e-6 ? dx / d : 1,
         nz = d > 1e-6 ? dz / d : 0,
         k = sb.r - pr / 2;
-      addCt(a, b, 970, b.p[0] + nx * k, (Math.max(a.p[1] - sa.hh, b.p[1] - sb.hh) + Math.min(a.p[1] + sa.hh, b.p[1] + sb.hh)) / 2, b.p[2] + nz * k, nx, 0, nz, pr, 0.2, 1.25);
+      addCt(a, b, 970, b.p[0] + nx * k, (Math.max(ya - sa.hh, yb - sb.hh) + Math.min(ya + sa.hh, yb + sb.hh)) / 2, b.p[2] + nz * k, nx, 0, nz, pr, 0.2, 1.25);
       return;
     }
     const n0 = nCT;
@@ -30735,7 +30830,92 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (nCT - n0 < 2 && !sa.t && !sb.t) {
       edgesInto(a, b);
       edgesInto(b, a);
+    } else if (rr) rndPair(a, b);
+    else if (a.rnd !== null && !sb.t) edgesInto(b, a);
+    else if (b.rnd !== null && !sa.t) edgesInto(a, b);
+  }
+  /* 丸い物どうしの、胴の横腹の接触（Version 342）：軸の線分どうしのいちばん近い所で支える。縁の点だけでは、交差した缶やびんが重なってしまう。
+     ほぼ平行なら、重なる範囲の両端の2点 */
+  function rndPair(a, b) {
+    const s = a.S[0],
+      t = b.S[0],
+      A = a.R,
+      B = b.R,
+      ux = A[1],
+      uy = A[4],
+      uz = A[7],
+      vx = B[1],
+      vy = B[4],
+      vz = B[7],
+      /* a の胴の中心から b の胴の中心へ */
+      dx = b.p[0] + vx * t.c[1] - a.p[0] - ux * s.c[1],
+      dy = b.p[1] + vy * t.c[1] - a.p[1] - uy * s.c[1],
+      dz = b.p[2] + vz * t.c[1] - a.p[2] - uz * s.c[1],
+      R = s.r + t.r,
+      c = ux * vx + uy * vy + uz * vz,
+      du = dx * ux + dy * uy + dz * uz,
+      dv = dx * vx + dy * vy + dz * vz,
+      D = 1 - c * c;
+    const put = (i, p, q) => {
+      if (Math.abs(p) > s.hh || Math.abs(q) > t.hh) return;
+      const x = ux * p - dx - vx * q,
+        y = uy * p - dy - vy * q,
+        z = uz * p - dz - vz * q,
+        l = Math.sqrt(x * x + y * y + z * z);
+      if (l >= R || l < 1e-6) return;
+      const k = (t.r - (R - l) / 2) / l;
+      addCt(a, b, 980 + i, a.p[0] + ux * (s.c[1] + p) - x + x * k, a.p[1] + uy * (s.c[1] + p) - y + y * k, a.p[2] + uz * (s.c[1] + p) - z + z * k, x / l, y / l, z / l, R - l, 0.22, 1.25);
+    };
+    if (D > 0.03) {
+      put(0, (du - c * dv) / D, (c * du - dv) / D);
+      return;
     }
+    /* 平行：a の軸の上で、b の範囲と重なる部分 */
+    const e = c < 0 ? -1 : 1,
+      lo = Math.max(-s.hh, du - t.hh),
+      hi = Math.min(s.hh, du + t.hh);
+    if (hi - lo < 0.002) return;
+    put(0, lo, (lo - du) * e);
+    put(1, hi, (hi - du) * e);
+  }
+  /* こぼれた分だけワゴンを軽くする（Version 342）。慣性も重さに比例させる */
+  function wagonMass(o) {
+    const b = o.b;
+    b.m = o.f.mass - o.items.reduce((s, it) => s + (it.out ? it.m : 0), 0);
+    b.im = 1 / b.m;
+    b.iI = b.I.map(v => o.f.mass / (v * b.m));
+  }
+  /* 中身がかごの中で滑る・縁に当たる勢いを、ワゴンに返す（Version 342）。中身の重さはワゴンの重さに含めてあるので、ワゴンから見た勢いの変化の分だけ */
+  function wagonKick(o, c) {
+    const b = o.b,
+      R = b.R;
+    if (b.sleep) return;
+    let x = 0,
+      z = 0,
+      tx = 0,
+      ty = 0,
+      tz = 0;
+    for (const a of c.items) {
+      const m = a.m,
+        px = -m * (a.v[0] - a.pv[0]),
+        pz = -m * (a.v[2] - a.pv[2]),
+        ry = a.p[1] - b.com[1];
+      x += px;
+      z += pz;
+      tx += ry * pz;
+      ty += a.p[2] * px - a.p[0] * pz;
+      tz -= ry * px;
+    }
+    const v = b.v,
+      w = b.w,
+      k = b.im;
+    v[0] += (R[0] * x + R[2] * z) * k;
+    v[1] += (R[3] * x + R[5] * z) * k;
+    v[2] += (R[6] * x + R[8] * z) * k;
+    iw(b, R[0] * tx + R[1] * ty + R[2] * tz, R[3] * tx + R[4] * ty + R[5] * tz, R[6] * tx + R[7] * ty + R[8] * tz);
+    w[0] += IW[0];
+    w[1] += IW[1];
+    w[2] += IW[2];
   }
   /* めり込みを押し戻すために足した速さを、位置を進めた後で取り除く（足したままだと、止まっているはずの物が少しずつずれていく） */
   function ctRelax(n) {
@@ -30796,6 +30976,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const I = c.items;
       nCT = 0;
       for (const a of I) {
+        if (bask) a.pv.set(a.v);
         a.v[0] += F[0] * dt;
         a.v[1] += F[1] * dt;
         a.v[2] += F[2] * dt;
@@ -30817,7 +30998,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (bask) {
           /* 縁の棒が物の横腹に当たる接触（物の端の点だけでは、背の高い物が縁をすり抜ける） */
           const n1 = nCT;
-          if (a.aab[3] > c.ox - 0.02 || a.aab[0] < -c.ox + 0.02 || a.aab[5] > c.oz - 0.02 || a.aab[2] < -c.oz + 0.02) edgesInto(c.Y, a);
+          if (a.aab[3] > c.ox - 0.03 || a.aab[0] < -c.ox + 0.03 || a.aab[5] > c.oz - 0.04 || a.aab[2] < -c.oz + 0.04) edgesInto(c.Y, a);
           for (let k = n1; k < nCT; k++) CT[k].mu = mu;
           continue;
         }
@@ -30867,17 +31048,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 揺れが収まって1秒たっても震えている物は、だんだん強く弱める（c.qn：静かになってからの0.5秒ごとの数。Version 324） */
       const qd = c.qn > 2 ? Math.min(12, (c.qn - 2) * 3) : 0,
         kv = 1 - (SI.damp + qd) * dt,
-        kw = 1 - (SI.wdamp + qd) * dt;
+        kw = 1 - (SI.wdamp + qd) * dt,
+        kr = 1 - (0.4 + qd) * dt;
       for (const a of I) {
         const v = a.v,
           w = a.w;
         for (let q = 0; q < 3; q++) {
           v[q] = Math.max(-4, Math.min(4, v[q] * kv));
-          w[q] = Math.max(-25, Math.min(25, w[q] * kw));
+          w[q] = Math.max(-25, Math.min(25, w[q] * (a.rnd !== null ? kr : kw)));
         }
+        /* 横になった丸い物：かごの底は z の向きに並んだ針金なので、その向き（軸が x）に転がるときは針金を乗り越える抵抗が大きい（推定） */
+        if (a.rnd !== null && Math.abs(a.R[4]) < 0.5 && a.aab[1] < c.y0 + 0.004) rollStep(a, 0.02 + 0.2 * a.R[1] * a.R[1], Math.max(0, -F[1]), dt);
         moveBody(a, dt);
+        /* かごや棚の中での当たりの印が残ると、外へ出たとたんに宙で割れるので消す（Version 342） */
+        a.brk = false;
       }
       ctRelax(SI.rlx);
+      if (bask) wagonKick(o, c);
     }
     if (!act) return false;
     /* 強く押されたら扉の留め具が外れる */
@@ -31016,6 +31203,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     a.sp0 = null;
     a.ign = B;
     a.lv = it.lv.bask ? null : it.lv;
+    if (it.lv.bask) wagonMass(o);
     /* 棚から出た物は、棚の外形（中が空いた箱を1つの箱として扱っている）から出きるまで棚とはぶつけない（棚の中に残った本が「箱の中に埋まった」扱いになると、押し出す力で棚が跳ね上がる） */
     a.ignT = 1e9;
     addPartBody(a, m, m.position, Q, V, W);
