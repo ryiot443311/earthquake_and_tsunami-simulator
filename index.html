@@ -4397,6 +4397,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 2011年東北地方太平洋沖地震。
          揺れ：Asano & Iwata (2012, EPS) の強震動生成域4つ（宮城沖2・福島沖・茨城県境、いずれも断層の深い側）の破壊開始点を中心へ寄せた位置。
          大きさは「4つともほぼ同じ」とされるので 40km 角（SMGA2 の緯度は表に無いので図から）。三陸沖中部の生成域（Kurahashi & Irikura 2011）を1つ加えた。
+         7番目の値は壊れ始めの時刻（地震の発生からの秒、同じ論文）、8番目は揺れの強さの倍率（仙台の気象庁の記録で、約50秒おきの2つの山が同じくらいの強さになるように合わせた）。
+         どちらも室内の揺れの波形だけに使う
          津波：海溝の近くの大すべり（宮城沖、最大約50m以上。Satake ほか 2013、Iinuma ほか 2012 など）＝ 長さ300km・幅120km（平均の2倍）と、
          その中の超大すべり域 120km×60km（4倍）。北の三陸沖の浅い所の遅れたすべり（Satake ほか 2013）はおよそ大すべり域の北端に含まれる */
       m: [
@@ -4404,10 +4406,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         [142.86, 38.103, 9.0]
       ],
       s: [
-        [142.15, 38.1, 40, 40, 2],
-        [142.4, 38.35, 40, 40, 2],
-        [141.75, 37.1, 40, 40, 2],
-        [141.1, 37.0, 35, 35, 2],
+        [142.15, 38.1, 40, 40, 2, null, 24.1],
+        [142.4, 38.35, 40, 40, 2, null, 65.4, 1.8],
+        [141.75, 37.1, 40, 40, 2, null, 106.5],
+        [141.1, 37.0, 35, 35, 2, null, 133],
         [142.35, 39.1, 35, 35, 2]
       ],
       t: [
@@ -4632,7 +4634,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           s = x * ux + y * uy,
           u = x * uy - y * ux,
           w = a[5] != null && F.sd > 0.05 ? (a[5] - q.depth) / F.sd : F.cd > 0.05 ? u / F.cd : 0;
-        const r = { s0: Math.max(F.s0, s - a[2] / 2), s1: Math.min(F.s1, s + a[2] / 2), w0: Math.max(F.w0, w - a[3] / 2), w1: Math.min(F.w1, w + a[3] / 2), d: a[4] };
+        const r = { s0: Math.max(F.s0, s - a[2] / 2), s1: Math.min(F.s1, s + a[2] / 2), w0: Math.max(F.w0, w - a[3] / 2), w1: Math.min(F.w1, w + a[3] / 2), d: a[4], t: a[6], e: a[7] };
         /* 断層の外にほとんど出る（重なりが元の3割未満）ものは使わない（南海トラフの東側だけ・西側だけの地震など） */
         if (r.s1 > r.s0 && r.w1 > r.w0 && (r.s1 - r.s0) * (r.w1 - r.w0) >= 0.3 * a[2] * Math.min(a[3], W)) out.push(r);
       }
@@ -4686,7 +4688,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       eU = new Float64Array(n),
       eZ = new Float64Array(n),
       wI = new Float64Array(n),
-      wL = new Float64Array(n);
+      wL = new Float64Array(n),
+      eT = new Float64Array(n); /* 壊れるまでの秒数（室内の揺れの波形 moParts が使う） */
     const hs = L / ns / 2,
       hw = W / nw / 2,
       e2 = Math.min(hs, hw) ** 2;
@@ -4704,11 +4707,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         eZ[k] = z * z + e2;
         wI[k] = 1 + (ASP_SP - 1) * f;
         wL[k] = 1 + (ASP_LP - 1) * f;
+        eT[k] = Math.hypot(s, w) / VR;
         tI += wI[k];
         tL += wL[k];
       }
     const Mw = Math.min(q.M, 8.3) + 0.15 * Math.max(0, q.M - 8.3);
-    const v = { n, eS, eU, eZ, wI, wL, tI, tL, c: 0.0028 * Math.pow(10, 0.5 * Mw), k: clamp01((q.M - ASP_M0) / (ASP_M1 - ASP_M0)), R, cI: 0, cL: 0 };
+    const v = { n, eS, eU, eZ, wI, wL, eT, es, a0: (L * W) / n, tI, tL, c: 0.0028 * Math.pow(10, 0.5 * Mw), k: clamp01((q.M - ASP_M0) / (ASP_M1 - ASP_M0)), R, cI: 0, cL: 0 };
     /* 全体の強さは一様のとき（実測に合わせた値）と同じにする：断層の近くの陸の観測点（断層から max(60, 30＋0.6×長さ) km 以内）の
        補正の中央値を引く。研究の強震動生成域は断層の深い側（陸の近く）にあることが多く、そのままでは全体が強くなるが、
        距離の式（司・翠川）はもともと断層の最短距離で実際の地震に合わせてあり、その分を二重に数えないため。アスペリティの近くは強く、離れた所は弱くなる */
@@ -9322,7 +9326,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 357;
+  const APP_VERSION = 358;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -21993,9 +21997,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* ================= 地点の揺れ・室内シミュレーション ================= */
   const SITE = { lon: 139.7, lat: 35.69 };
   let tapMode = 'epi';
+  /* T＝1次の固有周期(秒)、z＝減衰、N＝階数、sf＝いちばん揺れる階の層間変形角がこの値になると、硬さが半分になる（周期は約1.4倍。applyBuildingG） */
   const BLD = {
-    wood: { name: '木造2階建て', T: 0.35, z: 0.05, N: 2 },
-    rc: { name: '中層マンション（10階建て）', T: 0.6, z: 0.05, N: 10 },
+    wood: { name: '木造2階建て', T: 0.35, z: 0.05, N: 2, sf: 1 / 60 },
+    rc: { name: '中層マンション（10階建て）', T: 0.6, z: 0.05, N: 10, sf: 1 / 150 },
     mid: { name: '高層マンション（20階建て）', T: 2.0, z: 0.03, N: 20 },
     tall: { name: '超高層マンション（40階建て）', T: 4.0, z: 0.02, N: 40 }
   };
@@ -23078,7 +23083,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     s[j] = t;
   }
 
-  /* 地表の加速度波形（3成分）を合成：ω²モデルのスペクトル＋距離減衰＋地盤のピーク、包絡線はP波→S波主要動→減衰 */
   /* 複数の地震：地震ごとに波形を作り、発生のずれだけずらして足し合わせる */
   function buildMotion() {
     return jobDrain(buildMotionG());
@@ -23120,11 +23124,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       ay: new Float32Array(n),
       az: new Float32Array(n),
       dx: new Float32Array(n),
-      dy: new Float32Array(n)
+      dy: new Float32Array(n),
+      dz: new Float32Array(n)
     };
     for (const p of parts) {
       const sh = Math.round(p.t0 / DT);
-      for (const key of ['ax', 'ay', 'az', 'dx', 'dy']) {
+      for (const key of ['ax', 'ay', 'az', 'dx', 'dy', 'dz']) {
         const a = p.o[key],
           b = out[key];
         for (let k = 0; k < p.o.n && k + sh < n; k++) b[k + sh] += a[k];
@@ -23149,309 +23154,582 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     out.pga = pg;
     return out;
   }
+  /* ===== 地表の揺れの波形（Version 358 で作り直した） =====
+     1つの包絡線を全部の周期に掛ける作り方では、強い揺れの山が1つだけになり、P波も同じ強さで続いていた。実際の記録（気象庁の強震波形）に近づけるため、
+     ・断層を小さな要素に分け（震度の計算に使うアスペリティの要素 aspG）、要素ごとに「壊れるまでの時間＋そこからの距離の走時」で P波・S波を届ける。
+       強く壊れた所の数だけ強い揺れの山ができ、P波は少しずつ強くなる（2011年の仙台の約50秒おきの2つの山など）
+     ・周期の帯ごとに別の雑音と包絡線を使う。周期の長い帯は、S波の後に表面波（長い周期ほど早く着く）と平野の中を行き来する波が続く
+     ・主な揺れの後に、だんだん弱くなる後続の波（コーダ）が残る
+     ・P波は上下と震源の向き、レイリー波は進む向きと上下がだ円を描き、ラブ波は横、の向きにそろえる
+     ・大きな地震の断層のすぐ近くでは、周期1〜3秒の大きな揺れ（パルス）が断層と直角の向きに入る
+     震度と長周期の強さは前と同じく、この地点の推定値に合わせる（moFit）。計算はフーリエ変換で行い、前より軽い */
+  /* 高速フーリエ変換（長さは2の累乗、その場で書き換える）。inv で逆変換（1/N 倍を含む）。段ごとに時間を見て区切る */
+  const FFT_T = new Map();
+  function fftTab(N) {
+    let T = FFT_T.get(N);
+    if (T) return T;
+    const H = N >> 1,
+      c = new Float64Array(H),
+      s = new Float64Array(H),
+      r = new Uint32Array(N);
+    for (let i = 0; i < H; i++) {
+      c[i] = Math.cos((2 * Math.PI * i) / N);
+      s[i] = Math.sin((2 * Math.PI * i) / N);
+    }
+    for (let i = 1; i < N; i++) r[i] = (r[i >> 1] >> 1) | (i & 1 ? H : 0);
+    if (FFT_T.size > 2) FFT_T.clear();
+    FFT_T.set(N, (T = { c, s, r }));
+    return T;
+  }
+  /* 2つの段（長さ m/2 と m）をまとめて計算する */
+  function fftPass(re, im, N, m, c, s, sg) {
+    const q = m >> 2,
+      h = m >> 1,
+      st = N / m;
+    for (let k = 0; k < q; k++) {
+      const c1 = c[k * st],
+        s1 = sg * s[k * st],
+        c2 = c[2 * k * st],
+        s2 = sg * s[2 * k * st];
+      for (let a = k; a < N; a += m) {
+        const b = a + q,
+          d = a + h,
+          e = d + q,
+          br = re[b] * c2 - im[b] * s2,
+          bi = re[b] * s2 + im[b] * c2,
+          er = re[e] * c2 - im[e] * s2,
+          ei = re[e] * s2 + im[e] * c2,
+          ar = re[a] + br,
+          ai = im[a] + bi,
+          pr = re[a] - br,
+          pi = im[a] - bi,
+          dr = re[d] + er,
+          di = im[d] + ei,
+          fr = re[d] - er,
+          fi = im[d] - ei,
+          xr = dr * c1 - di * s1,
+          xi = dr * s1 + di * c1,
+          yr = fr * c1 - fi * s1,
+          yi = fr * s1 + fi * c1;
+        re[a] = ar + xr;
+        im[a] = ai + xi;
+        re[d] = ar - xr;
+        im[d] = ai - xi;
+        re[b] = pr - sg * yi;
+        im[b] = pi + sg * yr;
+        re[e] = pr + sg * yi;
+        im[e] = pi - sg * yr;
+      }
+    }
+  }
+  function* fftG(re, im, inv) {
+    const N = re.length,
+      { c, s, r } = fftTab(N),
+      sg = inv ? 1 : -1;
+    for (let i = 0; i < N; i++) {
+      const j = r[i];
+      if (j > i) {
+        const a = re[i],
+          b = im[i];
+        re[i] = re[j];
+        im[i] = im[j];
+        re[j] = a;
+        im[j] = b;
+      }
+    }
+    let m = 4;
+    if (Math.log2(N) & 1) {
+      for (let i = 0; i < N; i += 2) {
+        const a = re[i + 1],
+          b = im[i + 1];
+        re[i + 1] = re[i] - a;
+        im[i + 1] = im[i] - b;
+        re[i] += a;
+        im[i] += b;
+      }
+      m = 8;
+    }
+    for (; m <= N; m *= 4) {
+      if (jobLate()) yield;
+      fftPass(re, im, N, m, c, s, sg);
+    }
+    if (inv) {
+      const k = 1 / N;
+      for (let i = 0; i < N; i++) {
+        re[i] *= k;
+        im[i] *= k;
+      }
+    }
+  }
+  /* 揺れのもと：断層の要素ごとの [S波の到達, P波の到達, 強さ（合計1）, 長さ（秒）, 地点までの距離 km]。M6未満は1つ。
+     アスペリティは長辺を最大4つに分け、壊れ始めの時刻（ASP_DB の7番目の値。無ければ震源から VR で進む時刻）から、震源に近い側から順に壊れる */
+  function moParts(P, m) {
+    const A = aspG(P),
+      g = geo(P),
+      path = d => 1.2 + 0.05 * Math.min(d, 200) + 0.025 * Math.max(0, d - 200);
+    if (!A) return [[m.tS, m.tP, 1, Math.min(4, 0.6 / g.fc) + path(m.X), m.X]];
+    const o = [];
+    let sum = 0;
+    const add = (d2, t, w, src) => {
+      const d = Math.sqrt(d2),
+        e = (w / d2) * Math.pow(10, -0.004 * d);
+      sum += e;
+      o.push([t + d / vS(d, P.depth), t + d / vP(d, P.depth), e, src + path(d), d]);
+    };
+    /* 震源：最初に届く弱い P波・S波 */
+    add(m.R * m.R, 0, 1, 1);
+    for (let k = 0; k < A.n; k++) {
+      const ds = m.s - A.eS[k],
+        du = m.u - A.eU[k],
+        f = (A.wI[k] - 1) / (ASP_SP - 1);
+      if (f < 0.99) add(ds * ds + du * du + A.eZ[k], A.eT[k], 1 - f, (0.7 * A.es) / VR);
+    }
+    for (const r of A.R) {
+      const ls = r.s1 - r.s0,
+        lw = r.w1 - r.w0,
+        c = Math.max(2, Math.max(ls, lw) / 4),
+        ns = Math.max(1, Math.round(ls / c)),
+        nw = Math.max(1, Math.round(lw / c)),
+        hs = Math.max(r.s0, Math.min(r.s1, 0)),
+        hw = Math.max(r.w0, Math.min(r.w1, 0));
+      for (let i = 0; i < ns; i++)
+        for (let j = 0; j < nw; j++) {
+          const s = r.s0 + (ls * (i + 0.5)) / ns,
+            w = r.w0 + (lw * (j + 0.5)) / nw,
+            z = Math.max(3, P.depth + w * g.sd),
+            ds = m.s - s,
+            du = m.u - w * g.cd,
+            h = Math.min(ls / ns, lw / nw) / 2;
+          add(ds * ds + du * du + z * z + h * h, r.t != null ? r.t + Math.hypot(s - hs, w - hw) / VR : Math.hypot(s, w) / VR, (ASP_SP * (r.e || 1) * ls * lw) / (ns * nw * A.a0), (0.7 * c) / VR);
+        }
+    }
+    for (const x of o) x[2] /= sum;
+    return o;
+  }
+  /* 要素の揺れの強さ（加速度の2乗）の時間変化を E（刻み dt、t0 から）へ足す。0.2T で最大になり、T ほどで弱まる。
+     cd＝その後に残る波（コーダ）の、最大に対する強さ（2乗）、tc＝その減り方（振幅が 1/e になる秒数） */
+  function moEnv(E, t0, dt, t, T, e, cd, tc) {
+    const n = E.length,
+      a = e / (0.367 * T),
+      tr = 0.2 * T,
+      k1 = Math.exp(-dt / (0.3 * T)),
+      k2 = Math.exp((-2 * dt) / tc);
+    let i = Math.max(0, Math.ceil((t - t0) / dt)),
+      x = t0 + i * dt - t;
+    for (; i < n && x < tr; i++, x += dt) E[i] += a * (x / tr) * (x / tr);
+    if (i >= n) return;
+    let y = a * Math.exp(-(x - tr) / (0.3 * T)),
+      z = a * cd * Math.exp((-2 * (x - tr)) / tc);
+    for (; i < n; i++) {
+      E[i] += y + z;
+      y *= k1;
+      z *= k2;
+      if (y + z < a * 1e-7) return;
+    }
+  }
+  /* 周波数ごとの重み A[k]（k＝1〜H−1）を、なめらかな関数 fn(k) から作る。1オクターブに約32点だけ計算し、間は直線で補う */
+  function moFill(A, fn) {
+    const H = A.length;
+    let k = 1,
+      a = fn(1);
+    while (k < H) {
+      const q = Math.max(1, k >> 5),
+        b = fn(k + q);
+      for (let i = 0; i < q && k + i < H; i++) A[k + i] = a + ((b - a) * i) / q;
+      k += q;
+      a = b;
+    }
+    return A;
+  }
+  /* 周期の帯の境（Hz）。帯0（周期5秒より長い）・1・2 には表面波が入る。帯どうしは境で2乗の合計が1になるように重ねる */
+  const MO_BD = [0.2, 0.45, 1, 3.5],
+    MO_SW = [
+      /* 1kmあたりの S波からの遅れ（秒）と長さの増え方（秒）、平野での遅れと長さの増え方（秒、関東平野の中央） */
+      [0.035, 0.05, 8, 90],
+      [0.06, 0.08, 14, 75],
+      [0.08, 0.1, 18, 35]
+    ];
+  function moBand(b, f) {
+    const w = (f0, up) => {
+        const x = Math.max(0, Math.min(1, 0.5 + Math.log2(f / f0)));
+        return up ? Math.sin((Math.PI / 2) * x) : Math.cos((Math.PI / 2) * x);
+      },
+      lo = b > 0 ? w(MO_BD[b - 1], true) : 1,
+      hi = b < MO_BD.length ? w(MO_BD[b], false) : 1;
+    return lo * hi;
+  }
   function* buildMotionQG(P, qk) {
     const arv = siteArv(SITE.lon, SITE.lat),
       tr0 = trueAt(SITE.lon, SITE.lat, arv || 1, P),
       m = tr0.m,
       I = tr0.I;
     const DT = 0.02,
-      R = m.X;
+      R = m.X,
+      am = arv || 1;
     const fc = cornerF(P.M),
       Td = durOf(P.M, R),
-      bas = basinAmp(SITE.lon, SITE.lat);
-    const tP = m.tP,
-      tS = m.tS,
-      tr = Math.min(3, 0.2 * Td),
-      tpl = 0.5 * Td,
-      tau = 0.4 * Td;
-    /* 堆積平野・盆地では周期の長い揺れが長く続く。周期1秒より長い成分だけ、山を長く・減り方を緩くする */
-    const bl = Math.min(BL_SHAPE, basinLog(SITE.lon, SITE.lat)) * basinW(P.M),
-      kL = 1 + 3.5 * bl,
-      lpLong = kL > 1.02,
-      tplL = tpl * Math.sqrt(kL),
-      tauL = tau * kL;
-    const tEnd = tS + tr + Math.max(tpl + tau * 6, tplL + tauL * 6) + 6,
+      bas = basinAmp(SITE.lon, SITE.lat),
+      tP = m.tP,
+      tS = m.tS;
+    /* 平野・盆地の効き（0〜1。関東平野の中央の大きな地震で1）と、表面波の効き（浅い地震で1、深さ約150km以上で0） */
+    const bl = (Math.min(BL_SHAPE, basinLog(SITE.lon, SITE.lat)) / BL_SHAPE) * basinW(P.M),
+      sh = clamp01((150 - P.depth) / 110),
+      kL = 1 + 3.5 * BL_SHAPE * bl;
+    const Q = moParts(P, m),
+      tc = (18 + 0.1 * Math.min(R, 200)) * (1 + bl);
+    /* 終わりの時刻：前の版の決め方（主な揺れの長さ Td と平野での延び）に、弱い波が約0.7galになるまでの時間を足す（25秒まで） */
+    const old = tS + Math.min(3, 0.2 * Td) + Math.max(2.9 * Td, (0.5 * Math.sqrt(kL) + 2.4 * kL) * Td) + 6,
+      tEnd = Math.min(old + 25, Math.max(old, tS + Td + tc * Math.log(Math.max(1, (0.09 * pgaFromI(I)) / 0.7)))),
       n = Math.ceil(tEnd / DT) + 1;
-    /* 上下動と水平動の比：震源に近いほど大きい（遠方0.5、震源距離10kmで約0.73） */
-    const kv = 0.5 + 0.35 * Math.exp(-R / 25);
+    /* 波の無い初めの部分は計算しない（i0 から） */
+    const i0 = Math.max(0, Math.floor((Math.min(tP, ...Q.map(q => q[1])) - 1) / DT)),
+      N = Math.pow(2, Math.ceil(Math.log2(Math.max(1024, n - i0)))),
+      nw = Math.min(N, n - i0),
+      t0 = i0 * DT;
     const rnd = rng(
       Math.round(SITE.lon * 1000) * 7919 +
         Math.round(SITE.lat * 1000) * 104729 +
         Math.round(P.M * 10) * 31 +
         (qk || 0) * 977
     );
-    const NF = 44,
-      F = [],
-      A = [],
-      AP = [],
-      JF = [],
-      PH = [[], [], []];
-    for (let i = 0; i < NF; i++) {
-      const f = 0.1 * Math.pow(100, i / (NF - 1));
-      let a =
-        ((f * f) / (fc * fc + f * f)) *
-        Math.exp(-Math.PI * 0.04 * f) *
-        Math.exp((-Math.PI * f * R) / (100 * Math.pow(f, 0.8) * 3.5));
-      let amp =
-        (arv || 1) > 1 ? 1 + ((arv || 1) - 1) * Math.exp(-Math.pow(Math.log(f / 1.5), 2) / 0.8) : arv || 1;
-      amp *=
-        1 + (bas - 1) * Math.exp(-Math.pow(Math.log(f / 0.18), 2) / 1.2); /* 堆積平野：周期3〜10秒を増幅 */
-      a *= amp * Math.sqrt(f);
-      F.push(2 * Math.PI * f);
-      A.push(a);
-      AP.push(a * Math.min(1, f / 2));
-      JF.push(jmaFilt(f));
-      for (let c = 0; c < 3; c++) PH[c].push(rnd() * Math.PI * 2);
+    /* ---- 強さの時間変化（粗い刻みで作り、間は直線で補う） ---- */
+    const Tm = Math.min(...Q.map(q => q[3])),
+      ed = Math.max(0.04, Math.min(0.4, Tm / 12)),
+      ne = Math.ceil((nw * DT) / ed) + 2,
+      NB = MO_BD.length + 1,
+      EH = [],
+      EV = [],
+      EP = new Float64Array(ne);
+    for (let b = 0; b < NB; b++) {
+      EH.push([new Float64Array(ne), new Float64Array(ne)]);
+      EV.push(new Float64Array(ne));
     }
-    if (jobLate()) yield; /* trueAt（初めては約10ms）の後で区切る */
+    const eMax = Math.max(...Q.map(q => q[2]));
+    for (const [ts, tp, e, T, d] of Q) {
+      const u = rnd(),
+        v = rnd();
+      if (e < 1e-3 * eMax) continue;
+      if (jobLate()) yield;
+      const pr = 0.5 + 0.36 * (u - 0.5) * 2; /* 震源の向きと、それに直角の向きの分け方（要素ごとに違う） */
+      for (let b = 0; b < NB; b++) {
+        const Tb = T * [1.3, 1.25, 1.15, 1, 0.85][b],
+          sw = b < 3 ? MO_SW[b] : null,
+          ds = Math.min(d, 400) * sh,
+          /* 表面波の割合：遠いほど・平野ほど大きい */
+          be = sw ? Math.min(0.85, 0.75 * clamp01(ds / 250) + 0.8 * bl) : 0;
+        moEnv(EH[b][0], t0, ed, ts, Tb, 2 * e * pr * (1 - be), 0.004, tc);
+        moEnv(EH[b][1], t0, ed, ts, Tb, 2 * e * (1 - pr) * (1 - be), 0.004, tc);
+        moEnv(EV[b], t0, ed, ts, Tb, e * (1 - be), 0.004, tc);
+        if (sw && be > 0.01) {
+          const t1 = ts + sw[0] * ds + sw[2] * bl * (0.7 + 0.6 * v),
+            T1 = Tb + sw[1] * ds + sw[3] * bl;
+          moEnv(EH[b][0], t0, ed, t1, T1, e * be, 0.004, tc * 1.5);
+          moEnv(EH[b][1], t0, ed, t1, T1, e * be, 0.004, tc * 1.5);
+          moEnv(EV[b], t0, ed, t1, T1, e * be, 0.004, tc * 1.5);
+        }
+      }
+      moEnv(EP, t0, ed, tp, 0.6 * T, e, 0.02, 0.5 * tc);
+    }
+    /* ---- 振幅スペクトル ----（ω²モデル × 減衰 × 地盤と平野の増幅）。強い揺れでは地盤が軟らかくなり、固有周期が延び（約0.7秒→約1.1秒）、細かい揺れが弱まる */
+    const soft = clamp01(Math.log10(Math.max(1, am)) / 0.3) * clamp01((I - 4.5) / 2),
+      fs = 1.5 * (1 - 0.4 * soft),
+      kap = 0.04 + 0.03 * clamp01((I - 4.5) / 2) * (0.4 + 0.6 * soft),
+      spec = f => {
+        let a = ((f * f) / (fc * fc + f * f)) * Math.exp(-Math.PI * kap * f) * Math.exp((-Math.PI * f * R) / (100 * Math.pow(f, 0.8) * 3.5));
+        a *= am > 1 ? 1 + (am - 1) * Math.exp(-Math.pow(Math.log(f / fs), 2) / 0.8) : am;
+        a *= 1 + (bas - 1) * Math.exp(-Math.pow(Math.log(f / 0.18), 2) / 1.2); /* 堆積平野：周期3〜10秒を増幅 */
+        const h = Math.pow(f / 0.08, 4);
+        return (a * h) / (1 + h); /* 周期12秒より長い分は落とす */
+      };
+    const df = 1 / (N * DT),
+      H = N >> 1,
+      SP = moFill(new Float64Array(H), k => spec(k * df)),
+      /* 長周期（周期1.6〜7.8秒）の倍率を掛ける重み */
+      LW = moFill(new Float64Array(H), k => {
+        const f = k * df;
+        return f <= 0.625 ? 1 : f >= 1 ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * Math.log(f / 0.625)) / Math.log(1.6));
+      });
+    if (jobLate()) yield;
+    /* 上下動と水平動の比：遠方で約0.5、断層の近くで約0.8（実際の記録の中央値）。細かい揺れほど上下が大きい */
+    const kv = 0.5 + 0.35 * Math.exp(-R / 25),
+      VR3 = moFill(new Float64Array(H), k => kv * (0.75 + 0.55 * clamp01(Math.log(k * df) / Math.log(6)))),
+      BW = new Float64Array(H);
+    const gs = () => (rnd() - 0.5) * 3.4641; /* 分散1の乱数（たくさん足し合わさって、ほぼ正規分布の波形になる） */
+    const X = new Float64Array(N),
+      Y = new Float64Array(N),
+      Z = new Float64Array(N),
+      re = new Float64Array(N),
+      im = new Float64Array(N),
+      re2 = new Float64Array(N),
+      im2 = new Float64Array(N);
+    /* k 番目の周波数に、実数の波形2つ（a＋ib と c＋id）をまとめて入れる */
+    const put = (A, B, k, a, b, c, d) => {
+      A[k] = a - d;
+      B[k] = b + c;
+      A[N - k] = a + d;
+      B[N - k] = c - b;
+    };
+    const lerp = (E, x) => {
+      const i = x | 0;
+      return E[i] + (E[i + 1] - E[i]) * (x - i);
+    };
+    let sV = 0;
+    for (let b = 0; b < NB; b++) {
+      re.fill(0);
+      im.fill(0);
+      re2.fill(0);
+      im2.fill(0);
+      const k0 = Math.max(1, Math.floor((b ? MO_BD[b - 1] / 1.5 : 0.04) / df)),
+        k1 = Math.min(H - 1, Math.ceil((b < NB - 1 ? MO_BD[b] * 1.5 : 22) / df)),
+        ry = b < 2 ? 0.8 * sh : 0,
+        rw = Math.sqrt(1 - ry * ry);
+      moFill(BW, k => moBand(b, k * df));
+      for (let k = k0; k <= k1; k++) {
+        const f = k * df,
+          a = SP[k] * BW[k];
+        if (!a) continue;
+        const p = a * gs(),
+          q = a * gs(),
+          v = VR3[k],
+          w = rw * a;
+        put(re, im, k, p, q, a * gs(), a * gs());
+        /* レイリー波：上下は、進む向きの揺れと 1/4 周期ずれる */
+        put(re2, im2, k, v * (w * gs() - ry * q), v * (w * gs() + ry * p), 0, 0);
+        sV += (a * a) / (4 * Math.PI * Math.PI * f * f);
+      }
+      yield* fftG(re, im, 1);
+      yield* fftG(re2, im2, 1);
+      const [E0, E1] = EH[b],
+        E2 = EV[b];
+      for (let i = 0; i < nw; i++) {
+        const x = (i * DT) / ed;
+        X[i] += re[i] * Math.sqrt(lerp(E0, x));
+        Y[i] += im[i] * Math.sqrt(lerp(E1, x));
+        Z[i] += re2[i] * Math.sqrt(lerp(E2, x));
+      }
+      if (jobLate()) yield;
+    }
+    /* P波：細かい揺れが主で、上下と震源の向き */
+    {
+      re.fill(0);
+      im.fill(0);
+      const g = 0.19 * (1 + 0.5 * Math.exp(-R / 20));
+      for (let k = Math.max(1, Math.floor(0.3 / df)); k < H; k++) {
+        const f = k * df;
+        if (f > 22) break;
+        const a = g * SP[k] * Math.min(1.5, f / 2),
+          p = a * gs(),
+          q = a * gs();
+        put(re, im, k, p, q, 0.35 * p + 0.25 * a * gs(), 0.35 * q + 0.25 * a * gs());
+      }
+      yield* fftG(re, im, 1);
+      for (let i = 0; i < nw; i++) {
+        const w = Math.sqrt(lerp(EP, (i * DT) / ed));
+        Z[i] += re[i] * w;
+        X[i] += im[i] * w;
+      }
+    }
+    if (jobLate()) yield;
+    /* 震源の向き（X）と直角の向き（Y）→ 東西・南北 */
+    {
+      const g = geo(P),
+        dx = m.s - m.sc,
+        dy = m.u - m.uc,
+        ex = dx * g.ux + dy * g.uy,
+        ey = dx * g.uy - dy * g.ux,
+        h = Math.hypot(ex, ey),
+        c = h > 1 ? ex / h : g.uy,
+        s = h > 1 ? ey / h : -g.ux;
+      /* 断層のすぐ近くのパルス（Mavroeidis・Papageorgiou 2003 の形）。周期は、近くの強く壊れた所の大きさから決める。向きは断層と直角 */
+      const kp = clamp01((18 - R) / 12) * clamp01((P.M - 6.3) / 0.7);
+      let ap = 0,
+        fp = 1,
+        tp = 0,
+        nu = 0;
+      if (kp > 0.02) {
+        let im1 = 0,
+          ev = 0;
+        for (let i = 0; i < ne; i++) {
+          const e = EH[3][0][i] + EH[3][1][i];
+          if (e > ev) {
+            ev = e;
+            im1 = i;
+          }
+        }
+        const A = aspG(P),
+          a0 = A ? A.R.reduce((q, r) => Math.max(q, (r.s1 - r.s0) * (r.w1 - r.w0)), 0) : 0;
+        fp = 1 / Math.max(0.9, Math.min(2.8, (0.45 * Math.sqrt(a0)) / VR));
+        tp = im1 * ed;
+        nu = rnd() * 2 * Math.PI;
+        /* 速度の最大が、ほかの揺れの速度の目安の kp 倍ほど */
+        ap = (kp * 2.2 * Math.sqrt(2 * sV * ev)) / N;
+      }
+      const gm = 1.8,
+        w = 2 * Math.PI * fp,
+        hp = gm / (2 * fp),
+        nx = g.uy,
+        ny = -g.ux;
+      for (let i = 0; i < nw; i++) {
+        const x = X[i],
+          y = Y[i];
+        X[i] = x * c - y * s;
+        Y[i] = x * s + y * c;
+        const u = i * DT - tp;
+        if (ap && u > -hp && u < hp) {
+          const a = (-ap * w * (Math.sin((w * u) / gm) * Math.cos(w * u + nu) + gm * Math.sin(w * u + nu) * (1 + Math.cos((w * u) / gm)))) / (2 * gm);
+          X[i] += a * nx;
+          Y[i] += a * ny;
+          if (g.cd > 0.5) Z[i] += 0.4 * a;
+        }
+      }
+    }
+    /* 終わりは8秒かけて0に絞る（途中で急に止まらないように） */
+    for (let i = Math.max(0, nw - 400); i < nw; i++) {
+      const w = (nw - 1 - i) / 400;
+      X[i] *= w;
+      Y[i] *= w;
+      Z[i] *= w;
+    }
+    return yield* moFit({ DT, n, i0, nw, N, df, LW, X, Y, Z, re, im, tP, tS, tEnd, I, arv, lpT: tr0.lp, qk });
+  }
+  /* 加速度 a（gal）から変位 d（m）。周期12.5秒の振り子の地震計で記録したのと同じ計算（それより周期の長い分は落ち、揺れの前には動かない） */
+  function moDisp(a, d, DT, i0) {
+    const w = 2 * Math.PI * 0.08,
+      c = 1.4 * w,
+      k = w * w,
+      q = (DT * DT) / 4,
+      den = 1 / (1 + (c * DT) / 2 + k * q);
+    let u = 0,
+      v = 0,
+      b = 0;
+    for (let i = i0; i < a.length; i++) {
+      const b1 = (a[i] / 100 - c * (v + (DT / 2) * b) - k * (u + DT * v + q * b)) * den;
+      u += DT * v + q * (b + b1);
+      v += (DT / 2) * (b + b1);
+      b = b1;
+      d[i] = u;
+    }
+  }
+  /* 波形 X・Y・Z を、この地点の推定震度（I）と長周期地震動の推定値（lpT、絶対速度応答 Sva）に合わせ、変位も求める。
+     長周期の倍率 lpG を変えた波形は「倍率1の波形」＋(lpG−1)×「長周期の重み LW の分だけの波形」で求まる */
+  function* moFit(o) {
+    const { DT, n, i0, nw, N, df, LW, X, Y, Z, re, im, I, lpT } = o,
+      H = N >> 1,
+      mk = () => new Float64Array(N);
+    yield* fftG(X, Y, 0);
+    im.fill(0);
+    re.set(Z);
+    yield* fftG(re, im, 0);
+    const ZR = Z,
+      ZI = im.slice();
+    ZR.set(re);
+    /* 掛ける重み h1（倍率1の分）と h2（長周期の分）。xy は2つの波形を実部と虚部に、上下は h1 の分と h2 の分を実部と虚部に入れて一度に戻す */
+    const J = moFill(new Float64Array(H), k => jmaFilt(k * df));
+    if (jobLate()) yield;
+    const inv = function* (A, B, SR, SI, h) {
+      A[0] = B[0] = A[H] = B[H] = 0;
+      for (let k = 1; k < H; k++) {
+        const g = h(k),
+          j = N - k;
+        A[k] = SR[k] * g;
+        B[k] = SI[k] * g;
+        A[j] = SR[j] * g;
+        B[j] = SI[j] * g;
+      }
+      yield* fftG(A, B, 1);
+    };
+    const invZ = function* (A, B, h) {
+      A[0] = B[0] = A[H] = B[H] = 0;
+      for (let k = 1; k < H; k++) {
+        const g = h(k),
+          l = g * LW[k],
+          j = N - k;
+        /* (1 + i·LW) を掛ける */
+        A[k] = ZR[k] * g - ZI[k] * l;
+        B[k] = ZI[k] * g + ZR[k] * l;
+        A[j] = ZR[j] * g - ZI[j] * l;
+        B[j] = ZI[j] * g + ZR[j] * l;
+      }
+      yield* fftG(A, B, 1);
+    };
+    const x1 = mk(),
+      y1 = mk(),
+      x2 = mk(),
+      y2 = mk(),
+      q1 = mk(),
+      r1 = mk(),
+      q2 = mk(),
+      r2 = mk(),
+      s1 = mk(),
+      s2 = mk();
+    const one = () => 1;
+    yield* inv(x1, y1, X, Y, one);
+    yield* inv(x2, y2, X, Y, k => LW[k]);
+    yield* inv(q1, r1, X, Y, k => J[k]);
+    yield* inv(q2, r2, X, Y, k => J[k] * LW[k]);
+    yield* invZ(s1, s2, k => J[k]);
     const ax = new Float32Array(n),
       ay = new Float32Array(n),
       az = new Float32Array(n),
       dx = new Float32Array(n),
       dy = new Float32Array(n),
-      fa = new Float32Array(n);
-    const SN = new Float64Array(NF * 3),
-      CS = new Float64Array(NF * 3),
-      RC = new Float64Array(NF),
-      RS = new Float64Array(NF),
-      AW = new Float64Array(NF),
-      AJ = new Float64Array(NF),
-      PJ = new Float64Array(NF),
-      AL = new Float64Array(NF),
-      AWL = new Float64Array(NF),
-      AJL = new Float64Array(NF);
-    /* 長周期（周期1.6〜7.8秒）の強さを、この地点の長周期地震動の推定値（絶対速度応答 Sva、減衰5%）に合わせる（合成したままでは3〜5倍あり、
-     高い建物の揺れと部屋全体のずれが大きすぎる）。震度に効く短い周期はそのまま（震度に合わせる倍率は合わせた後に求め直す） */
-    const A0 = A.slice(),
-      AP0 = AP.slice(),
-      LPW = F.map(w => {
-        const f = w / (2 * Math.PI);
-        return f <= 0.625 ? 1 : f >= 1 ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * Math.log(f / 0.625)) / Math.log(1.6));
-      });
-    /* 長く続く成分の重み：周期2秒より長い成分は1、周期1秒より短い成分は0。NL＝重みが0でない成分の数（周波数の低い順に並ぶ） */
-    const LPL = F.map(w => {
-        const f = w / (2 * Math.PI);
-        return f <= 0.5 ? 1 : f >= 1 ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * Math.log(f / 0.5)) / Math.log(2));
-      }),
-      NL = LPL.filter(v => v > 0).length;
-    let lpG = 1;
-    let pk = 1e-9,
-      sc = 1;
-    /* 波形は各成分の振幅に比例するので、長周期の倍率 lpG を変えた波形は
-       「倍率1の波形」＋(lpG−1)×「長周期の重み LPW の分だけの波形」で求まる。
-       倍率1の波形を1回、必要なときだけ長周期の分（周波数の低い半分）を1回作り、足し合わせる */
-    const mk = () => ({
-      ax: new Float64Array(n),
-      ay: new Float64Array(n),
-      az: new Float64Array(n),
-      dx: new Float64Array(n),
-      dy: new Float64Array(n),
-      qx: new Float64Array(n),
-      qy: new Float64Array(n),
-      qz: new Float64Array(n)
-    });
-    /* lw：false＝倍率1の波形、true＝長周期の重み LPW の分だけの波形。NI：使う成分の数（周波数の低い順） */
-    const synth = function* (O, lw, NI) {
-      let on = false;
-      for (let i = 0; i < NI; i++) {
-        RC[i] = Math.cos(F[i] * DT);
-        RS[i] = Math.sin(F[i] * DT);
-        const g = lw ? LPW[i] : 1,
-          a = A0[i] * g,
-          ap = AP0[i] * g;
-        A[i] = a;
-        AP[i] = ap;
-        AW[i] = a / (F[i] * F[i]);
-        AJ[i] = a * JF[i];
-        PJ[i] = ap * JF[i];
-        /* 長く続く分（周期1秒より長い成分の重み。平野の外では使わない） */
-        const wl = lpLong ? LPL[i] : 0;
-        AL[i] = a * wl;
-        AWL[i] = AW[i] * wl;
-        AJL[i] = AJ[i] * wl;
-      }
-      for (let k = 0; k < n; k++) {
-        /* 時間を見る間隔を512→128刻みに（初めての計算はJITが効く前で遅く、512刻みでは1回20ms以上になっていた） */
-        if ((k & 127) === 127 && jobLate()) yield;
-        const t = k * DT;
-        const u = t - tS;
-        const eS =
-          (u < 0 ? 0 : u < tr ? u / tr : u < tr + tpl ? 1 : Math.exp(-(u - tr - tpl) / tau)) *
-          Math.min(1, (tEnd - t) / 3); /* 終端は3秒かけて0に絞る（途中で急に止まらないように） */
-        const eP = t < tP ? 0 : Math.min(1, (t - tP) / 1.0) * (t < tS ? 1 : Math.exp(-(t - tS) / 3)) * 0.22;
-        /* 長く続く分の包絡線との差（eL − eS）。平野の外は0 */
-        const eD = lpLong
-          ? (u < 0 ? 0 : u < tr ? u / tr : u < tr + tplL ? 1 : Math.exp(-(u - tr - tplL) / tauL)) *
-              Math.min(1, (tEnd - t) / 3) -
-            eS
-          : 0;
-        if (eS === 0 && eP === 0 && eD === 0) {
-          on = false;
-          continue;
-        }
-        if (!on) {
-          on = true;
-          for (let i = 0; i < NI; i++)
-            for (let c = 0; c < 3; c++) {
-              SN[i * 3 + c] = Math.sin(F[i] * t + PH[c][i]);
-              CS[i * 3 + c] = Math.cos(F[i] * t + PH[c][i]);
-            }
-        }
-        let hx = 0,
-          hy = 0,
-          vz = 0,
-          px = 0,
-          py = 0,
-          pz = 0,
-          ddx = 0,
-          ddy = 0,
-          fx = 0,
-          fy = 0,
-          fz = 0,
-          gx = 0,
-          gy = 0,
-          gz = 0,
-          lx = 0,
-          ly = 0,
-          lz = 0,
-          ldx = 0,
-          ldy = 0,
-          lfx = 0,
-          lfy = 0,
-          lfz = 0;
-        if (eD !== 0)
-          for (let i = 0, nl = Math.min(NL, NI); i < nl; i++) {
-            const b = i * 3,
-              s0 = SN[b],
-              s1 = SN[b + 1],
-              s2 = SN[b + 2],
-              al = AL[i],
-              awl = AWL[i],
-              ajl = AJL[i];
-            lx += al * s0;
-            ly += al * s1;
-            lz += al * s2;
-            ldx -= awl * s0;
-            ldy -= awl * s1;
-            lfx += ajl * s0;
-            lfy += ajl * s1;
-            lfz += ajl * s2;
-          }
-        for (let i = 0; i < NI; i++) {
-          const b = i * 3,
-            s0 = SN[b],
-            s1 = SN[b + 1],
-            s2 = SN[b + 2],
-            a = A[i],
-            ap = AP[i],
-            aw = AW[i],
-            aj = AJ[i],
-            pj = PJ[i];
-          hx += a * s0;
-          hy += a * s1;
-          vz += a * s2;
-          px += ap * s0;
-          py += ap * s1;
-          pz += ap * s2;
-          ddx -= aw * s0;
-          ddy -= aw * s1;
-          fx += aj * s0;
-          fy += aj * s1;
-          fz += aj * s2;
-          gx += pj * s0;
-          gy += pj * s1;
-          gz += pj * s2;
-          /* 次の時刻へ回転（sin(x+wΔt)=sin·cos+cos·sin）。3成分のループを展開（同じ計算） */
-          const rc = RC[i],
-            rs = RS[i],
-            c0 = CS[b],
-            c1 = CS[b + 1],
-            c2 = CS[b + 2];
-          SN[b] = s0 * rc + c0 * rs;
-          CS[b] = c0 * rc - s0 * rs;
-          SN[b + 1] = s1 * rc + c1 * rs;
-          CS[b + 1] = c1 * rc - s1 * rs;
-          SN[b + 2] = s2 * rc + c2 * rs;
-          CS[b + 2] = c2 * rc - s2 * rs;
-        }
-        O.ax[k] = eS * hx + eD * lx + eP * px * 0.5;
-        O.ay[k] = eS * hy + eD * ly + eP * py * 0.5;
-        O.az[k] = (eS * vz + eD * lz) * kv + eP * pz * 1.2;
-        O.dx[k] = eS * ddx + eD * ldx;
-        O.dy[k] = eS * ddy + eD * ldy;
-        O.qx[k] = eS * fx + eD * lfx + eP * gx * 0.5;
-        O.qy[k] = eS * fy + eD * lfy + eP * gy * 0.5;
-        O.qz[k] = (eS * fz + eD * lfz) * kv + eP * gz * 1.2;
-      }
-    };
-    /* 倍率 lpG の波形を組み立て、震度に合わせる倍率 sc を求める */
-    let W0 = null,
-      W1 = null;
-    /* 途中で区切れるように（計算は同じ） */
-    const combine = function* () {
-      const g1 = lpG - 1,
-        u = W1 && g1 !== 0;
-      for (let k = 0; k < n; k++) {
-        if ((k & 1023) === 1023 && jobLate()) yield;
-        let qx, qy, qz;
-        if (u) {
-          ax[k] = W0.ax[k] + g1 * W1.ax[k];
-          ay[k] = W0.ay[k] + g1 * W1.ay[k];
-          az[k] = W0.az[k] + g1 * W1.az[k];
-          dx[k] = W0.dx[k] + g1 * W1.dx[k];
-          dy[k] = W0.dy[k] + g1 * W1.dy[k];
-          qx = W0.qx[k] + g1 * W1.qx[k];
-          qy = W0.qy[k] + g1 * W1.qy[k];
-          qz = W0.qz[k] + g1 * W1.qz[k];
-        } else {
-          ax[k] = W0.ax[k];
-          ay[k] = W0.ay[k];
-          az[k] = W0.az[k];
-          dx[k] = W0.dx[k];
-          dy[k] = W0.dy[k];
-          qx = W0.qx[k];
-          qy = W0.qy[k];
-          qz = W0.qz[k];
-        }
-        fa[k] = Math.sqrt(qx * qx + qy * qy + qz * qz);
-      }
+      dz = new Float32Array(n),
+      fa = new Float32Array(n),
+      /* 長周期の応答は周期1.6秒からなので、4つずつ平均した波形で求める（4倍速い） */
+      n4 = nw >> 2,
+      bx = new Float32Array(n4),
+      by = new Float32Array(n4);
+    let lpG = 1,
+      sc = 1,
       pk = 1e-9;
-      for (let k = 0; k < n; k++) {
-        const v = Math.sqrt(ax[k] * ax[k] + ay[k] * ay[k]);
+    for (let pass = 0; pass < 4; pass++) {
+      const g = lpG - 1;
+      pk = 1e-9;
+      for (let i = 0; i < nw; i++) {
+        const a = x1[i] + g * x2[i],
+          b = y1[i] + g * y2[i],
+          p = q1[i] + g * q2[i],
+          q = r1[i] + g * r2[i],
+          r = s1[i] + g * s2[i],
+          v = Math.sqrt(a * a + b * b);
+        ax[i0 + i] = a;
+        ay[i0 + i] = b;
+        fa[i0 + i] = Math.sqrt(p * p + q * q + r * r);
         if (v > pk) pk = v;
       }
       if (jobLate()) yield;
       /* 振幅の決め方：合成波形から気象庁の計測震度（3成分にフィルターをかけ、合計0.3秒以上続く加速度）を計算し、推定震度と一致するよう倍率を決める */
       const Iraw = jmaI(fa, DT);
       sc = I > 0.5 ? Math.pow(10, (I - Iraw) / 2) : Math.max(0.05, pgaFromI(Math.max(I, -1))) / pk;
-    };
-    const lpT = tr0.lp;
-    for (let pass = 0; pass < 3; pass++) {
-      if (!W0) yield* synth((W0 = mk()), false, NF);
-      if (pass && !W1) {
-        let n1 = 0;
-        while (n1 < NF && LPW[n1] > 0) n1++;
-        yield* synth((W1 = mk()), true, n1);
-      }
-      yield* combine();
-      if (!(lpT > 0.5) || pass === 2) break;
+      if (!(lpT > 0.5) || pass === 3) break;
       if (jobLate()) yield;
-      const sva = (yield* svaMaxG(ax, ay, DT)) * sc,
-        r = lpT / Math.max(1e-6, sva);
-      if (Math.abs(Math.log(r)) < 0.05) break;
-      lpG = Math.max(0.05, Math.min(3, lpG * r));
+      for (let i = 0, j = i0; i < n4; i++, j += 4) {
+        bx[i] = (ax[j] + ax[j + 1] + ax[j + 2] + ax[j + 3]) / 4;
+        by[i] = (ay[j] + ay[j + 1] + ay[j + 2] + ay[j + 3]) / 4;
+      }
+      const sva = (yield* svaMaxG(bx, by, 4 * DT)) * sc,
+        q = lpT / Math.max(1e-6, sva);
+      if (Math.abs(Math.log(q)) < 0.05) break;
+      lpG = Math.max(0.05, Math.min(3, lpG * q));
     }
-    const pga = pk * sc;
+    const g = lpG - 1;
+    yield* invZ(s1, s2, one);
+    const iP = Math.max(0, Math.floor(o.tP / DT) - i0); /* P波が着く前は0（計算の細かな誤差を消す） */
+    for (let i = 0; i < nw; i++) {
+      const j = i0 + i;
+      if (i < iP) {
+        ax[j] = ay[j] = 0;
+        continue;
+      }
+      ax[j] *= sc;
+      ay[j] *= sc;
+      az[j] = (s1[i] + g * s2[i]) * sc;
+    } // gal
+    moDisp(ax, dx, DT, i0);
+    moDisp(ay, dy, DT, i0);
+    moDisp(az, dz, DT, i0);
     if (jobLate()) yield;
-    for (let k = 0; k < n; k++) {
-      if ((k & 4095) === 4095 && jobLate()) yield;
-      ax[k] *= sc;
-      ay[k] *= sc;
-      az[k] *= sc;
-      dx[k] *= sc / 100;
-      dy[k] *= sc / 100;
-    } // gal と m
-    return { DT, n, tP, tS, tEnd, I, arv, pga, outs: outageDips(fa, sc, I, DT, qk), ax, ay, az, dx, dy };
+    return { DT, n, tP: o.tP, tS: o.tS, tEnd: o.tEnd, I, arv: o.arv, pga: pk * sc, outs: outageDips(fa, sc, I, DT, o.qk), ax, ay, az, dx, dy, dz };
   }
   /* 水平2成分の絶対速度応答の最大（減衰5%、周期1.6〜7.8秒を0.2秒刻み）。長周期地震動階級の Sva と同じ考え方（cm/s） */
   function* svaMaxG(ax, ay, DT) {
@@ -23517,12 +23795,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       md.push({
         G: Gm * Math.sin((q * Math.PI * xb) / 2),
         Gd: Gm * (Math.sin((q * Math.PI * xt) / 2) - Math.sin((q * Math.PI * xb) / 2)),
-        kk: w * w,
-        cc: 2 * z * w,
-        den: 1 + z * w * DT + (w * w * DT * DT) / 4
+        w,
+        z
       });
     }
     const hS = BLD_H[bldKey] || 3; /* 階の高さ(m) */
+    /* Version 358：木造と中層のマンションは、強く揺れて壁や柱が傷むと軟らかくなり、固有周期が延びて減衰も増える（そのままでは、震度6強で木造2階の床が地面の2〜3倍の
+       2000gal を超えていた）。それまでの最大の層間変形角 δ（1次の揺れ方で、いちばん下の階）から、硬さを 1/(1＋δ/sf) 倍にする（戻らない）。
+       目安：木造は 1/60 で周期1.4倍・1/30 で1.7倍、鉄筋コンクリートは 1/100 で1.6倍（E-ディフェンスの実験での周期の延びに合わせた推定） */
+    const sf = b.sf || 0,
+      dk = sf ? (4 / Math.PI) * Math.sin(Math.PI / (2 * N)) / (100 * hS * sf) : 0,
+      sK = new Float32Array(sf ? mo.n : 0);
     const fx = new Float32Array(mo.n),
       fy = new Float32Array(mo.n),
       fdx = new Float32Array(mo.n),
@@ -23542,10 +23825,33 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       for (const m of md) {
         let u = 0,
           v = 0,
-          a = -ag[0];
-        const { kk, cc, den, G, Gd } = m;
+          a = -ag[0],
+          kk = 0,
+          cc = 0,
+          den = 1,
+          pu = 0,
+          sp = -1;
+        const { w, z, G, Gd } = m,
+          set = s => {
+            sp = s;
+            const wk = w * Math.sqrt(s),
+              zk = z + 0.12 * (1 - Math.sqrt(s));
+            kk = wk * wk;
+            cc = 2 * zk * wk;
+            den = 1 + zk * wk * DT + (kk * DT * DT) / 4;
+          };
+        set(1);
         for (let i = 0; i < mo.n; i++) {
           if ((i & 4095) === 4095 && jobLate()) yield;
+          /* 硬さの倍率：1次の揺れ方の計算で決め、2次・3次も同じ値を使う */
+          if (sf) {
+            if (m === md[0]) {
+              const q = Math.abs(u);
+              if (q > pu) pu = q;
+              sK[i] = 1 / (1 + dk * pu);
+            }
+            if (sK[i] < sp * 0.98) set(sK[i]);
+          }
           if (i > 0) {
             const a1 = (-ag[i] - cc * (v + (DT / 2) * a) - kk * (u + DT * v + ((DT * DT) / 4) * a)) / den;
             u = u + DT * v + ((DT * DT) / 4) * (a + a1);
@@ -28072,7 +28378,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       w: 0.8,
       d: 0.3,
       h: 1.8,
-      mu: 0.5,
+      mu: 0.55,
       mass: 40,
       rock: 'z',
       wall: -1,
@@ -28086,7 +28392,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       w: 1.0,
       d: 0.4,
       h: 1.8,
-      mu: 0.45,
+      mu: 0.55,
       mass: 60,
       rock: 'z',
       wall: -1,
@@ -28127,7 +28433,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       w: 0.2,
       d: 1.0,
       h: 0.65,
-      mu: 0.6,
+      mu: 0.8 /* 台座のゴム足は滑りにくい */,
       mass: 12,
       rock: 'x',
       build: buildTV
@@ -28218,7 +28524,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       w: 0.12,
       d: 0.12,
       h: 0.3,
-      mu: 0.5,
+      mu: 0.6,
       mass: 1,
       rock: 'x',
       shape: 'cyl',
@@ -28289,7 +28595,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const C4 = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
     if (f.key === 'shelf' || f.key === 'cup') f.com = 0.85;
     /* 食器棚は扉・つまみ・笠木の出っ張りも形に含める（倒れたときに床に埋まらないように） */
-    if (f.key === 'cup') f.col = [[0, f.h / 2, 0.0175, f.w / 2, f.h / 2, f.d / 2 + 0.0175]];
+    if (f.key === 'cup') {
+      f.col = [[0, f.h / 2, 0, f.w / 2, f.h / 2, f.d / 2], [0, f.h / 2 + 0.03, 0.0175, f.w / 2, f.h / 2 - 0.03, f.d / 2 + 0.0175]];
+      /* 床に着くのは台輪の角（扉の出っ張りは床から6cm上。床まであると、前へ倒れる支点が3.5cm前になって倒れにくい。Version 358） */
+      f.pts = boxPts([0, f.h / 2 + 0.03, 0.0175], [f.w / 2, f.h / 2 - 0.03, f.d / 2 + 0.0175], []);
+      for (const [a, b] of C4) f.pts.push([(a * f.w) / 2, 0, (b * f.d) / 2]);
+    }
     if (f.key === 'fridge')
       f.col = [
         [0, f.h / 2, 0, f.w / 2, f.h / 2, f.d / 2],
@@ -28369,7 +28680,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       for (const a of [-1, 1]) f.pts.push([a * (hw - 0.0125), 0.88, bz - 0.0175], [a * (hw - 0.0125), 0.88, bz + 0.0175], [a * hw, 0.79, bz + f.back * 0.0125]);
     }
     if (f.key === 'vase') {
-      f.com = 0.11;
+      /* 重心は、胴に入った水（底から約10cm）と、口の上へ出た花・口の重さを合わせた高さ（推定） */
+      f.com = 0.135;
       f.frag = 2.8;
     }
     if (f.key === 'flamp') {
@@ -30050,7 +30362,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     // 地面（建物外）
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), mat(0x1b2333));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.16;
+    ground.position.y = GND_Y;
     ground.receiveShadow = true;
     scene.add(ground);
     yield;
@@ -30288,6 +30600,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       camera,
       controls,
       room,
+      ground,
       lamp,
       lampArm,
       LL,
@@ -30519,6 +30832,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cableReset();
     fixReset();
     R.room.position.set(0, 0, 0);
+    R.ground.position.y = GND_Y;
     RM.maxA = 0;
     dmgHome();
     renderRoom();
@@ -30999,8 +31313,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ux = v[0] + w[1] * rz - w[2] * ry,
         uy = v[1] + w[2] * rx - w[0] * rz,
         uz = v[2] + w[0] * ry - w[1] * rx;
-      if (y < 0.0005 + Math.max(0, -uy * dt)) {
-        const c = addCt(b, null, k, x, y, z, 0, 1, 0, -y, b.mu,
+      /* 家具（小物でない物）は、床に着く前に支え始めない。早めに支えると、傾いて戻るたびに理論（Housner 1963）の約2倍のエネルギーを失い、
+         背の高い家具が揺れに合わせて大きく傾いていけない（Version 358。食い込みは、許しているすき間 slop まで） */
+      if (y < 0.0005 + Math.max(0, -uy * dt - (b.part ? 0 : PHY.slop))) {
+        const c = addCt(b, null, k, x, y, z, 0, 1, 0, !b.part && y > 0 && y < 0.0005 ? 0 : -y, b.mu,
           x > RUG[0] && x < RUG[1] && z > RUG[2] && z < RUG[3] ? 1.5 : 1);
         if (c) c.key = (b.id * 1000 + PLANE_ID) * 1024 + k;
       }
@@ -33712,13 +34028,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     RM.crkG = -1;
     crkSync();
   }
-  /* 建物全体の揺れ（部屋の位置） */
+  /* 建物全体の揺れ（部屋の位置）。外の地面は、上下だけ部屋と一緒に動かす（部屋だけが沈むと、床が地面の下に隠れる）。GND_Y＝外の地面の高さ（部屋の床が0） */
+  const GND_Y = -0.16;
   function roomSway(mo, T) {
-    RM.R3.room.position.set(
+    const R = RM.R3;
+    R.room.position.set(
       Math.max(-1, Math.min(1, sampleMo(mo.fdx, T))),
-      0,
+      Math.max(-0.3, Math.min(0.3, sampleMo(mo.dz, T))),
       Math.max(-1, Math.min(1, -sampleMo(mo.fdy, T)))
     );
+    R.ground.position.y = GND_Y + R.room.position.y;
   }
   function roomFrame(dtReal) {
     const R = RM.R3;

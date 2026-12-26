@@ -1947,3 +1947,197 @@ test('sw.js：シミュレーターの画面だけを受け持ち、直接開い
   assert.equal(hit('version.json', 'navigate'), 0);
   assert.equal(hit('data/map.js', 'no-cors'), 1);
 });
+/* ---- Version 358：室内の揺れの波形・建物の揺れ・家具のロッキング ---- */
+const MO_NAMES = [
+  'FFT_T', 'fftTab', 'fftPass', 'fftG', 'moParts', 'moEnv', 'moFill', 'MO_BD', 'moBand', 'buildMotionQG', 'moDisp', 'moFit',
+  'clamp01', 'cornerF', 'pgaFromI', 'jmaFilt', 'jmaI', 'selectK', 'selRange', 'swapF', 'svaMaxG', 'rng', 'VR', 'ASP_SP', 'BL_SHAPE', 'vS', 'vP'
+];
+const run = g => {
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+};
+/* 地点と震源を差し替えて、地表の波形を1つ作る。A＝断層の要素（null なら点の震源） */
+function moMake(o) {
+  const m = Object.assign({ X: 40, R: 45, s: 10, u: 30, sc: 0, uc: 0, tP: 7, tS: 12 }, o.m),
+    S = load(MO_NAMES, {
+      jobLate: () => false,
+      SITE: { lon: 139.7, lat: 35.7 },
+      siteArv: () => 1.4,
+      trueAt: () => ({ I: o.I, lp: o.lp, m }),
+      durOf: () => o.Td || 12,
+      basinAmp: () => 1.5,
+      basinLog: () => o.bas || 0,
+      basinW: () => 1,
+      geo: () => ({ fc: 0.2, ux: 0, uy: 1, cd: 0.9, sd: 0.4 }),
+      aspG: () => o.A || null,
+      outageDips: () => []
+    });
+  return { S, m, mo: run(S.buildMotionQG({ M: o.M || 7, depth: 12 }, o.qk || 0)) };
+}
+/* 波形から計測震度を求め直す（できあがった ax・ay・az だけを使う） */
+function moI(S, mo) {
+  const N = Math.pow(2, Math.ceil(Math.log2(mo.n))),
+    q = new Float32Array(N);
+  for (const k of ['ax', 'ay', 'az']) {
+    const re = new Float64Array(N),
+      im = new Float64Array(N);
+    re.set(mo[k]);
+    run(S.fftG(re, im, 0));
+    for (let i = 0; i < N; i++) {
+      const w = i ? S.jmaFilt(Math.min(i, N - i) / (N * mo.DT)) : 0;
+      re[i] *= w;
+      im[i] *= w;
+    }
+    run(S.fftG(re, im, 1));
+    for (let i = 0; i < N; i++) q[i] += re[i] * re[i];
+  }
+  return S.jmaI(q.map(Math.sqrt), mo.DT);
+}
+test('fftG：定義どおりに計算した値と同じで、逆変換で元に戻る（長さは4の累乗でも、その2倍でも）', () => {
+  const S = load(['FFT_T', 'fftTab', 'fftPass', 'fftG', 'rng'], { jobLate: () => false }),
+    r = S.rng(5);
+  for (const N of [16, 32, 1024, 2048]) {
+    const a = Float64Array.from({ length: N }, () => r() - 0.5),
+      b = Float64Array.from({ length: N }, () => r() - 0.5),
+      x = a.slice(),
+      y = b.slice();
+    run(S.fftG(x, y, 0));
+    for (const k of [0, 1, 5, N / 2, N - 3]) {
+      let re = 0,
+        im = 0;
+      for (let i = 0; i < N; i++) {
+        const c = Math.cos((2 * Math.PI * k * i) / N),
+          s = -Math.sin((2 * Math.PI * k * i) / N);
+        re += a[i] * c - b[i] * s;
+        im += a[i] * s + b[i] * c;
+      }
+      assert.ok(Math.abs(x[k] - re) < 1e-9 && Math.abs(y[k] - im) < 1e-9, N + '/' + k);
+    }
+    run(S.fftG(x, y, 1));
+    for (let i = 0; i < N; i++) assert.ok(Math.abs(x[i] - a[i]) < 1e-12 && Math.abs(y[i] - b[i]) < 1e-12);
+  }
+});
+test('moEnv・moBand：届く前は0、合計は与えた強さ、周期の帯は重ねると元の強さになる', () => {
+  const S = load(['moEnv', 'MO_BD', 'moBand', 'clamp01']),
+    E = new Float64Array(4000);
+  S.moEnv(E, 0, 0.05, 20, 10, 3, 0, 30);
+  let s = 0,
+    k = 0;
+  for (let i = 0; i < E.length; i++) {
+    if (i * 0.05 < 20) assert.equal(E[i], 0);
+    s += E[i] * 0.05;
+    if (E[i] > E[k]) k = i;
+  }
+  assert.ok(Math.abs(s - 3) < 0.03, '合計 ' + s);
+  assert.ok(Math.abs(k * 0.05 - 22) < 0.1, '最大の時刻 ' + k * 0.05);
+  for (let f = 0.03; f < 20; f *= 1.07) {
+    let q = 0;
+    for (let b = 0; b <= S.MO_BD.length; b++) q += S.moBand(b, f) ** 2;
+    assert.ok(Math.abs(q - 1) < 1e-9, f + 'Hz ' + q);
+  }
+});
+test('室内の揺れの波形：震度と長周期の強さが推定値と合い、P波の前は動かず、終わりは止まる', () => {
+  for (const o of [{ I: 6.2, lp: 80 }, { I: 4.1, lp: 12, M: 6.5 }, { I: 5.1, lp: 90, M: 8.5, Td: 90, bas: 0.33, m: { X: 300, R: 300, tP: 45, tS: 80 } }, { I: 2.3, lp: 0.2, M: 4.5 }]) {
+    const { S, m, mo } = moMake(o),
+      nm = 'I=' + o.I;
+    assert.ok(Math.abs(moI(S, mo) - o.I) < 0.03, nm + ' → ' + moI(S, mo));
+    if (o.lp > 0.5) {
+      const sv = run(S.svaMaxG(mo.ax, mo.ay, mo.DT));
+      assert.ok(Math.abs(Math.log(sv / o.lp)) < 0.15, nm + ' Sva ' + o.lp + ' → ' + sv);
+    }
+    const iP = Math.floor(m.tP / mo.DT);
+    for (const k of ['ax', 'ay', 'az', 'dx', 'dy', 'dz']) {
+      assert.ok(mo[k].every(Number.isFinite), nm + ' ' + k);
+      for (let i = 0; i < iP - 1; i++) assert.equal(mo[k][i], 0);
+    }
+    assert.ok(Math.hypot(mo.ax[mo.n - 1], mo.ay[mo.n - 1]) < 0.05 * mo.pga);
+    /* P波の間は、S波の後より弱い */
+    const pk = (a, b) => {
+      let v = 0;
+      for (let i = Math.floor(a / mo.DT); i < Math.min(mo.n, b / mo.DT); i++) v = Math.max(v, Math.hypot(mo.ax[i], mo.ay[i]));
+      return v;
+    };
+    assert.ok(pk(m.tP, m.tS - 0.5) < 0.5 * pk(m.tS, mo.tEnd), nm + ' P波');
+  }
+});
+test('室内の揺れの波形：同じ地震は毎回同じ、強く壊れた所が2つ離れていれば強い揺れの山も2つ', () => {
+  const R = (s0, t) => ({ s0, s1: s0 + 20, w0: 0, w1: 20, t }),
+    A = { n: 1, eS: [0], eU: [0], eZ: [400], eT: [0], es: 10, wI: [1], a0: 100, R: [R(0, 5), R(0, 65)] },
+    o = { I: 5.6, lp: 60, M: 8.8, Td: 90, A, m: { X: 60, R: 65, tP: 10, tS: 17 } },
+    a = moMake(o).mo,
+    b = moMake(o).mo;
+  const same = q => a.n === q.n && a.ax.every((v, i) => v === q.ax[i]);
+  assert.ok(same(b));
+  assert.ok(!same(moMake(Object.assign({}, o, { qk: 1 })).mo));
+  const rms = (t0, t1) => {
+    let s = 0;
+    for (let i = Math.floor(t0 / a.DT); i < t1 / a.DT; i++) s += a.ax[i] ** 2 + a.ay[i] ** 2;
+    return Math.sqrt((s * a.DT) / (t1 - t0));
+  };
+  const p1 = rms(24, 36),
+    mid = rms(55, 75),
+    p2 = rms(84, 96);
+  assert.ok(p1 > 2.5 * mid && p2 > 2.5 * mid, [p1, mid, p2].map(Math.round).join(' / '));
+});
+test('moDisp：周期2秒の揺れの変位は、加速度÷角振動数の2乗。揺れの前には動かない', () => {
+  const { moDisp } = load(['moDisp']),
+    DT = 0.02,
+    w = Math.PI,
+    a = new Float32Array(3000),
+    d = new Float32Array(3000);
+  for (let i = 1000; i < 3000; i++) a[i] = 100 * Math.sin(w * (i - 1000) * DT);
+  moDisp(a, d, DT, 0);
+  for (let i = 0; i <= 1000; i++) assert.equal(d[i], 0);
+  let mx = 0;
+  for (let i = 2600; i < 3000; i++) mx = Math.max(mx, Math.abs(d[i]));
+  assert.ok(Math.abs(mx - 1 / (w * w)) < 0.01, 'm ' + mx);
+});
+test('建物の揺れ：弱い揺れでは前と同じ倍率、強い揺れでは軟らかくなって倍率が下がる。超高層は変わらない', () => {
+  const n = 2000,
+    DT = 0.02,
+    amp = (bldKey, floorNo, T, g) => {
+      const { applyBuildingG } = load(['BLD', 'BLD_H', 'applyBuildingG'], { jobLate: () => false, bldKey, floorNo, Float32Array }),
+        z = () => new Float32Array(n),
+        mo = { n, DT, ax: z(), ay: z(), az: z(), dx: z(), dy: z() };
+      for (let i = 0; i < n; i++) mo.ax[i] = g * Math.sin((2 * Math.PI * i * DT) / T);
+      run(applyBuildingG(mo));
+      return mo.fx.reduce((a, v) => Math.max(a, Math.abs(v)), 0) / g;
+    };
+  for (const [b, f, T] of [['wood', 2, 0.35], ['rc', 10, 0.6]]) {
+    const lo = amp(b, f, T, 1),
+      hi = amp(b, f, T, 500);
+    assert.ok(lo > 8, b + ' 弱 ' + lo);
+    assert.ok(hi < 0.5 * lo, b + ' 強 ' + hi);
+  }
+  assert.ok(Math.abs(amp('tall', 20, 1, 1) - amp('tall', 20, 1, 300)) < 1e-3);
+});
+test('家具のロッキング：家具は床に着く前に支え始めず、小物は前と同じように早めに支える', () => {
+  const cts = [],
+    PHY = { dt: 1 / 120, slop: 0.001 },
+    { planeCts } = load(['planeCts'], { PHY, RUG: [9, 9, 9, 9], RW: 3, RD: 3, PLANE_ID: 1, addCt: (b, _, k, x, y, z, nx, ny, nz, pen) => (cts.push(pen), null) }),
+    go = (part, y, vy) => {
+      cts.length = 0;
+      planeCts({ W: [0, y, 0], PL: [0], v: [0, vy, 0], w: [0, 0, 0], p: [0, 1, 0], mu: 0.5, part, id: 1 });
+      return cts.slice();
+    };
+  /* 5mm 上から 0.7m/s で落ちてくる角（次のステップで床を越える） */
+  assert.equal(go(true, 0.005, -0.7).length, 1);
+  assert.equal(go(false, 0.005, -0.7).length, 1);
+  /* 5.5mm 上（次のステップで床の少し下、許しているすき間まで）なら、家具はまだ支えない */
+  assert.equal(go(true, 0.0055, -0.7).length, 1);
+  assert.equal(go(false, 0.0055, -0.7).length, 0);
+  /* 床にほぼ着いているときのすき間は、押し返さない */
+  assert.equal(Math.abs(go(false, 0.0003, 0)[0]), 0);
+  assert.ok(go(true, 0.0003, 0)[0] < 0);
+});
+test('部屋の揺れ：上下に動くとき、外の地面も同じだけ動き、床が地面の下に隠れない', () => {
+  const room = { position: { x: 0, y: 0, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } } },
+    ground = { position: { y: 0 } },
+    { GND_Y, roomSway } = load(['GND_Y', 'roomSway'], { RM: { R3: { room, ground } }, sampleMo: a => a });
+  for (const dz of [-0.9, -0.2, 0, 0.1, 0.9]) {
+    roomSway({ fdx: 0.1, fdy: 0.2, dz }, 1);
+    assert.equal(room.position.y, Math.max(-0.3, Math.min(0.3, dz)));
+    assert.ok(Math.abs(room.position.y - ground.position.y + GND_Y) < 1e-12);
+  }
+});
