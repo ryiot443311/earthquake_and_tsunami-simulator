@@ -12,6 +12,7 @@ const PRE = 'eqsim-offline-';
 const CACHE = PRE + VER;
 const CORE = ['./', 'index.html', 'data/map.js', 'data/sound.js', 'data/tsunami-stations.js', 'lib/three.r128.min.js'];
 const WAIT_MS = 4000;
+const APP = new URL('./', self.location.href).pathname;
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -41,6 +42,8 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin) return;
   if (req.headers.has('range')) return;
   const nav = req.mode === 'navigate';
+  /* 画像や説明のファイルを直接開いたときは触らない（その中身を index.html として残さないように） */
+  if (nav && url.pathname !== APP && url.pathname !== APP + 'index.html') return;
   /* 共有URL（?…）で開いたときも、保存した index.html で開けるように */
   const key = nav ? 'index.html' : url.pathname.endsWith('/sw.js') ? null : req;
   if (!key) return;

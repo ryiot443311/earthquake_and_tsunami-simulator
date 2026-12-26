@@ -1885,3 +1885,65 @@ test('重い準備は、ジョブの中では区切って進める（一気に�
   has('pngGray8G', /yield\* inflateG\(/);
   has('seaJobGet', /yield\* tstnInitG\(\)/);
 });
+/* ---- Version 357：共有リンク・保存データ・オフラインの扱い ---- */
+test('共有リンク：展開した後の大きさに上限があり、普通の大きさはそのまま読める', async () => {
+  const zlib = require('node:zlib'),
+    { streamBytes } = load(['streamBytes'], { Blob, Response, Uint8Array }),
+    z = n => zlib.deflateRawSync(Buffer.alloc(n, 65));
+  assert.equal((await streamBytes(z(5000), DecompressionStream, 'deflate-raw', 100000)).length, 5000);
+  assert.equal((await streamBytes(z(100000), DecompressionStream, 'deflate-raw', 100000)).length, 100000);
+  await assert.rejects(streamBytes(z(3e6), DecompressionStream, 'deflate-raw', 100000), /形式/);
+  assert.match(pick('decodeShare'), /DecompressionStream, 'deflate-raw', 100000\)/);
+});
+test('clampN：数にできない値は既定値にし、例外にしない', () => {
+  const { clampN } = load(['clampN']);
+  assert.equal(clampN({ toString: 1, valueOf: 1 }, 0, 10, 5), 5);
+  assert.equal(clampN([], 0, 10, 5), 5);
+  assert.equal(clampN('7', 0, 10, 5), 7);
+  assert.equal(clampN(99, 0, 10, 5), 10);
+});
+test('保存した各地の震度：形の違うデータは使わない', () => {
+  const T = '2026/11/19 02:22',
+    ok = { lat: 32.3, lon: 130.4, depth: 10, M: 5.7, mx: 45, pts: [['熊本県', '芦北町', 45]], mt: { strike: 10, dip: 20, rake: 90, src: 'USGS' }, mtd: true },
+    run = v => {
+      const r = { t: T, name: 'x', lat: 32, lon: 130, depth: 5, M: 5, mx: 45 },
+        { recCacheApply } = load(['REC_SC', 'OBS_RNG', 'recHypo', 'recCacheApply'], { recCacheGet: () => ({ [T]: v }) });
+      recCacheApply([r]);
+      return r;
+    };
+  assert.equal(run(ok).depth, 10);
+  assert.equal(run(ok).mt.strike, 10);
+  for (const b of [{ depth: '<b>10</b>' }, { depth: '10' }, { M: '5.7' }, { lat: null }, { mx: 'constructor' }, { pts: [['熊本県', '芦北町', 'x']] }, { pts: [null] }]) {
+    const r = run(Object.assign({}, ok, b));
+    assert.equal(r.got, undefined, JSON.stringify(b));
+    assert.equal(r.depth, 5);
+  }
+  assert.equal(run(Object.assign({}, ok, { mt: { strike: 'x', dip: 1, rake: 1 } })).mt, undefined);
+  assert.doesNotMatch(pick('numTx'), /innerHTML/);
+});
+test('sw.js：シミュレーターの画面だけを受け持ち、直接開いた画像などには触らない', () => {
+  const fs = require('node:fs'),
+    path = require('node:path'),
+    vm = require('node:vm'),
+    on = {},
+    B = 'https://example.github.io/app/',
+    put = [],
+    cache = { put: (k, r) => (put.push(k), Promise.resolve()), match: () => Promise.resolve(null) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8'), {
+    self: { location: { href: B + 'sw.js?v=1', origin: 'https://example.github.io' }, addEventListener: (k, f) => (on[k] = f) },
+    URL, Promise, setTimeout, clearTimeout, Response,
+    caches: { open: () => Promise.resolve(cache) },
+    fetch: () => Promise.resolve(new Response('x'))
+  });
+  const hit = (u, mode) => {
+    let n = 0;
+    on.fetch({ request: { method: 'GET', url: B + u, mode, headers: new Headers() }, waitUntil: () => {}, respondWith: () => n++ });
+    return n;
+  };
+  assert.equal(hit('', 'navigate'), 1);
+  assert.equal(hit('?a=1', 'navigate'), 1);
+  assert.equal(hit('index.html', 'navigate'), 1);
+  assert.equal(hit('og.png', 'navigate'), 0);
+  assert.equal(hit('version.json', 'navigate'), 0);
+  assert.equal(hit('data/map.js', 'no-cors'), 1);
+});

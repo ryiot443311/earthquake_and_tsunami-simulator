@@ -20,6 +20,7 @@ function pick(name) {
   const s = source();
   let fn = s.indexOf('\n  function ' + name + '(');
   if (fn < 0) fn = s.indexOf('\n  function* ' + name + '(');
+  if (fn < 0) fn = s.indexOf('\n  async function ' + name + '(');
   if (fn >= 0) {
     const end = s.indexOf('\n  }\n', fn);
     if (end < 0) throw new Error('関数の終わりが見つかりません: ' + name);

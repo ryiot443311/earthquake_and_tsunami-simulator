@@ -4884,7 +4884,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return Array.from($(id).options).map(o => o.value);
   }
   function clampN(v, lo, hi, d, dec) {
-    v = +v;
+    v = v && typeof v === 'object' ? NaN : +v;
     if (!Number.isFinite(v)) return d;
     v = Math.min(hi, Math.max(lo, v));
     return dec == null ? v : +v.toFixed(dec);
@@ -8062,7 +8062,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (b.textContent === tx) return;
     /* 「ごく浅い」と4桁の秒は小さくして、1行に収める */
     b.classList.toggle('lg', tx.length > 5 || tx === 'ごく浅い');
-    b.innerHTML = tx.replace('秒後', '<small>秒後</small>');
+    const u = tx.endsWith('秒後');
+    b.textContent = u ? tx.slice(0, -2) : tx;
+    if (u) b.appendChild(document.createElement('small')).textContent = '秒後';
     b.setAttribute('aria-label', lb + ' ' + tx + '。押すと数値を入力');
   }
   /* 一覧と「発生のずれ」に出す文字。ずれの無い地震は「最初」 */
@@ -9173,6 +9175,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (const r of list) {
       const v = c[r.t];
       if (!v || !Array.isArray(v.pts) || !v.pts.length) continue;
+      /* 形の違う保存データは使わない（文字がそのまま画面に入らないよう、数値かどうかまで確かめる） */
+      if (![v.lat, v.lon, v.depth, v.M].every(Number.isFinite) || !recHypo({ latitude: v.lat, longitude: v.lon, depth: v.depth, magnitude: v.M }) || !Object.prototype.hasOwnProperty.call(REC_SC, v.mx)) continue;
+      if (!v.pts.every(p => Array.isArray(p) && Object.prototype.hasOwnProperty.call(OBS_RNG, p[2]))) continue;
+      if (v.mt && ![v.mt.strike, v.mt.dip, v.mt.rake].every(Number.isFinite)) v.mt = null;
       /* 梱包データ（recBn）の地震は新しい方なのでそのまま使い、足りない発震機構だけ補う */
       if (r.bn) {
         if (!r.mtTried && v.mtd !== false) {
@@ -9316,7 +9322,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 356;
+  const APP_VERSION = 357;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9430,7 +9436,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const o = JSON.parse(localStorage.getItem(REC_LS) || 'null');
       if (!o || !(o.at > 0) || !Array.isArray(o.list)) return null;
       const list = o.list.filter(
-        r => r && REC_TRE.test(r.t) && typeof r.name === 'string' && isFinite(r.lat) && isFinite(r.lon) && r.depth >= 0 && r.M >= 2 && r.M <= 10 && REC_SC[r.mx]
+        r => r && REC_TRE.test(r.t) && typeof r.name === 'string' && [r.lat, r.lon, r.depth, r.M].every(Number.isFinite) && r.depth >= 0 && r.M >= 2 && r.M <= 10 && REC_SC[r.mx]
       );
       return list.length ? { at: o.at, list: list.slice(0, REC_N) } : null;
     } catch (e) {
@@ -35431,9 +35437,24 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (out[0] !== 1) throw new Error('bad head');
     return new Uint8Array(out.slice(1));
   }
-  async function streamBytes(bytes, Ctor, fmt) {
+  async function streamBytes(bytes, Ctor, fmt, max) {
     const st = new Blob([bytes]).stream().pipeThrough(new Ctor(fmt));
-    return new Uint8Array(await new Response(st).arrayBuffer());
+    if (!max) return new Uint8Array(await new Response(st).arrayBuffer());
+    /* 展開すると極端に大きくなるデータは、上限を超えたところで止める */
+    const rd = st.getReader(),
+      L = [];
+    let n = 0;
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      n += value.length;
+      if (n > max) {
+        rd.cancel().catch(() => {});
+        throw new Error('形式');
+      }
+      L.push(value);
+    }
+    return new Uint8Array(await new Blob(L).arrayBuffer());
   }
   function packShare() {
     const ty = optVals('ty'),
@@ -35484,7 +35505,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     let bytes = b62dec(m[2]);
     if (m[1] === 'z') {
       if (!window.DecompressionStream) throw new Error('このブラウザでは共有された設定を読み込めません。');
-      bytes = await streamBytes(bytes, DecompressionStream, 'deflate-raw');
+      bytes = await streamBytes(bytes, DecompressionStream, 'deflate-raw', 100000);
     }
     return JSON.parse(new TextDecoder().decode(bytes));
   }
