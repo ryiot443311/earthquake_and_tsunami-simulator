@@ -1378,12 +1378,13 @@ input[type="range"] {
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
 }
+.epi b i { font-style: normal; color: var(--warn); }
 .epi b {
   color: var(--fg);
   font-family: var(--tv);
   font-size: 1.02rem;
 }
-/* 地震の一覧（複数の地震・直近の地震）が長い地名で画面の幅を押し広げないように。直近の地震の文字は折り返す */
+/* 直近の地震の一覧が長い地名で画面の幅を押し広げないように。文字は折り返す */
 .qlist { grid-template-columns: minmax(0, 1fr); }
 .qlist.recl button { flex-wrap: wrap; row-gap: 2px; }
 .qlist.recl button b { display: none; }
@@ -1480,11 +1481,6 @@ body.nogl3d #rvSw [data-rv="room"] { display: none !important; }
   font-variant-numeric: tabular-nums;
   flex: none;
 }
-.qbtns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .presets button {
   display: flex;
   align-items: center;
@@ -1494,6 +1490,7 @@ body.nogl3d #rvSw [data-rv="room"] { display: none !important; }
   padding: 6px 10px;
 }
 .presets button span { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.presets button.pst { margin-top: 10px; }
 .presets button i { flex: none; padding: 0 5px; border-radius: 3px; background: #17406b; color: #cfe6ff; font-style: normal; font-size: 0.74rem; line-height: 1.6; }
 .presets button small { flex: none; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .log {
@@ -2079,7 +2076,6 @@ button { border-radius: 7px; min-height: 36px; }
 .presets.many button { position: relative; }
 .presets.many button::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: -4px; height: 3px; border: 1px solid #2f4366; border-top: 0; border-radius: 0 0 6px 6px; pointer-events: none; }
 .ti { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; margin-right: 0.35em; }
-details.grp.multi > summary small { color: var(--warn); font-weight: 700; }
 details.grp .grpb h2 { margin-top: 4px; }
 .tabs button { white-space: nowrap; }
 @media (min-width: 1000px) { .tabs button { font-size: 0.86rem; padding: 12px 2px; } .tabs .ti { width: 1em; height: 1em; margin-right: 0.25em; } }
@@ -2407,7 +2403,72 @@ header.top .hmbtn { min-width: 40px; padding-left: 10px; padding-right: 10px; fo
 header.top .hmlist .sharebtn { display: block; width: 100%; margin: 0; text-align: left; border-radius: 6px; min-height: 40px; padding: 8px 12px; font-size: 0.88rem; white-space: nowrap; }
 header.top .hmlist .splitbtn { display: none; }
 @media (min-width: 1000px) { header.top .hmlist .splitbtn { display: block; } }
-/* ===== 「過去の地震・想定から選ぶ」に1つの地震とシナリオをまとめ、「複数の地震」の下へ ===== */
+/* ===== 震源タブ（Version 347）：①②… の並びと、その地震を直す1つの欄。名前の列と値の列を詰めて、スマホのつまみを長くする ===== */
+.epiHd { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.srcHd { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: 6px; }
+.srcHd h2 { grid-column: 1 / 3; }
+.srcHd h2 small { margin-left: 0.8em; font-weight: 400; color: var(--muted); }
+.srcHd #qAdd { grid-column: 3 / 5; justify-self: end; padding: 7px 12px; font-size: 0.86rem; white-space: nowrap; }
+.srcHd.many h2 { grid-column: 1 / -1; }
+.srcHd.many #qAdd { grid-column: auto; justify-self: stretch; align-self: stretch; min-height: 46px; padding: 5px 0; border-style: dashed; background: none; }
+.epiHd .epi { min-width: 0; }
+.epiHd .epi span { white-space: nowrap; }
+.epiHd button { flex: none; padding: 6px 12px; font-size: 0.82rem; white-space: nowrap; }
+.srcSec [hidden] { display: none; }
+/* 選んでいる地震の枠。左右は欄の余白へ広げ、中の幅は変えない */
+.qed { display: grid; gap: 10px; min-width: 0; margin: 0 -9px; padding: 10px 8px; border: 1px solid var(--line2); border-radius: 8px; }
+/* 数値：押すと打ち込める */
+.nvw { justify-self: end; min-width: 0; max-width: 100%; }
+.srcSec .nv { min-height: 32px; padding: 2px 0; border: 0; background: none; color: var(--fg); font-family: var(--tv); font-weight: 900; font-size: 1rem; line-height: 1.1; text-align: right; word-break: keep-all; font-variant-numeric: tabular-nums; text-decoration: underline dotted var(--muted) 1px; text-underline-offset: 5px; }
+.srcSec .nv { white-space: nowrap; }
+.srcSec .nv small { font-size: 0.68rem; }
+.srcSec .nv.lg { font-size: 0.8rem; }
+.srcSec .nv:disabled { opacity: 0.6; text-decoration: none; }
+.nvw.ed { max-width: none; position: relative; z-index: 2; background: var(--panel); box-shadow: 0 0 0 4px var(--panel); }
+.nvw.ed .nv { display: none; }
+.nve { display: flex; align-items: center; justify-content: flex-end; gap: 3px; font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+.srcSec .nve input { width: 3em; min-width: 0; padding: 3px 3px; font-size: 16px; text-align: right; color: var(--fg); background: var(--bg, #0b1220); border: 1px solid var(--warn); border-radius: 4px; }
+/* スマホの数値入力（Version 350）：キーボードのすぐ上に出す帯。入力の間は下のタブと「おすすめの体験」を隠す */
+.nmb { position: fixed; left: 0; right: 0; bottom: 0; z-index: 65; box-sizing: border-box; min-height: 88px; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px auto; align-items: center; gap: 6px 8px;
+  padding: 7px max(12px, calc((100% - 480px) / 2)) calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--panel2); border-top: 2px solid var(--warn); box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.45); }
+.nmb .nl { grid-column: 1 / -1; font-size: 0.9rem; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.nmb .nl small { margin-left: 0.7em; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.nmb.bad .nl small { color: var(--warn); font-weight: 700; }
+.nmb button { min-height: 46px; padding: 0; font-size: 1.3rem; font-weight: 700; line-height: 1; touch-action: manipulation; }
+.nmb button.ok { padding: 0 16px; font-size: 0.95rem; background: var(--warn); border-color: var(--warn); color: #111; }
+.nmb .nx { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 46px; box-sizing: border-box; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); font-size: 0.95rem; color: var(--muted); }
+.nmb .nx input { flex: 0 1 auto; min-width: 0; padding: 4px 2px; border: 0; outline: 0; background: none; color: var(--fg); font-family: var(--tv); font-weight: 900; font-size: 1.4rem; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }
+.nmb .nx:focus-within { border-color: var(--warn); }
+body.numin .tabs, body.numin .qk { visibility: hidden; }
+.nvw.on .nv { color: var(--warn); }
+/* 予想：枠を付けず、項目名と値だけを薄い文字で */
+.fc { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 0; font-size: 0.86rem; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fc b { font-weight: 700; color: var(--fg); opacity: 0.88; }
+/* 値の周りを、地図・速報と同じ震度・階級・津波の色で塗る（色の無い値はそのまま） */
+.fc b.c { display: inline-block; min-width: 2.4em; padding: 0 0.55em; border-radius: 3px; text-align: center; opacity: 1; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.fc small { font-size: 0.92em; white-space: nowrap; }
+.fc p { grid-column: 1 / -1; margin: 0; font-size: 0.92em; }
+/* つまみを主な操作にして、名前と数値の列は狭く。数値の列の幅は決めておく（動かしている間につまみの長さが変わらないように） */
+.srcSec .ctl { grid-template-columns: 4.4rem minmax(0, 1fr) 3.2rem; gap: 8px; }
+.srcSec .ctl label { white-space: nowrap; font-size: 0.86rem; }
+.srcSec input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: none; touch-action: pan-y; cursor: pointer; --t: 18px; }
+.srcSec input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--warn) calc(var(--t) / 2 + var(--p, 0) * (100% - var(--t))), #46536b 0); }
+.srcSec input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--t); height: var(--t); margin-top: calc(3px - var(--t) / 2); border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.srcSec input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: #46536b; }
+.srcSec input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--warn); }
+.srcSec input[type="range"]::-moz-range-thumb { width: var(--t); height: var(--t); border: 0; border-radius: 50%; background: var(--warn); }
+#qlist { display: contents; }
+#qlist button { display: grid; justify-items: center; gap: 2px; min-width: 0; min-height: 44px; padding: 5px 0; font-size: 0.86rem; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#qlist b { font-family: var(--tv); color: var(--warn); margin-right: 0.2em; }
+#qlist small { font-size: 0.7rem; letter-spacing: -0.02em; color: var(--muted); }
+/* 「過去の地震・想定から選ぶ」：選んだ地震を置き換えるか、足すか */
+#pastSec .pastTabs button { flex: 1 1 auto; padding: 8px 4px; white-space: nowrap; }
+.pastMd { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.86rem; margin-bottom: 4px; }
+.pastMd .seg button { padding: 8px 14px; font-size: 0.86rem; }
+.pastMd .seg button[aria-pressed="true"] { background: #2a3d60; color: #fff; box-shadow: inset 0 -3px 0 var(--warn); }
+.presets button em, .qlist.recl button em { flex: none; font-style: normal; font-size: 0.82rem; font-weight: 700; color: var(--warn); white-space: nowrap; }
+.sec + details.grp { margin-top: 2px; }
+/* ===== 「過去の地震・想定から選ぶ」に1つの地震とシナリオをまとめる ===== */
 details.grp + .sec { border-top: 1px solid var(--line); padding-top: 14px; }
 .sublab { font-size: 0.82rem; font-weight: 700; color: var(--fg); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 2px; }
 .sublab small { font-size: 0.74rem; font-weight: 400; color: var(--muted); }
@@ -2653,6 +2714,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   #p-adv .opt .ctl > select, #p-adv .opt .ctl > input, #p-adv .opt .ctl > .nets { grid-column: 1 / -1; }
 }
 @media (max-width: 999px) {
+  .srcSec .nv { min-height: 36px; }
+  .srcSec .ctl input[type="range"] { height: 38px; --t: 24px; }
+  .qed { gap: 4px; }
   /* 指で押しやすい大きさに */
   .ctl input[type="range"], .rg input[type="range"] { height: 28px; }
   header.top .hmbtn { min-height: 32px; }
@@ -2784,7 +2848,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
 <li>観測点ごとの計測震度：気象庁「地震・火山月報（防災編）」（iku55/shindodb 経由）、気象庁 震度データベース</li>
 <li>断層のすべりのムラ（強震動生成域・大すべり域）：各地震の研究、内閣府（中央防災会議）の想定などの図から読み取った近似値</li>
 <li>停電：電力の供給区域、停電の軒数、発電所の出力、復旧の手順は、東京電力パワーグリッド・資源エネルギー庁・経済産業省・内閣府・電力広域的運営推進機関などの公表資料。変電所・配電線の区画の分け方は推定</li>
-<li>2011年・2003年の津波の波源：津波の波形から求めた断層のすべりの値。Satake ほか（2013、BSSA）、Tanioka ほか（2004、Earth, Planets and Space）</li>
+<li>2011年・2003年・1923年の津波の波源：津波の波形や地殻変動から求めた断層のすべりの値。Satake ほか（2013、BSSA）、Tanioka ほか（2004、Earth, Planets and Space）、行谷ほか（2011）</li>
+<li>首都直下地震：内閣府「首都直下地震モデル・被害想定手法検討会」（2025年）の都心南部直下地震。南海トラフ地震：内閣府「南海トラフの巨大地震モデル検討会」第二次報告（2012年）</li>
+<li>日本海溝・千島海溝の巨大地震：内閣府「日本海溝・千島海溝沿いの巨大地震モデル検討会」最終報告（2022年）。1995年・1923年の地震：気象庁、地震調査委員会、Kamae・Irikura（1998、BSSA）、港湾空港技術研究所報告63-1の断層モデルの一覧。1923年の余震：気象庁 震度データベース、内閣府「1923関東大震災報告書 第1編」（2006年）、武村（1998、1999）</li>
 </ul>
 <h3>計算に使っている主な式・方法</h3><ul>
 <li>揺れの強さ：司・翠川（1999）、等価震源距離 Ohno ほか（1993）</li>
@@ -2917,13 +2983,30 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       </div>
 
       <div class="pane" role="tabpanel" id="p-src" aria-labelledby="tab-src">
-        <!-- 「過去の地震・想定から選ぶ」を一番上に。「複数の地震」は下で閉じておく（複数の地震があるときは自動で開く） -->
+        <!-- 地震が2つ以上あるときは上に ①②… を並べ、押した番号の地震を下の1つの欄で直す（Version 347） -->
+        <div class="sec srcSec">
+          <p class="note" id="runLock" hidden>地震発生中は震源・規模などを変更できません。「リセット」または終了後に変更できます。</p>
+          <p class="note" id="obsCut" role="status" hidden>震源・規模・深さを変えたため、実際の観測震度への補正を外しました。</p>
+          <!-- 見出し・番号・追加を1つの4列の並びに。1つのときは見出しの右、2つ以上のときは最後の番号の隣に追加（Version 349） -->
+          <div class="srcHd" id="srcHd"><h2>震源と規模<small id="qFull" hidden>最大8つ</small></h2><div id="qlist" role="group" aria-label="地震の一覧（押した地震を下で直します）" hidden></div><button type="button" id="qAdd" aria-label="地震を追加">＋ 地震を追加</button></div>
+          <div class="qed">
+          <div class="epiHd"><div class="epi" id="epi"></div><button type="button" id="qDel" hidden>削除</button></div>
+          <div class="ctl"><label for="m">規模</label><input id="m" type="range" min="2" max="10" step="0.1" value="7.3"><span class="nvw"><button type="button" class="nv" id="mo" title="数値を入力" aria-label="規模"></button></span></div>
+          <div class="ctl"><label for="d">深さ</label><input id="d" type="range" min="0" max="700" step="5" value="30"><span class="nvw"><button type="button" class="nv" id="do" title="数値を入力" aria-label="深さ"></button></span></div>
+          <div class="ctl" id="qdtRow" hidden><label for="qdt">発生のずれ</label><input id="qdt" type="range" min="0" max="1000" step="1" value="0"><span class="nvw"><button type="button" class="nv" id="qdto" title="数値を入力" aria-label="発生のずれ"></button></span></div>
+          <p class="note" id="qMsg" role="status" hidden></p>
+          <div class="ctl"><label for="s">断層の向き</label><input id="s" type="range" min="0" max="359" step="1" value="45"><span class="nvw"><button type="button" class="nv" id="so" title="数値を入力" aria-label="断層の向き"></button></span></div>
+          <div class="ctl"><label for="ty">タイプ</label><select id="ty"><option value="crustal">内陸（地殻内）</option><option value="inter">海溝型（プレート境界）</option><option value="intra">スラブ内（プレート内）</option></select></div>
+          </div>
+          <div class="fc" id="pre" aria-label="この震源での予想"></div>
+        </div>
         <details class="grp past" id="pastSec"><summary><span class="gt">過去の地震・想定から選ぶ</span><small id="pastSum"></small></summary><div class="grpb">
           <div class="seg pastTabs" role="tablist" aria-label="過去の地震・想定の種類"><button type="button" role="tab" id="ptPre" aria-controls="ppPre" aria-selected="true">プリセット・シナリオ</button><button type="button" role="tab" id="ptRec" aria-controls="ppRec" aria-selected="false">直近の震度3以上</button></div>
+          <div class="pastMd"><span id="pmLb">選んだ地震を</span><div class="seg" role="group" aria-labelledby="pmLb"><button type="button" id="pmRep" aria-pressed="true">置き換え</button><button type="button" id="pmAdd" aria-pressed="false">追加</button></div></div>
           <div role="tabpanel" id="ppPre" aria-labelledby="ptPre">
-            <div class="sublab">1つの地震<small>いま選んでいる地震を置き換え</small></div>
+            <div class="sublab">1つの地震<small id="pnOne"></small></div>
             <div class="presets" id="presets"></div>
-            <div class="sublab many">複数の地震<small>連続・同時発生。一覧ごと置き換え</small></div>
+            <div class="sublab many">複数の地震<small id="pnMany"></small></div>
             <div class="presets many" id="scen"></div>
             <p class="note">時間差の大きい実例は、見やすいように間隔を縮めています。</p>
           </div>
@@ -2931,29 +3014,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             <div class="sublab">直近の震度3以上の地震<small id="recAt"></small></div>
             <p class="note" id="recMsg" hidden></p>
             <div class="qlist recl" id="recl"></div>
-            <p class="note">タップでその地震だけに置き換えます。</p>
+            <p class="note" id="pnRec"></p>
           </div>
         </div></details>
-        <div class="sec">
-          <h2>震源と規模</h2>
-          <p class="note" id="runLock" hidden>地震発生中は震源・規模などを変更できません。「リセット」または終了後に変更できます。</p>
-          <p class="note" id="obsCut" role="status" hidden>震源・規模・深さを変えたため、実際の観測震度への補正を外しました。</p>
-          <div class="epi" id="epi"></div>
-          <div class="ctl"><label for="m">マグニチュード</label><input id="m" type="range" min="2" max="10" step="0.1" value="7.3"><output id="mo"></output></div>
-          <div class="ctl"><label for="d">深さ</label><input id="d" type="range" min="0" max="700" step="5" value="30"><output id="do"></output></div>
-          <div class="ctl"><label for="s">断層の向き</label><input id="s" type="range" min="0" max="359" step="1" value="45"><output id="so"></output></div>
-          <div class="ctl"><label for="ty">地震のタイプ</label><select id="ty"><option value="crustal">内陸（地殻内）</option><option value="inter">海溝型（プレート境界）</option><option value="intra">スラブ内（プレート内）</option></select></div>
-        </div>
-        <details class="grp multi" id="multiGrp"><summary><span class="gt">複数の地震（連続・同時発生）</span><small id="multiSum">1つ</small></summary><div class="grpb">
-          <div class="qlist" id="qlist" role="group" aria-label="地震の一覧"></div>
-          <div class="qbtns"><button id="qAdd">＋ 地震を追加</button><button id="qDel">選んだ地震を削除</button></div>
-          <div class="ctl"><label for="qdt">発生のずれ</label><input id="qdt" type="range" min="0" max="1000" step="1" value="0"><output id="qdto"></output></div>
-          <p class="note">一覧で選んだ地震を上で編集します。最大8つ。</p>
-        </div></details>
-        <div class="sec">
-          <h2>この震源での予想</h2>
-          <div class="res" id="pre"></div>
-        </div>
       </div>
 
       <div class="pane" role="tabpanel" id="p-log" aria-labelledby="tab-log" data-ls="log" hidden>
@@ -3023,28 +3086,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       </div>
 
       <div class="pane" role="tabpanel" id="p-adv" aria-labelledby="tab-adv" hidden>
-        <div class="advtop"><label class="preset" for="cPreset"><span>全体設定</span><select id="cPreset"><option value="def">既定の設定（実際の運用に近い）</option><option value="cus">カスタム</option></select></label><p class="note">変更は次の「地震発生」から反映されます。揺れの計算の設定はプレビューにもすぐ反映されます。</p></div>
+        <div class="advtop"><label class="preset" for="cPreset"><span>全体設定</span><select id="cPreset"><option value="def">既定の設定（実際の運用に近い）</option><option value="cus">カスタム</option></select></label><p class="note">計算と速報の設定は次の「地震発生」から、画面と地図の設定はすぐに反映されます。揺れの計算の設定はプレビューにもすぐ反映されます。</p></div>
 
-        <details class="grp" open><summary>よく使う設定<em class="chgN"></em><small>ばらつき・誤認・表示</small></summary><div class="grpb">
-          <div class="opt"><div class="ctl"><label for="cSig">揺れのばらつき</label><select id="cSig"><option value="0">なし（平均値）</option><option value="0.45">標準（震度±0.45程度）</option><option value="0.7">大きい（震度±0.7程度）</option></select></div></div>
-          <div class="opt"><div class="ctl"><label for="cMis">2つの地震の誤認</label><select id="cMis"><option value="off">起こさない</option><option value="rare">まれに起こす（約3%）</option><option value="some">ときどき起こす（約20%）</option><option value="always">条件が合えば必ず</option></select></div></div>
+        <details class="grp" open><summary>よく使う設定<em class="chgN"></em><small>放送・津波・画面</small></summary><div class="grpb">
           <div class="opt"><div class="ctl"><label for="cStyle">放送スタイル</label><select id="cStyle"><option value="nhk">NHK風</option><option value="detail">詳細（予報・第○報・地域別の予測震度なども）</option></select></div></div>
-          <div class="opt"><div class="ctl"><label for="cMag">マグニチュードの表記</label><select id="cMag"><option value="std">速報は気象庁M・最終値はMw</option><option value="mj">すべて気象庁マグニチュード（M）</option><option value="mw">すべてモーメントマグニチュード（Mw）</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cRt">震度の塗り方</label><select id="cRt"><option value="max">これまでの最大震度</option><option value="now">いま揺れている強さ</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cTsu">津波情報</label><select id="cTsu"><option value="1">発表する</option><option value="0">発表しない</option></select></div></div>
-          <div class="opt"><div class="ctl"><label for="cPast">過去の地震の発表</label><select id="cPast"><option value="now">今の仕組みで発表</option><option value="then">当時の発表を再生</option></select></div></div>
+          <div class="opt"><div class="ctl"><label for="cIv">画面の自動切り替え</label><select id="cIv"><option value="1">自動で切り替える</option><option value="0">切り替えない</option></select></div></div>
         </div></details>
         <div class="advsub">細かい設定</div>
 
-        <details class="grp"><summary>揺れの計算<em class="chgN"></em><small>断層・強さ</small></summary><div class="grpb">
+        <details class="grp"><summary>揺れの計算<em class="chgN"></em><small>断層・ばらつき</small></summary><div class="grpb">
           <div class="opt"><div class="ctl"><label for="cDip">断層の傾斜角</label><select id="cDip"><option value="">ランダム（既定）</option><option>10</option><option>20</option><option>30</option><option>45</option><option>60</option><option>75</option><option>90</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cRup">破壊の進み方</label><select id="cRup"><option value="">ランダム（既定）</option><option value="bi">両側へ（震源が中央）</option><option value="fw">一方向（断層の向きへ）</option><option value="bw">一方向（逆向きへ）</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cBias">揺れの強さ補正</label><input id="cBias" type="range" min="-1" max="1" step="0.1"><output id="cBiaso"></output></div></div>
           <div class="opt"><div class="ctl"><label for="cArc">異常震域</label><select id="cArc"><option value="1">考慮する</option><option value="0">考慮しない</option></select></div></div>
+          <div class="opt"><div class="ctl"><label for="cSig">揺れのばらつき</label><select id="cSig"><option value="0">なし（平均値）</option><option value="0.45">標準（震度±0.45程度）</option><option value="0.7">大きい（震度±0.7程度）</option></select></div></div>
           <div class="btns"><button id="cSeed">ばらつきの分布を変える</button><button id="cSeedRs" class="rsOne" data-id="cSeed" hidden>↺ 既定の分布に戻す</button></div>
         </div></details>
 
-        <details class="grp"><summary>緊急地震速報<em class="chgN"></em><small>観測網・発表の基準</small></summary><div class="grpb">
+        <details class="grp"><summary>緊急地震速報<em class="chgN"></em><small>発表・観測網</small></summary><div class="grpb">
+          <div class="opt"><div class="ctl"><label for="cPast">過去の地震の発表（津波も）</label><select id="cPast"><option value="now">今の仕組みで発表</option><option value="then">当時の発表を再生</option></select></div></div>
           <div class="opt"><div class="ctl"><span>使う観測網</span><div class="nets" id="cNets"></div></div></div>
           <div class="opt"><div class="ctl"><label for="cDelay">第1報までの解析</label><input id="cDelay" type="range" min="1" max="8" step="0.5"><output id="cDelayo"></output></div></div>
           <div class="opt"><div class="ctl"><label for="cDlySea">沖合の地震の第1報</label><select id="cDlySea"><option value="sea">陸より遅い（実際に近い）</option><option value="same">陸と同じ</option></select></div></div>
@@ -3056,13 +3118,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           <div class="opt"><div class="ctl"><label for="cArea">警報の対象地域</label><select id="cArea"><option value="3.5">予測震度 4以上の地域</option><option value="4.5">予測震度 5弱以上の地域</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cWarnT">続報の期限</label><input id="cWarnT" type="range" min="0" max="500" step="5"><output id="cWarnTo"></output></div></div>
           <div class="opt"><div class="ctl"><label for="cDeep">深さ150km超</label><select id="cDeep"><option value="1">震源・Mからは警報しない</option><option value="0">区別しない</option></select></div></div>
+          <div class="opt"><div class="ctl"><label for="cMis">2つの地震の誤認</label><select id="cMis"><option value="off">起こさない</option><option value="rare">まれに起こす（約3%）</option><option value="some">ときどき起こす（約20%）</option><option value="always">条件が合えば必ず</option></select></div></div>
           <div class="opt"><div class="btns"><button id="cFake">誤報と取消報を試す</button></div></div>
         </div></details>
 
-        <details class="grp"><summary>表示<em class="chgN"></em><small>地図・P波S波の円</small></summary><div class="grpb">
+        <details class="grp"><summary>表示<em class="chgN"></em><small>地図・円・Mの表記</small></summary><div class="grpb">
           <div class="opt"><div class="ctl"><label for="cZoom">警報時の地図</label><select id="cZoom"><option value="1">対象地域へ自動ズーム</option><option value="0">動かさない</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cWave">P波・S波の円</label><select id="cWave"><option value="1">表示</option><option value="0">非表示</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cWaveKeep">円の消し方</label><select id="cWaveKeep"><option value="0">揺れの範囲を超えたら消す</option><option value="1">表示し続ける</option></select></div></div>
+          <div class="opt"><div class="ctl"><label for="cMag">マグニチュードの表記</label><select id="cMag"><option value="std">速報は気象庁M・最終値はMw</option><option value="mj">すべて気象庁マグニチュード（M）</option><option value="mw">すべてモーメントマグニチュード（Mw）</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cExtra">終了を遅らせる</label><input id="cExtra" type="range" min="0" max="600" step="30"><output id="cExtrao"></output></div></div>
         </div></details>
       </div>
@@ -4214,7 +4278,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 公表されている断層の小断層ごとの値。津波の波の広がり・第1波の到達と向きの計算（sweKick）だけに使う。海岸の高さは ASP_DB の t のまま。
      1つの小断層の形：[秒, 経度, 緯度, 上端の深さ km, 長さ km, 幅 km, 走向, 傾斜, すべり角, すべり m]。経度・緯度は上端の、走向の始まりの側の角。秒は地震の始まりからすべるまで（30秒刻み）
      2011年：Satake, Fujii, Harada & Namegaya (2013, BSSA) の表2。津波の波形から求めた値で、1行＝[列（海溝の側から0〜4）, 経度, 緯度, すべり始めの秒, 30秒ごとのすべり m ×5]。
-     2003年：Tanioka, Hirata, Hino & Kanazawa (2004, EPS) の表。40km四方・走向230度 */
+     2003年：Tanioka, Hirata, Hino & Kanazawa (2004, EPS) の表。40km四方・走向230度。1923年は FLT_1923 の説明 */
   const FLT_2011 = [
     [0, 144.35, 40.198, 107, 0, 0, 2.77, 6.57, 1.36],
     [1, 144.06599, 40.24809, 103, 0, 0, 0, 0, 0.84],
@@ -4274,17 +4338,59 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     [144.3833, 41.8833, 25, 20, 109, 1.2],
     [145.3833, 42.0833, 14, 16, 109, 0.3]
   ].map(r => [0, r[0], r[1], r[2], 40, 40, 230, r[3], r[4], r[5]]);
+  /* 1923年関東地震：行谷・佐竹・宍倉 (2011) の小断層（港湾空港技術研究所報告63-1 表A.1.8 による。すべりが0・不明の3つは除く）。
+     1行＝[経度, 緯度, 上端の深さ, 長さ, 幅, 走向, 傾斜, すべり角, すべり m]。経度・緯度の基準の角は表に書かれていないので、隣どうしのつながりから上端の走向の始まりの側とした */
+  const FLT_1923 = [
+    [139.523, 35.623, 18, 15, 15, 320, 30, 155, 5.8],
+    [139.401, 35.539, 14.1, 15, 15, 320, 15, 155, 3.3],
+    [139.279, 35.455, 10, 15, 15, 320, 16, 155, 2],
+    [139.164, 35.377, 3.7, 15, 15, 320, 25, 155, 5],
+    [139.041, 35.293, 0, 15, 15, 320, 14, 155, 4.5],
+    [139.629, 35.519, 18, 15, 15, 320, 30, 155, 5],
+    [139.507, 35.435, 14.1, 15, 15, 320, 15, 155, 4.1],
+    [139.385, 35.352, 10, 15, 15, 320, 16, 155, 5.1],
+    [139.27, 35.273, 3.7, 15, 15, 320, 25, 155, 8.7],
+    [139.147, 35.189, 0, 15, 15, 320, 14, 155, 8.1],
+    [139.735, 35.416, 18, 15, 15, 320, 30, 155, 4.1],
+    [139.613, 35.332, 14.1, 15, 15, 320, 15, 155, 4.8],
+    [139.491, 35.249, 10, 15, 15, 320, 16, 155, 5],
+    [139.377, 35.17, 3.7, 15, 15, 320, 25, 155, 4.8],
+    [139.254, 35.086, 0, 15, 15, 320, 14, 155, 2.3],
+    [139.843, 35.313, 17.3, 15, 15, 320, 15, 155, 5],
+    [139.719, 35.229, 14.1, 15, 15, 320, 12, 155, 6.6],
+    [139.597, 35.145, 10, 15, 15, 320, 16, 155, 4.9],
+    [139.479, 35.064, 4.9, 15, 15, 320, 20, 155, 2.1],
+    [139.354, 34.978, 2.3, 15, 15, 320, 10, 155, 0.5],
+    [139.946, 35.208, 18.5, 15, 15, 320, 6, 155, 3],
+    [139.824, 35.125, 14.4, 15, 15, 320, 16, 155, 5.3],
+    [139.703, 35.042, 10, 15, 15, 320, 17, 155, 3.4],
+    [139.581, 34.958, 6.4, 15, 15, 320, 14, 155, 0.4],
+    [140.009, 35.135, 20.7, 10, 15, 320, 6, 155, 1.3],
+    [139.894, 35.055, 14.6, 10, 15, 320, 24, 155, 2.9],
+    [139.774, 34.973, 10, 10, 15, 320, 18, 155, 2.5],
+    [140.019, 34.993, 13.2, 15, 15, 270, 29, 105, 2.7],
+    [140.183, 35.117, 21.3, 15, 15, 270, 6, 105, 0.7],
+    [140.183, 34.995, 15, 15, 15, 270, 25, 105, 1.5],
+    [140.348, 35.13, 19.3, 15, 15, 270, 6, 105, 0.1],
+    [140.183, 34.874, 1.3, 45, 18, 270, 45, 105, 2.1]
+  ].map(r => [0, ...r]);
   /* 研究で推定された位置。m＝[経度, 緯度, M]（プリセット・シナリオの地震に一致するもの。0.02度以内）。
      各アスペリティ＝[経度, 緯度, 走向方向の長さ km, 傾斜方向の幅 km, すべりの倍率, 深さ km（無ければ断層面の上に投影）] */
   const ASP_NANKAI_S = [
-    /* 南海トラフ巨大地震の強震動生成域（中央防災会議 2012「南海トラフの巨大地震モデル検討会」強震断層モデル 基本ケース）。図から読み取った近似値 */
-    [138.45, 34.75, 35, 35, 2],
-    [137.55, 34.45, 40, 40, 2],
-    [136.55, 33.95, 40, 40, 2],
-    [135.55, 33.6, 40, 40, 2],
-    [134.45, 33.25, 40, 40, 2],
-    [133.35, 32.95, 40, 40, 2],
-    [132.15, 32.35, 40, 40, 2]
+    /* 南海トラフ巨大地震の強震動生成域12個（内閣府 2012「南海トラフの巨大地震モデル検討会」第二次報告 強震断層モデル編 図3.3 基本ケース）。
+       図の緯度・経度の線に合わせて緑の範囲の中心を読み取った近似値（誤差は約5km） */
+    [138.43, 35.21, 15, 15, 2],
+    [138.23, 34.91, 16, 15, 2],
+    [137.87, 34.45, 30, 30, 2],
+    [137.15, 34.45, 30, 28, 2],
+    [136.83, 33.96, 30, 30, 2],
+    [136.38, 33.74, 30, 30, 2],
+    [135.69, 33.21, 30, 30, 2],
+    [134.91, 33.49, 35, 62, 2],
+    [133.91, 33.2, 42, 42, 2],
+    [133.26, 32.87, 42, 40, 2],
+    [132.26, 32.46, 42, 28, 2],
+    [131.95, 31.89, 40, 25, 2]
   ];
   const ASP_DB = [
     {
@@ -4319,7 +4425,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       ]
     },
     {
-      /* 南海トラフ 半割れの東側（想定）：揺れは同じ基本ケースのうち断層にかかるもの、津波はケース① */
+      /* 南海トラフ 東側→西側の東側（想定）：揺れは同じ基本ケースのうち断層にかかるもの、津波はケース① */
       m: [[137.4, 34.0, 8.4]],
       s: ASP_NANKAI_S,
       t: [
@@ -4328,7 +4434,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       ]
     },
     {
-      /* 南海トラフ 半割れの西側（想定）：津波は内閣府のケース④（四国沖に大すべり域＋超大すべり域） */
+      /* 南海トラフ 東側→西側の西側（想定）：津波は内閣府のケース④（四国沖に大すべり域＋超大すべり域） */
       m: [[134.8, 33.0, 8.5]],
       s: ASP_NANKAI_S,
       t: [
@@ -4379,7 +4485,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       t: null
     },
     {
-      /* 首都直下 M7.3（想定）：中央防災会議（2013）の都心南部直下地震の強震断層モデルは強震動生成域を震源の近くに置く。1つ */
+      /* 首都直下 M7.3（想定）：内閣府（2025）の都心南部直下地震の強震動生成域は1つ、150km²（表4.5） */
+      m: [[139.72, 35.59, 7.3]],
+      s: [[139.715, 35.595, 12, 12, 2]],
+      t: null
+    },
+    {
+      /* 首都直下の前の値（Version 353 まで。古い共有リンク用） */
       m: [[139.85, 35.68, 7.3]],
       s: [[139.85, 35.68, 18, 14, 2]],
       t: null
@@ -4389,12 +4501,75 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       m: [[140.68, 27.86, 8.1]],
       s: [[140.68, 27.86, 25, 25, 2]],
       t: null
+    },
+    {
+      /* 日本海溝の巨大地震（想定）。内閣府の検討会 最終報告（2022年）の図から読み取った近似値（図の海岸線に地図を重ねて緯度経度に直した。誤差は約5km）。
+         揺れ：図7-2の強震動生成域3つ（表7-1の面積 2747・2687・2079km²、青森県の沖・岩手県北部の沖・岩手県南部の沖）。
+         津波：図4-23。震源域の全体に約10m、岩手県沖の大すべり域 約20m・海溝の近くの超大すべり域 約40m、三陸沖北部（日高沖の南）の大すべり 最大40m台。倍率は断層の平均に対する比 */
+      m: [[142.83, 39.54, 9.1]],
+      s: [
+        [142.23, 40.96, 60, 46, 2],
+        [142.83, 39.98, 60, 45, 2],
+        [142.33, 39.06, 46, 46, 2]
+      ],
+      t: [
+        [143.2, 40.4, 350, 220, 1],
+        [143.9, 39.3, 110, 95, 1.6],
+        [144.25, 39.25, 110, 40, 3],
+        [142.6, 41.45, 115, 115, 2.5]
+      ]
+    },
+    {
+      /* 千島海溝の巨大地震（想定）。同じ報告の図7-2の強震動生成域9つ（表7-2の面積）と、図4-14のすべり（十勝沖・根室沖の海溝の近くで最大78m、その周り40〜60m、外側 約20m） */
+      m: [[144.08, 41.78, 9.3]],
+      s: [
+        [143.38, 41.96, 30, 28, 2],
+        [144.05, 42.1, 46, 40, 2],
+        [144.2, 42.57, 38, 28, 2],
+        [144.95, 42.8, 42, 29, 2],
+        [145.76, 42.73, 50, 43, 2],
+        [146.43, 43.27, 38, 26, 2],
+        [147.0, 43.54, 38, 26, 2],
+        [147.95, 43.88, 57, 40, 2],
+        [149.5, 44.62, 60, 40, 2]
+      ],
+      t: [
+        [145.5, 42.2, 360, 190, 0.9],
+        [145.6, 41.95, 220, 130, 1.6],
+        [145.4, 41.6, 130, 60, 2.4]
+      ]
+    },
+    {
+      /* 1995年兵庫県南部地震：Kamae & Irikura (1998, BSSA) の3つのアスペリティ（明石海峡の下の震源の近く、淡路島の野島断層の下、神戸の下）。
+         位置は断層の線の上に置いた推定、大きさは合わせて断層の約22%（強震動予測レシピ）とした推定。海の下で動いた分は小さく、津波にも同じもの */
+      m: [[135.03, 34.6, 7.3]],
+      s: [
+        [134.95, 34.54, 10, 8, 2, 7],
+        [135.05, 34.61, 8, 8, 2, 14],
+        [135.2, 34.71, 10, 8, 2, 8]
+      ],
+      t: null
+    },
+    {
+      /* 1923年関東地震：行谷ほか (2011) の小断層のすべり（下の FLT_1923）で大きくすべった、小田原・大磯の下（最大8.7m）と三浦半島の下（最大6.6m）の2か所。
+         Kobayashi & Koketsu (2005, EPS) もアスペリティを2つとする。揺れにも同じ所を使う */
+      m: [[139.13, 35.33, 7.9]],
+      s: [
+        [139.21, 35.32, 30, 28, 2],
+        [139.77, 35.23, 35, 30, 2]
+      ],
+      t: [
+        [139.5, 35.28, 75, 55, 1.4],
+        [139.21, 35.32, 30, 30, 3.1],
+        [139.77, 35.23, 35, 30, 2]
+      ]
     }
   ];
   /* 公表されている断層の値がある過去の地震（位置と規模の照合は aspDb と同じ） */
   const FLT_DB = [
     [142.86, 38.1, 9.0, FLT_2011],
-    [144.08, 41.78, 8.0, FLT_2003]
+    [144.08, 41.78, 8.0, FLT_2003],
+    [139.13, 35.33, 7.9, FLT_1923]
   ];
   function fltDb(q) {
     for (const k of FLT_DB) if (Math.abs(k[0] - q.lon) <= 0.02 && Math.abs(k[1] - q.lat) <= 0.02 && Math.abs(k[2] - q.M) < 0.05) return k[3];
@@ -4458,7 +4633,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           u = x * uy - y * ux,
           w = a[5] != null && F.sd > 0.05 ? (a[5] - q.depth) / F.sd : F.cd > 0.05 ? u / F.cd : 0;
         const r = { s0: Math.max(F.s0, s - a[2] / 2), s1: Math.min(F.s1, s + a[2] / 2), w0: Math.max(F.w0, w - a[3] / 2), w1: Math.min(F.w1, w + a[3] / 2), d: a[4] };
-        /* 断層の外にほとんど出る（重なりが元の3割未満）ものは使わない（半割れの地震など） */
+        /* 断層の外にほとんど出る（重なりが元の3割未満）ものは使わない（南海トラフの東側だけ・西側だけの地震など） */
         if (r.s1 > r.s0 && r.w1 > r.w0 && (r.s1 - r.s0) * (r.w1 - r.w0) >= 0.3 * a[2] * Math.min(a[3], W)) out.push(r);
       }
       if (out.length) return out;
@@ -4691,6 +4866,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     style: 'nhk',
     mag: 'std' /* マグニチュードの表記 */,
     zoom: true,
+    iv: true /* 「EEW｜震度｜津波」の画面を、新しい発表に合わせて自動で切り替える（Version 351） */,
     waves: true,
     wavesKeep: false,
     sigma: 0.45 /* 観測点ごとのばらつき（観測−計算の標準偏差、9地震で0.41〜0.52）に合わせて0.3→0.45 */,
@@ -4754,14 +4930,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* ---------- state ---------- */
   /* 地震の一覧。P は編集中（選択中）の地震。dt は最初の地震からの発生のずれ（秒） */
   let P = {
-    lon: 139.85,
-    lat: 35.68,
-    depth: 30,
+    lon: 139.72,
+    lat: 35.59,
+    depth: 34,
     M: 7.3,
-    strike: 45,
-    type: 'crustal',
-    dip: null,
+    mw: 7.3,
+    strike: 0,
+    type: 'intra',
+    dip: 90,
     rup: 'bi',
+    len: 28,
+    fwr: 0.5,
     dt: 0,
     pre: 1 /* 最初の地震はプリセット「首都直下 M7.3」と同じ */
   };
@@ -6123,7 +6302,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     warnVer++;
     dirty = true;
   }
-  function buildPrefMask(p, set, sig) {
+  function* buildPrefMaskG(p, set, sig) {
     const L = prefCellList.get(p) || [];
     let c0 = 1e9,
       c1 = -1,
@@ -6157,6 +6336,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       a[r * w + c] = set.has(cellArea[i]) ? 2 : 1;
     }
     for (let it = 0; it < 3; it++) {
+      if (jobLate()) yield;
       const b = a.slice();
       for (let r = 0; r < h; r++)
         for (let c = 0; c < w; c++) {
@@ -6190,6 +6370,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       fx[X] = w > 1 ? sx - ix[X] : 0;
     }
     for (let Y = 0; Y < H4; Y++) {
+      if ((Y & 63) === 0 && jobLate()) yield;
       const sy = Math.min(h - 1, Math.max(0, (Y + 0.5) / S - 0.5)),
         r0 = h > 1 ? Math.max(0, Math.min(h - 2, Math.floor(sy))) : 0,
         v = h > 1 ? sy - r0 : 0,
@@ -6235,7 +6416,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       let mk = warnMk.get(key);
       if (mk === undefined) {
         if (jobLate()) yield;
-        mk = buildPrefMask(p, new Set(list), sig) || null;
+        mk = (yield* buildPrefMaskG(p, new Set(list), sig)) || null;
         if (warnMk.size > 80) warnMk.clear();
         warnMk.set(key, mk);
       }
@@ -7852,8 +8033,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return epiName(lon, lat);
   }
   function fmtLL(lon, lat) {
-    const w = lon > 180;
-    return (lat < 0 ? '南緯' : '北緯') + Math.abs(lat).toFixed(1) + '度　' + (w ? '西経' : '東経') + (w ? 360 - lon : lon).toFixed(1) + '度';
+    const x = ((((lon + 180) % 360) + 360) % 360) - 180;
+    return (lat < 0 ? '南緯' : '北緯') + Math.abs(lat).toFixed(1) + '度　' + (x < 0 && x > -180 ? '西経' : '東経') + Math.abs(x).toFixed(1) + '度';
   }
 
   /* ---------- UI ---------- */
@@ -7862,26 +8043,37 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     sI = $('s'),
     tyI = $('ty');
   function syncUI() {
-    $('mo').textContent = 'M' + P.M.toFixed(1);
-    $('do').textContent = P.depth === 0 ? 'ごく浅い' : P.depth + 'km';
-    $('so').textContent = P.strike + '°';
+    for (const [id, lb, tx] of [['mo', '規模', 'M' + P.M.toFixed(1)], ['do', '深さ', P.depth === 0 ? 'ごく浅い' : P.depth + 'km'], ['so', '断層の向き', P.strike + '°'], ['qdto', '発生のずれ', dtTx(P.dt)]]) numTx(id, lb, tx);
     syncWarnT();
-    $('epi').innerHTML =
-      (EQS.length > 1 ? '<b style="color:var(--warn)">' + QNUM[selQ] + '</b> ' : '') +
-      '震源：<b>' +
-      epiName(P.lon, P.lat) +
-      '</b>　' +
-      fmtLL(P.lon, P.lat);
+    $('epi').innerHTML = '<b>' + (EQS.length > 1 ? '<i>' + QNUM[selQ] + '</i> ' : '') + epiName(P.lon, P.lat) + '</b>　<span>' + fmtLL(P.lon, P.lat) + '</span>';
     mI.value = P.M;
     dI.value = P.depth;
     sI.value = P.strike;
     tyI.value = P.type;
     $('qdt').value = qdtT2P(P.dt || 0);
-    $('qdto').textContent = fmtDt(P.dt || 0);
+    [mI, dI, sI, $('qdt')].forEach(rgFill);
+    qMsg('');
     renderQList();
   }
+  /* つまみの左側の色（どこまで動かしたか） */
+  const rgFill = e => e.style.setProperty('--p', ((e.value - e.min) / (e.max - e.min)).toFixed(4));
+  function numTx(id, lb, tx) {
+    const b = $(id);
+    if (b.textContent === tx) return;
+    /* 「ごく浅い」と4桁の秒は小さくして、1行に収める */
+    b.classList.toggle('lg', tx.length > 5 || tx === 'ごく浅い');
+    b.innerHTML = tx.replace('秒後', '<small>秒後</small>');
+    b.setAttribute('aria-label', lb + ' ' + tx + '。押すと数値を入力');
+  }
+  /* 一覧と「発生のずれ」に出す文字。ずれの無い地震は「最初」 */
+  const dtTx = d => (d ? fmtDt(d) : '最初');
+  /* 地震を足せない・ずれを合わせた、の知らせ（欄の中。次に何か変えると消える） */
+  function qMsg(tx) {
+    $('qMsg').textContent = tx;
+    $('qMsg').hidden = !tx;
+  }
   /* 同時発生の制限：どの30秒間にも地震は4つまで（5つ目以降は直前の4つ目から30秒以上ずらす） */
-  const fmtDt = d => (d >= 60 ? Math.floor(d / 60) + '分' + (d % 60 ? d % 60 + '秒' : '') : d + '秒') + '後';
+  const fmtDt = d => d + '秒後';
   /* Version 333：発生のずれのスライダーの目盛り。0〜4200秒を等間隔にすると1画素が約20秒になり、30秒ちょうどに合わせにくかった。
      位置 0〜1000 のうち、0〜400＝0〜2分（1秒ごと）、400〜700＝2〜10分（5秒ごと）、700〜1000＝10〜70分（30秒ごと）にする */
   const QDT_K = [[0, 0, 1], [400, 120, 5], [700, 600, 30], [1000, DTMAX, 0]];
@@ -7926,37 +8118,74 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     return list;
   }
+  /* 一覧 list の最後の地震の30秒後から、地震の組 add（ずれは組の最初から）を足した形。1つのときは、ずれの上限で止める。
+     8つ・ずれの上限・30秒間に4つまで、のどれかを破るなら null */
+  function qFit(list, add) {
+    if (list.length + add.length > QMAX) return null;
+    const last = Math.max(0, ...list.map(q => q.dt || 0)) + RATE_T,
+      at = add.length > 1 ? last : Math.min(DTMAX, last),
+      out = add.map(q => Object.assign({}, q, { dt: at + (q.dt || 0) }));
+    return out.every(q => q.dt <= DTMAX) && rateOK([...list, ...out]) ? out : null;
+  }
+  /* 地震を足して、足した最初の地震を選ぶ。足せなければ false */
+  function qPush(add) {
+    const L = qFit(EQS, add);
+    if (!L) return false;
+    if (sim) reset();
+    selQ = EQS.length;
+    L.forEach(q => EQS.push(q));
+    P = EQS[selQ];
+    syncCfgUI();
+    preview();
+    return true;
+  }
+  function qPick(k) {
+    if ((sim && sim.running) || !EQS[k]) return;
+    if (sim) reset();
+    selQ = k;
+    P = EQS[k];
+    syncCfgUI();
+    syncUI();
+    dirty = true;
+  }
+  /* ①②… の並び。つまみを動かすたびに呼ばれるので、ボタンは作り直さず、変わった文字だけ書く */
   function renderQList() {
-    const L = $('qlist');
-    L.innerHTML = '';
-    $('multiSum').textContent = EQS.length + 'つ';
-    if (EQS.length > 1) $('multiGrp').open = true;
-    EQS.forEach((q, k) => {
-      const b = document.createElement('button');
-      b.setAttribute('aria-pressed', k === selQ);
-      b.innerHTML =
-        '<b>' + QNUM[k] + '</b><span></span><small>' + (q.dt ? fmtDt(q.dt) : '最初') + '</small>';
-      b.querySelector('span').textContent =
-        'M' + q.M.toFixed(1) + '　' + epiName(q.lon, q.lat) + '　深さ' + q.depth + 'km';
-      b.onclick = () => {
-        if (sim && sim.running) return;
-        if (sim) reset();
-        selQ = k;
-        P = EQS[k];
-        syncCfgUI();
-        syncUI();
-        dirty = true;
-      };
+    const L = $('qlist'),
+      many = EQS.length > 1,
+      run = !!(sim && sim.running),
+      full = EQS.length >= QMAX;
+    while (L.children.length > EQS.length) L.lastChild.remove();
+    while (L.children.length < EQS.length) {
+      const b = document.createElement('button'),
+        k = L.children.length;
+      b.type = 'button';
+      b.innerHTML = '<span><b>' + QNUM[k] + '</b><span></span></span><small></small>';
+      b.onclick = () => qPick(k);
       L.appendChild(b);
+    }
+    EQS.forEach((q, k) => {
+      const b = L.children[k],
+        m = 'M' + q.M.toFixed(1),
+        d = dtTx(q.dt),
+        a = QNUM[k] + ' ' + m + '、' + epiName(q.lon, q.lat) + '、' + d;
+      b.setAttribute('aria-pressed', k === selQ);
+      if (b.getAttribute('aria-label') === a) return;
+      b.setAttribute('aria-label', a);
+      b.querySelector('span span').textContent = m;
+      b.querySelector('small').textContent = d;
     });
-    const run = !!(sim && sim.running);
-    $('qAdd').disabled = EQS.length >= QMAX || run;
-    $('qDel').disabled = EQS.length <= 1 || run;
-    $('qdt').disabled = run;
+    L.hidden = $('qDel').hidden = $('qdtRow').hidden = !many;
+    $('srcHd').classList.toggle('many', many);
+    $('qAdd').textContent = many ? '＋ 追加' : '＋ 地震を追加';
+    $('qAdd').hidden = full;
+    $('qFull').hidden = !full;
+    $('qAdd').disabled = full || run;
+    $('qDel').disabled = $('qdt').disabled = run;
+    pastNote();
     lockRun();
   }
   /* 地震発生中は、実行中のシミュレーションに反映されない設定（震源・計算・速報の設定）を動かせないようにする。表示の設定は変更可 */
-  const RUN_LOCK = ['m', 'd', 's', 'ty', 'cDip', 'cRup', 'cSig', 'cBias', 'cArc', 'cDelay', 'cDlySea', 'cGrow', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cWarnT', 'cDeep', 'cMis', 'cMag', 'cTsu', 'cPast', 'cExtra', 'cSeed', 'cSeedRs', 'cPreset'];
+  const RUN_LOCK = ['m', 'd', 's', 'ty', 'mo', 'do', 'so', 'qdto', 'cDip', 'cRup', 'cSig', 'cBias', 'cArc', 'cDelay', 'cDlySea', 'cGrow', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cWarnT', 'cDeep', 'cMis', 'cMag', 'cTsu', 'cPast', 'cExtra', 'cSeed', 'cSeedRs', 'cPreset'];
   function lockRun() {
     const run = !!(sim && sim.running),
       tip = run ? '地震発生中は変更できません' : '';
@@ -7967,6 +8196,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       else if (el.title === '地震発生中は変更できません') el.removeAttribute('title');
     };
     RUN_LOCK.forEach(id => set($(id), run));
+    for (const b of $('qlist').children) set(b, run);
     document.querySelectorAll('#cNets button').forEach(b => set(b, run));
     /* 項目ごとの「既定に戻す」も、地震発生中に変更できない項目は押せなくする */
     document.querySelectorAll('#p-adv .rsRow .rsOne').forEach(b => set(b, run && (RUN_LOCK.includes(b.dataset.id) || b.dataset.id === 'cNets')));
@@ -7985,7 +8215,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   $('qAdd').onclick = () => {
     if ((sim && sim.running) || EQS.length >= QMAX) return;
-    if (sim) reset();
     const q = Object.assign({}, P, {
       obs: undefined,
       mw: null,
@@ -7998,33 +8227,31 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       lon: +(P.lon + 0.6).toFixed(2),
       lat: +(P.lat - 0.3).toFixed(2),
       M: Math.max(2, +(P.M - 0.8).toFixed(1)),
-      dt: Math.min(DTMAX, Math.max(...EQS.map(e => e.dt || 0)) + RATE_T)
+      dt: 0
     });
     /* 最後の地震が時間のずれの上限にあると、同じ時刻に5つ以上できて、ずれのスライダーが動かせなくなっていた */
-    if (!rateOK([...EQS, q])) {
-      $('qdto').textContent = fmtDt(P.dt || 0) + '（30秒間に地震は4つまで）';
-      return;
-    }
-    EQS.push(q);
-    selQ = EQS.length - 1;
-    P = q;
-    syncCfgUI();
-    preview();
+    if (!qPush([q])) qMsg(QFULL);
   };
+  const QFULL = '30秒の間に起こせる地震は4つまでなので、追加できません。ほかの地震のずれを変えてください。';
   $('qDel').onclick = () => {
     if ((sim && sim.running) || EQS.length <= 1) return;
     if (sim) reset();
     EQS.splice(selQ, 1);
+    /* 最初の地震を消したら、残りの最初の地震を「最初」に（間隔はそのまま） */
+    const d0 = Math.min(...EQS.map(q => q.dt || 0));
+    if (d0) EQS.forEach(q => (q.dt -= d0));
     selQ = Math.min(selQ, EQS.length - 1);
     P = EQS[selQ];
     syncCfgUI();
     preview();
+    if (EQS.length < 2) $('qAdd').focus({ preventScroll: true });
   };
-  $('qdt').oninput = () => {
+  $('qdt').oninput = () => setDt(qdtP2T(+$('qdt').value), true);
+  /* 発生のずれを want 秒に。sld＝つまみから（つまみの位置は、合わせたとき以外は指のまま） */
+  function setDt(want, sld) {
     if (sim && sim.running) return;
     if (sim) reset();
-    const old = P.dt || 0,
-      want = qdtP2T(+$('qdt').value);
+    const old = P.dt || 0;
     P.dt = want;
     let lim = false;
     if (!rateOK(EQS)) {
@@ -8032,11 +8259,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       lim = true;
     }
     /* つまみは合わせた秒数の位置へ（目盛りの粗い所では、合わせた秒数の近くの位置） */
-    if (lim) $('qdt').value = qdtT2P(P.dt);
+    if (lim || !sld) $('qdt').value = qdtT2P(P.dt);
     if (P.dt !== old) preview();
-    /* preview が表示を書き直すので、注記はその後に付ける */
-    $('qdto').textContent = fmtDt(P.dt) + (lim ? '（30秒間に4つまで）' : '');
-  };
+    rgFill($('qdt'));
+    numTx('qdto', '発生のずれ', dtTx(P.dt));
+    /* preview が知らせを消すので、その後に出す */
+    qMsg(lim ? '30秒の間に起こせる地震は4つまでなので、近い秒数に合わせました。' : '');
+  }
   let previewTimer = 0;
   /* 「おすすめの体験」を出している間だけ、起動時の地震の内容（JSON）。空なら見ない */
   let qkSig = '';
@@ -8067,33 +8296,245 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     dirty = true;
   }
-  mI.oninput = () => {
+  const setM = v => {
     if (sim && sim.running) return syncUI();
     /* 終わった地震（結果を表示中）を書き換えず、新しい予想にする（震源を変える所は、どれも同じ） */
     if (sim) reset();
-    P.M = +mI.value;
+    P.M = v;
     /* 規模を変えたら、実際の地震の断層の長さ・破壊の向きの指定は外す */
     P.len = P.fwr = null;
     unPre(P);
     P.mw = null; /* 実際の地震のMwも外す */
     preview();
   };
-  dI.oninput = () => {
+  mI.oninput = () => setM(+mI.value);
+  const setD = v => {
     if (sim && sim.running) return syncUI();
     /* 終わった地震（結果を表示中）を書き換えず、新しい予想にする */
     if (sim) reset();
-    P.depth = +dI.value;
+    P.depth = v;
     unPre(P);
     preview();
   };
-  sI.oninput = () => {
+  dI.oninput = () => setD(+dI.value);
+  const setS = v => {
     if (sim && sim.running) return syncUI();
     /* 終わった地震（結果を表示中）を書き換えず、新しい予想にする */
     if (sim) reset();
-    P.strike = +sI.value;
+    P.strike = v;
     unPre(P);
     preview();
   };
+  sI.oninput = () => setS(+sI.value);
+  /* ===== 数値の直接入力（Version 348）。数字を押すとその場が入力欄になり、Enter・ほかの所を押すと決まる。Esc でやめる =====
+     つまみより細かい値（深さ1km・ずれ1秒ごと）も入る。範囲の外は端の値にして知らせる。
+     スマホ（指で操作する画面）では、その場の欄がキーボードに隠れるので、キーボードのすぐ上の帯に出す（Version 350） */
+  const NUM = {
+    mo: { get: () => P.M.toFixed(1), set: setM, lo: 2, hi: 10, dg: 1, pre: 'M', un: '', lb: '規模' },
+    do: { get: () => P.depth, set: setD, lo: 0, hi: 700, dg: 0, pre: '', un: 'km', lb: '深さ' },
+    qdto: { get: () => P.dt || 0, set: v => setDt(v), lo: 0, hi: DTMAX, dg: 0, pre: '', un: '秒後', lb: '発生のずれ' },
+    so: { get: () => P.strike, set: setS, lo: 0, hi: 359, dg: 0, pre: '', un: '°', lb: '断層の向き' }
+  };
+  /* 入力の文字を値に：{v, cut：範囲の外だったか}。数字が無ければ null。全角・単位つき（M6.5、1分30秒、30秒後）も読む */
+  function numIn(tx, o) {
+    const t = String(tx).normalize('NFKC').replace(/[\s,]/g, '').replace(/[−ー–]/g, '-'),
+      ms = o.un === '秒後' && t.match(/^(\d+(?:\.\d+)?)分(?:(\d+(?:\.\d+)?)秒?)?後?$/),
+      m = t.match(/^M?w?(-?(?:\d+\.?\d*|\.\d+))(?:km|秒後?|°|度)?$/i);
+    if (!ms && !m) return null;
+    const r = ms ? +ms[1] * 60 + +(ms[2] || 0) : +m[1],
+      k = 10 ** o.dg,
+      v = Math.round(Math.min(o.hi, Math.max(o.lo, r)) * k) / k;
+    return { v, cut: Math.round(r * k) / k !== v };
+  }
+  /* −＋：打ちかけの値（読めなければ cur）から1つ動かす。範囲の外へは出ない */
+  function numStep(tx, o, cur, d) {
+    const r = numIn(tx, o),
+      k = 10 ** o.dg;
+    return Math.min(o.hi, Math.max(o.lo, Math.round((r ? r.v : +cur) * k + d) / k)).toFixed(o.dg);
+  }
+  let numEd = null;
+  /* 帯を出している間の画面。キーボードで画面ごと縮む端末と、上に重なるだけの端末（visualViewport だけ縮む）があるので、見えている高さ numH で両方を見る。
+     地図の高さは出す前のまま固定する（縮めると描き直しでカクつき、閉じた後に欄の位置もずれるため）。キーボードが閉じて高さが戻ったら解く */
+  const vv = window.visualViewport,
+    numH = () => (vv ? vv.height * vv.scale : innerHeight),
+    numW = () => document.documentElement.clientWidth;
+  let numKb = null;
+  function numKbOn() {
+    if (!numKb) {
+      const h = tv.offsetHeight + 'px';
+      numKb = { w: numW(), h: numH(), low: 0, tm: 0 };
+      tv.style.height = tv.style.maxHeight = h;
+      document.body.classList.add('numin');
+      addEventListener('resize', numFit);
+      if (vv) for (const k of ['resize', 'scroll']) vv.addEventListener(k, numFit);
+    }
+    clearTimeout(numKb.tm);
+    numKb.low = numH();
+    numFit();
+  }
+  function numKbOff() {
+    if (!numKb) return;
+    clearTimeout(numKb.tm);
+    numKb = null;
+    tv.style.height = tv.style.maxHeight = '';
+    document.body.classList.remove('numin');
+    removeEventListener('resize', numFit);
+    if (vv) for (const k of ['resize', 'scroll']) vv.removeEventListener(k, numFit);
+  }
+  function numFit() {
+    const K = numKb,
+      e = numEd && numEd.band ? numEd : null;
+    if (!K) return;
+    const H = numH();
+    /* 向きが変わったら、そこまでの値で決めて元の画面に */
+    if (numW() !== K.w) {
+      if (e) numEnd('out');
+      return numKbOff();
+    }
+    if (!e) return H >= K.h - 40 ? numKbOff() : 0;
+    /* 重なる端末：帯の下端を、見えている範囲の下端に合わせる */
+    const up = vv ? Math.max(0, Math.round(e.box.getBoundingClientRect().bottom + (e.up || 0) - vv.offsetTop - vv.height)) : 0;
+    if (up !== (e.up || 0)) {
+      e.up = up;
+      e.box.style.transform = up ? 'translateY(' + -up + 'px)' : '';
+    }
+    /* 端末の「戻る」でキーボードだけ閉じた（高さが戻ったままになった）ら、ほかの所を押したときと同じに決める */
+    K.low = Math.min(K.low, H);
+    clearTimeout(K.tm);
+    if (H > K.low + 120) K.tm = setTimeout(() => numKb === K && numEd === e && numH() > K.low + 120 && numEnd('out'), 300);
+  }
+  function numEnd(ok) {
+    const e = numEd;
+    if (!e) return;
+    numEd = null;
+    const had = document.activeElement === e.inp,
+      r = ok && e.p === P && !(sim && sim.running) ? numIn(e.inp.value, e.o) : null;
+    e.box.remove();
+    e.b.parentNode.classList.remove('ed', 'on');
+    if (numKb) {
+      clearTimeout(numKb.tm);
+      numKb.tm = setTimeout(numKbOff, 900);
+      numFit();
+    }
+    if (had && ok !== 'out') e.b.focus({ preventScroll: true });
+    /* 変わっていなければ何もしない（終わった地震の結果を消さない・実際の地震の断層の値を外さない） */
+    if (!r || (r.v === +e.o.get() && !r.cut)) return;
+    if (r.v !== +e.o.get()) e.o.set(r.v);
+    if (r.cut && $('qMsg').hidden) qMsg(e.o.lb + 'は' + e.o.pre + e.o.lo + '〜' + e.o.hi + e.o.un.replace('後', '') + 'の間です。' + e.o.pre + r.v + e.o.un.replace('後', '') + 'にしました。');
+  }
+  function numStart(id) {
+    numEnd(true);
+    if (sim && sim.running) return;
+    const o = NUM[id],
+      b = $(id),
+      un = o.un.replace('後', ''),
+      band = matchMedia('(max-width: 999px), (pointer: coarse)').matches,
+      box = document.createElement(band ? 'div' : 'span'),
+      inp = document.createElement('input');
+    box.className = band ? 'nmb' : 'nve';
+    inp.type = 'text';
+    inp.inputMode = o.dg ? 'decimal' : 'numeric';
+    inp.autocomplete = 'off';
+    inp.enterKeyHint = 'done';
+    inp.maxLength = 10;
+    inp.value = o.get();
+    inp.setAttribute('aria-label', o.lb + (o.un ? '（' + (o.un === '秒後' ? '秒' : o.un) + '）' : '（M）'));
+    if (band) {
+      const bt = (tx, lb, f, c) => {
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.textContent = tx;
+          x.className = c || '';
+          if (lb) x.setAttribute('aria-label', lb);
+          x.onclick = f;
+          return x;
+        },
+        mark = () => {
+          const r = numIn(inp.value, o);
+          box.classList.toggle('bad', !!(r && r.cut));
+          /* 単位が数字のすぐ隣に来るように、欄の幅を文字数に合わせる */
+          inp.style.width = Math.max(2, inp.value.length) + 1 + 'ch';
+        },
+        st = d => () => {
+          inp.value = numStep(inp.value, o, o.get(), d);
+          mark();
+          inp.focus({ preventScroll: true });
+          inp.select();
+        },
+        nl = document.createElement('div'),
+        nx = document.createElement('span'),
+        rg = document.createElement('small');
+      nl.className = 'nl';
+      nx.className = 'nx';
+      rg.textContent = o.pre + o.lo + '〜' + o.hi + un;
+      nl.append((EQS.length > 1 ? QNUM[selQ] + ' ' : '') + o.lb, rg);
+      nx.append(o.pre, inp, un);
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', nl.firstChild.data + '（' + rg.textContent + '）');
+      box.append(nl, bt('−', '減らす', st(-1)), nx, bt('＋', '増やす', st(1)), bt('決定', '', () => numEnd(true), 'ok'));
+      inp.addEventListener('input', mark);
+      mark();
+      /* 帯のボタンや余白を押しても、入力欄のフォーカスを外さない（キーボードが閉じないように） */
+      box.addEventListener('mousedown', e => e.target !== inp && e.preventDefault());
+      b.parentNode.classList.add('on');
+      document.body.appendChild(box);
+    } else {
+      box.append(o.pre, inp, un);
+      b.parentNode.classList.add('ed');
+      b.parentNode.appendChild(box);
+    }
+    numEd = { o, b, box, inp, band, p: P };
+    if (band) numKbOn();
+    inp.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      numEnd(e.key === 'Enter');
+    });
+    inp.addEventListener('blur', e => numEd && numEd.inp === inp && !(band && box.contains(e.relatedTarget)) && numEnd('out'));
+    inp.focus({ preventScroll: true });
+    inp.select();
+  }
+  for (const id in NUM) $(id).onclick = () => numStart(id);
+  /* つまみの上から縦に送ったときに値が変わらないように（指を置いた所へつまみが飛ぶため）：
+     指で押したら、横へ動くか、動かずに離すまで値を入れない。送りになったら（pointercancel）元のまま */
+  {
+    let rg = null;
+    const box = document.querySelector('.srcSec'),
+      go = () => {
+        const g = rg;
+        rg = null;
+        if (g && g.hit) g.el.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+    box.addEventListener('pointerdown', e => {
+      rg = e.pointerType === 'touch' && e.target.type === 'range' && !e.target.disabled ? { el: e.target, x: e.clientX, y: e.clientY, hit: false } : null;
+    }, true);
+    box.addEventListener('input', e => {
+      if (!rg || e.target !== rg.el) return;
+      rg.hit = true;
+      e.stopImmediatePropagation();
+    }, true);
+    box.addEventListener('pointermove', e => {
+      if (rg && Math.abs(e.clientX - rg.x) > 5 && Math.abs(e.clientX - rg.x) > Math.abs(e.clientY - rg.y)) go();
+    }, true);
+    box.addEventListener('pointerup', go, true);
+    box.addEventListener('pointercancel', () => {
+      if (!rg) return;
+      rg = null;
+      syncUI();
+    }, true);
+  }
+  /* ほかの所（番号・つまみ・地図・「地震発生」）を押したら、その操作より先に決める（押しても入力欄のフォーカスが外れない端末もあるため） */
+  document.addEventListener('pointerdown', e => {
+    if (!numEd || numEd.box.contains(e.target)) return;
+    /* 帯を出している間に地図を押したら、閉じるだけにする（キーボードを閉じるつもりで押して、震源が動かないように） */
+    if (numEd.band && tv.contains(e.target) && !e.target.closest('button')) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    numEnd('out');
+  }, true);
   tyI.onchange = () => {
     if (sim && sim.running) return syncUI();
     /* 終わった地震（結果を表示中）を書き換えず、新しい予想にする */
@@ -8103,25 +8544,45 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     preview();
   };
   /* mw＝気象庁CMT解のモーメントマグニチュード（実際の地震だけ。無い地震は eqMw の式）。熊本 Mw7.0、能登 Mw7.5、福島県沖2022 Mw7.3、小笠原 Mw7.9、千葉県東方沖2024 Mw5.2 */
-  /* 名前のあとは「想定」か発生した年。東日本大震災・能登・熊本は「複数の地震」にもあるので（本震）を付ける。
+  /* 名前のあとは「想定」か発生した年。東日本大震災・能登・熊本・関東大震災は「複数の地震」にもあるので（本震）を付ける。
      千葉県東方沖は 2024/3/1 05:43（最大震度4）。震源・深さ・M（速報値5.2→5.3）・断層の向きと傾斜（CMT解の緩い方の面。フィリピン海プレートと陸のプレートの境界）は気象庁による */
+  /* 並びは 想定 → 過去の地震（新しい順）。番号で引かず presetQ（名前の始まり）で引く（Version 354）
+     首都直下：内閣府「首都直下地震モデル・被害想定手法検討会」（2025年12月）の都心南部直下地震（フィリピン海プレートの中、Mw7.3）。図表集の表4.5：断層の中心 139.715・35.595、上端の深さ26.8km、
+       長さ28.1km、南北の走向・鉛直の横ずれ。破壊開始点の値は無いので中心を震源とし、深さは断層の上端（この計算の断層の幅は長さの半分）が表の上端に合う34km。経度・緯度は約0.5kmの丸めの中で、
+       ばらつきの分布が国の市区町村別の最大震度（312市区町村）に最も近いもの。津波は、同じ報告で東京湾の中は1m以下とされる
+     南海トラフ：内閣府「南海トラフの巨大地震モデル検討会」第二次報告（2012年8月）強震断層モデル編の図3.3（基本ケース、駿河湾〜日向灘）。長さ・向き・震源の前の割合は、図の断層の範囲
+       （南西の端 約131.9・31.5、北東の端 約138.5・35.3）と、国の市町村別の最大震度（基本ケース、416市町村）に合わせた。Mw9.1 は津波断層モデル
+     能登：気象庁（37°29.7′ 137°16.2′、深さ16km）とCMT解（走向47°・傾斜37°）。「複数の地震」の本震と同じ値
+     十勝沖：気象庁の強震波形のページ（41°46.7′ 144°4.7′、深さ45km。2003年9月の月報の暫定値は42km）
+     日本海溝・千島海溝：内閣府「日本海溝・千島海溝沿いの巨大地震モデル検討会」最終報告（2022年3月）。Mw は 9.1 と 9.3（本文）。
+       日本海溝の震源は破壊開始点1（図4-23から読み取った位置、深さ25km）。千島海溝の震源は破壊開始点1＝2003年十勝沖地震の震源（図4-14）、深さは同じ図のプレートの等深線から約20km。
+       向き・長さは、想定の震源域（図4-14・図4-23）と強震動生成域（図7-2）の並びから。読み取りの幅（±0.02度・±数度）の中で、国の市町村別の最大震度に近いもの。
+     1995年：気象庁（05:46:51.8、34°35.9′ 135°02.1′、深さ16km、M7.3）。Mwはハーバード大学のCMT解（2.5×10^19 N·m）。走向232°・傾斜85°は地震予知連絡会会報54巻「強震記録で見た
+       兵庫県南部地震の震源過程」、長さは余震域の約50km（地震調査委員会 六甲・淡路島断層帯の長期評価）。震源は神戸の側へ約6割（余震域が明石海峡から西宮・宝塚まで約30km）。
+     1923年：気象庁（11:58:31.6、35°19.8′ 139°08.1′、深さ23km、M7.9）。長さ130km・走向290°は Kanamori (1971)、傾斜25°は Matsu'ura ほか (1980)（港湾空港技術研究所報告63-1の一覧）。
+       震源は断層の西の端の近くで、破壊は東南東の房総半島へ進んだ */
   const PRESETS = [
-    ['首都直下地震 想定 M7.3', { lon: 139.85, lat: 35.68, depth: 30, M: 7.3, strike: 45, type: 'crustal' }],
-    ['南海トラフ地震 想定 M9.1', { lon: 135.8, lat: 33.3, depth: 20, M: 9.1, strike: 250, type: 'inter' }, 1],
-    ['東日本大震災（本震） 2011年 M9.0', { lon: 142.86, lat: 38.1, depth: 24, M: 9.0, strike: 200, type: 'inter' }, 1],
-    ['能登半島地震（本震） 2024年 M7.6', { lon: 137.27, lat: 37.5, depth: 15, M: 7.6, mw: 7.5, strike: 55, type: 'crustal', dip: 45, len: 120, fwr: 0.42 }, 1],
-    ['熊本地震（本震） 2016年 M7.3', { lon: 130.76, lat: 32.75, depth: 12, M: 7.3, mw: 7.0, strike: 50, type: 'crustal', rup: 'fw', len: 40, fwr: 0.8 }],
-    ['十勝沖地震 2003年 M8.0', { lon: 144.08, lat: 41.78, depth: 42, M: 8.0, strike: 230, type: 'inter' }, 1],
+    ['首都直下地震 想定 M7.3', { lon: 139.72, lat: 35.59, depth: 34, M: 7.3, mw: 7.3, strike: 0, type: 'intra', dip: 90, len: 28, fwr: 0.5 }, 1],
+    ['南海トラフ地震 想定 M9.1', { lon: 135.8, lat: 33.3, depth: 20, M: 9.1, mw: 9.1, strike: 242, type: 'inter', len: 730, fwr: 0.55 }, 1],
+    ['日本海溝の巨大地震 想定 M9.1', { lon: 142.83, lat: 39.54, depth: 25, M: 9.1, mw: 9.1, strike: 188, type: 'inter', len: 370, fwr: 0.22 }, 1],
+    ['千島海溝の巨大地震 想定 M9.3', { lon: 144.08, lat: 41.78, depth: 20, M: 9.3, mw: 9.3, strike: 235, type: 'inter', rup: 'bw', len: 630, fwr: 0.1 }, 1],
+    ['千葉県東方沖 2024年 M5.3', { lon: 140.55, lat: 35.435, depth: 31, M: 5.3, mw: 5.2, strike: 255, type: 'inter', dip: 23 }],
+    ['能登半島地震（本震） 2024年 M7.6', { lon: 137.27, lat: 37.495, depth: 16, M: 7.6, mw: 7.5, strike: 47, type: 'crustal', dip: 37, len: 120, fwr: 0.42 }, 1],
     ['福島県沖 2022年 M7.4', { lon: 141.62, lat: 37.7, depth: 57, M: 7.4, mw: 7.3, strike: 20, type: 'intra' }, 1],
+    ['熊本地震（本震） 2016年 M7.3', { lon: 130.76, lat: 32.75, depth: 12, M: 7.3, mw: 7.0, strike: 50, type: 'crustal', rup: 'fw', len: 40, fwr: 0.8 }],
     ['小笠原 深発 2015年 M8.1', { lon: 140.68, lat: 27.86, depth: 680, M: 8.1, mw: 7.9, strike: 190, type: 'intra' }],
-    ['千葉県東方沖 2024年 M5.3', { lon: 140.55, lat: 35.435, depth: 31, M: 5.3, mw: 5.2, strike: 255, type: 'inter', dip: 23 }]
+    ['東日本大震災（本震） 2011年 M9.0', { lon: 142.86, lat: 38.1, depth: 24, M: 9.0, strike: 200, type: 'inter' }, 1],
+    ['十勝沖地震 2003年 M8.0', { lon: 144.078, lat: 41.778, depth: 45, M: 8.0, strike: 230, type: 'inter' }, 1],
+    ['阪神・淡路大震災 1995年 M7.3', { lon: 135.03, lat: 34.6, depth: 16, M: 7.3, mw: 6.9, strike: 232, type: 'crustal', dip: 85, len: 50, fwr: 0.4 }, 1],
+    ['関東大震災（本震） 1923年 M7.9', { lon: 139.13, lat: 35.33, depth: 23, M: 7.9, mw: 7.9, strike: 290, type: 'inter', dip: 25, rup: 'bw', len: 130, fwr: 0.03 }, 1]
   ];
+  const presetQ = n => PRESETS.find(p => p[0].startsWith(n))[1];
   /* ---- 警報の続報の期限（Version 340） ----
      気象庁は、警報の発表・更新を地震の検知から決まった秒数までとしている（その後は予報だけを続け、警報の対象地域は増やさない）。
      2007年10月1日の一般向けの開始から60秒（緊急地震速報評価・改善検討会 技術部会 第4回 資料）、2018年3月22日12時から90秒（同検討会 第11回 資料5）、
      2019年7月18日12時から180秒（気象庁「緊急地震速報（警報）の発表時間の延長について」2019年5月31日）。
      既定（cfg.warnT＝-1）は今の決まり。過去の地震を当時の発表で再生するとき（cfg.past＝'then'）は、その発生日の決まり。
-     一般向けの警報が始まる前の地震（2003年十勝沖など）は当時の決まりが無いので、今の決まりで出す */
+     一般向けの警報が始まる前の地震（1923年・1995年・2003年）は当時の決まりが無いので、今の決まりで出す */
   const EEW_LIM = [
     ['2007-10-01T09:00+09:00', 60],
     ['2018-03-22T12:00+09:00', 90],
@@ -8132,8 +8593,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (const [d, v] of EEW_LIM) if (ms >= Date.parse(d)) r = v;
     return r == null ? EEW_LIM[EEW_LIM.length - 1][1] : r;
   }
+  /* 前の版の値（Version 353 まで。古い共有リンク）→ 今の値。能登（本震だけの項目）と十勝沖 */
+  const EEW_OLD_KEY = { '137.27,37.5,15,7.6': '137.27,37.495,16,7.6', '144.08,41.78,42,8': '144.078,41.778,45,8' };
   /* 地震 q の当時の決まり。日付は、過去の地震の一覧（QDAY）と震央・深さ・Mが同じかで引く（共有リンクで開いた地震・古いリンクでも同じになる） */
-  const eewDayKey = q => [q.lon, q.lat, q.depth, q.M].join();
+  function eewDayKey(q) {
+    const k = [q.lon, q.lat, q.depth, q.M].join();
+    return EEW_OLD_KEY[k] || k;
+  }
   function eewLimOf(q) {
     const d = cfg.past === 'then' && q && q.pre ? QDAY.get(eewDayKey(q)) : null;
     return eewLimAt(d == null ? Infinity : d);
@@ -8148,14 +8614,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 過去の地震の発生時刻（ミリ秒）。緊急地震速報の当時の決まり（eewLimOf）に使う。鍵は eewDayKey */
   const QDAY = new Map();
   [
-    [2, '2011-03-11T14:46:18+09:00'],
-    [3, '2024-01-01T16:10:22+09:00'],
-    [4, '2016-04-16T01:25:05+09:00'],
-    [5, '2003-09-26T04:50:07+09:00'],
-    [6, '2022-03-16T23:36:32+09:00'],
-    [7, '2015-05-30T20:23:14+09:00'],
-    [8, '2024-03-01T05:43+09:00']
-  ].forEach(([i, d]) => QDAY.set(eewDayKey(PRESETS[i][1]), Date.parse(d)));
+    ['東日本大震災', '2011-03-11T14:46:18+09:00'],
+    ['能登半島地震', '2024-01-01T16:10:22+09:00'],
+    ['熊本地震', '2016-04-16T01:25:05+09:00'],
+    ['十勝沖地震', '2003-09-26T04:50:07+09:00'],
+    ['福島県沖', '2022-03-16T23:36:32+09:00'],
+    ['小笠原', '2015-05-30T20:23:14+09:00'],
+    ['千葉県東方沖', '2024-03-01T05:43+09:00'],
+    ['阪神・淡路大震災', '1995-01-17T05:46:52+09:00'],
+    ['関東大震災', '1923-09-01T11:58:32+09:00']
+  ].forEach(([n, d]) => QDAY.set(eewDayKey(presetQ(n)), Date.parse(d)));
   /* ---- 過去の地震の緊急地震速報：気象庁の発表記録（Version 345） ----
      出典：気象庁「緊急地震速報（警報）発表状況」の各地震の「緊急地震速報の内容」。各報の時刻（検知からの秒）・震源・M・最大予測震度と、
      警報を出した報の対象地域・予測震度をそのまま並べる。揺れ・観測された震度・S波の到達は今までどおり計算の値。
@@ -8196,13 +8664,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   };
   /* 地震（eewDayKey）→ 記録の名前。シナリオは [シナリオの番号][地震の番号]。書いていない地震は警報の一覧に無い（警報は出ていない） */
   const EEW_REC_KEY = new Map([
-    [2, 'tohoku'],
-    [3, 'noto'],
-    [4, 'kuma'],
-    [6, 'fuk2336'],
-    [7, '-'],
-    [8, '-']
-  ].map(([i, k]) => [eewDayKey(PRESETS[i][1]), k])),
+    ['東日本大震災', 'tohoku'],
+    ['能登半島地震', 'noto'],
+    ['熊本地震', 'kuma'],
+    ['福島県沖', 'fuk2336'],
+    ['小笠原', '-'],
+    ['千葉県東方沖', '-']
+  ].map(([n, k]) => [eewDayKey(presetQ(n)), k])),
     EEW_REC_SCEN = {
       0: { 0: 'kuma', 2: 'kuma0144', 3: 'kuma0145' },
       2: { 0: 'tohoku' },
@@ -8324,12 +8792,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
   };
   const TSU_REC_KEY = new Map([
-    [2, 'tohoku'],
-    [3, 'noto'],
-    [4, 'kumamoto'],
-    [5, 'tokachi'],
-    [6, 'fukushima']
-  ].map(([i, k]) => [eewDayKey(PRESETS[i][1]), k])),
+    ['東日本大震災', 'tohoku'],
+    ['能登半島地震', 'noto'],
+    ['熊本地震', 'kumamoto'],
+    ['十勝沖地震', 'tokachi'],
+    ['福島県沖', 'fukushima']
+  ].map(([n, k]) => [eewDayKey(presetQ(n)), k])),
     TSU_REC_SCEN = { 0: { 0: 'kumamoto' }, 2: { 0: 'tohoku' }, 4: { 1: 'noto' }, 5: { 1: 'fukushima' } };
   const tsuRecMemo = new Map();
   /* 地震 q の発表の記録：{old, steps:[[発生からの秒, Map(予報区→{cat,lab,H})（その発表で変わった分）]…]}。無ければ null */
@@ -8366,7 +8834,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     return R;
   }
-  /* 一覧の1行。名前の最後の「 2011年 M9.0」「 想定 M7.3」や「（…）」は右に寄せる。ts＝津波の印。「この震源での予想」と実際の津波の計算の両方で津波注意報以上になるもの（15件を計算して確かめた。
+  /* 一覧の1行。名前の最後の「 2011年 M9.0」「 想定 M7.3」や「（…）」は右に寄せる。ts＝津波の印。「この震源での予想」と実際の津波の計算の両方で津波注意報以上になるもの（19件を計算して確かめた。
      熊本は推定震央のずれで有明・八代海に津波注意報が出ることがあるが、津波は起きないので付けない） */
   function pastRow(n, ts) {
     const b = document.createElement('button'),
@@ -8381,14 +8849,56 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     add('small', m[2] || m[3]);
     return b;
   }
+  /* 選んだ地震を今の地震に足すか（pastAdd）、置き換えるか。pastBt：一覧のボタンと、その地震の組 */
+  let pastAdd = false,
+    pastSig = '',
+    pastMark = null;
+  const pastBt = [];
+  function setPastAdd(on) {
+    pastAdd = on;
+    $('pmRep').setAttribute('aria-pressed', !on);
+    $('pmAdd').setAttribute('aria-pressed', on);
+    pastNote();
+  }
+  $('pmRep').onclick = () => setPastAdd(false);
+  $('pmAdd').onclick = () => setPastAdd(true);
+  /* 今の地震の数に合わせて、一覧の説明と、足せない地震を押せなくする（変わったときだけ） */
+  function pastNote(force) {
+    const n = EQS.length,
+      sig = [pastAdd, n, selQ, EQS.map(q => q.dt || 0)].join();
+    if (sig === pastSig && !force) return;
+    pastSig = sig;
+    if (pastMark) pastMark.remove();
+    pastMark = null;
+    const one = qFit(EQS, [{ dt: 0 }]),
+      no = n >= QMAX ? '最大' + QMAX + 'つなので、追加できません' : '30秒間に4つまでなので、追加できません';
+    $('pnOne').textContent = pastAdd ? (one ? 'あと' + (QMAX - n) + 'つ追加できます' : no) : n > 1 ? QNUM[selQ] + 'の地震を置き換え' : '今の地震を置き換え';
+    $('pnMany').textContent = pastAdd ? '最後の地震の30秒後から続けて追加' : '連続・同時発生。一覧ごと置き換え';
+    $('pnRec').textContent = pastAdd ? (one ? 'タップでその地震を追加します。' : no + '。') : 'タップでその地震だけに置き換えます。';
+    for (const [b, list] of pastBt) b.disabled = pastAdd && !qFit(EQS, list);
+    recBtns.forEach(b => (b.disabled = pastAdd && !one));
+  }
+  /* 一覧から地震を足し、押した行に「②に追加」と出す（次に何か変えるまで） */
+  function pastPush(b, list) {
+    if (!qPush(list)) return;
+    if (!b) return;
+    pastMark = document.createElement('em');
+    pastMark.textContent = QNUM[selQ] + (list.length > 1 ? '〜' + QNUM[EQS.length - 1] : '') + 'に追加';
+    b.appendChild(pastMark);
+  }
   PRESETS.forEach(([n, p, ts]) => {
-    const b = pastRow(n, ts);
+    const b = pastRow(n, ts),
+      q = Object.assign({ dip: null, rup: 'bi', mw: null, pre: 1 }, p);
+    pastBt.push([b, [q]]);
     b.onclick = () => {
+      if (pastAdd) return pastPush(b, [q]);
       if (sim) reset();
       Object.assign(P, { dip: null, rup: 'bi', obs: undefined, len: null, fwr: null, mw: null, pre: 1, dipU: null, rupU: null }, p);
       syncCfgUI();
       preview();
     };
+    /* 想定の後、過去の地震の先頭の前を少しあける */
+    if (!n.includes(' 想定 ') && !$('presets').querySelector('.pst')) b.className = 'pst';
     $('presets').appendChild(b);
   });
   /* 今の地震が過去の地震そのままなら、その最初の地震の発生時刻（ミリ秒）。想定・自分で置いた地震・直近の地震は0（Version 345）。
@@ -8408,10 +8918,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return at < Infinity ? at : 0;
   }
   /* 複数地震のシナリオ（dt＝最初の地震からの秒数） */
-  let scenAt = 0,
-    scenSig = '';
-  /* 今の地震の組がシナリオのままなら、その最初の地震の発生時刻（ミリ秒）。違えば0 */
-  const scenNow = () => (scenAt && JSON.stringify(EQS) === scenSig ? scenAt : 0);
   /* 名前は一覧の1行に収まる長さに（「64分間」＝最初の地震から最後の地震まで。能登は 16:06 の地震から） */
   const SCEN = [
     [
@@ -8431,7 +8937,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       '2016-04-16T01:25:05+09:00' /* 最初の地震の発生時刻（室内の昼・夜に使う） */
     ],
     [
-      '南海トラフ 東側→西側（想定・半割れ）',
+      '南海トラフ 東側→西側（想定・90秒差）',
       [
         { lon: 137.4, lat: 34.0, depth: 20, M: 8.4, strike: 250, type: 'inter', dt: 0 },
         { lon: 134.8, lat: 33.0, depth: 20, M: 8.5, strike: 250, type: 'inter', dt: 90 }
@@ -8482,6 +8988,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         { lon: 141.622, lat: 37.697, depth: 57, M: 7.4, mw: 7.3, strike: 17, type: 'intra', dip: 45, dt: 126 }
       ],
       '2022-03-16T23:34:27+09:00' /* 最初の地震の発生時刻（室内の昼・夜に使う） */
+    ],
+    [
+      '関東大震災 49分間（M7.9＋余震6）',
+      [
+        /* 1923/9/1 11:58:31.6 の本震からの秒数。本震は PRESETS と同じ値。余震はM6.4以上のもの（気象庁 震度データベース）。
+           東京では約5分の間に強い揺れが3度あった：本震30〜40秒、約3分後に震度6程度、約4分半後に震度5程度
+           （内閣府 災害教訓の継承に関する専門調査会「1923関東大震災報告書 第1編」2006年 第2章、武村 1998・1999）。
+           ・3分後と4分半後の2つ：気象庁の値は震央が概数で深さが無いので、時刻・Mは武村（岐阜測候所の記録）、震央は報告書の図2-17から読み取った。
+             深さと断層の種類・向きは推定（東京・甲府・熊谷の当時の震度に合い、本震の断層面の近くになる値）
+           ・残りの4つ：時刻・震央・深さ・Mは気象庁。12:47 は深さが決まっていない（0km）ので10kmと推定。
+             武村は12:48の地震を東京湾 M7.1 とするが、甲府5・水戸1などの当時の震度は、気象庁の山梨県の震源のほうが合う。走向は本震に合わせた
+           省いたもの：12:07 M6.0・12:11 M5.6・12:34 M5.8（小さく、震央が概数のものがある）、時間差の上限（DTMAX）より後の地震（翌日11:46 の勝浦沖の最大余震など） */
+        { lon: 139.13, lat: 35.33, depth: 23, M: 7.9, mw: 7.9, strike: 290, type: 'inter', dip: 25, rup: 'bw', len: 130, fwr: 0.03, dt: 0 },
+        { lon: 139.83, lat: 35.51, depth: 30, M: 7.2, strike: 290, type: 'inter', dip: 25, dt: 180 },
+        { lon: 139.05, lat: 35.49, depth: 25, M: 7.3, strike: 290, type: 'inter', dip: 25, dt: 270 },
+        { lon: 139.582, lat: 34.74, depth: 24, M: 6.4, strike: 290, type: 'intra', dt: 1137 },
+        { lon: 139.46, lat: 35.273, depth: 42, M: 6.5, strike: 290, type: 'intra', dt: 1522 },
+        { lon: 139.487, lat: 35.183, depth: 39, M: 6.5, strike: 290, type: 'intra', dt: 2498 },
+        { lon: 138.792, lat: 35.66, depth: 10, M: 6.8, strike: 290, type: 'crustal', dt: 2965 }
+      ],
+      '1923-09-01T11:58:32+09:00' /* 最初の地震の発生時刻（室内の昼・夜に使う） */
     ]
   ];
   SCEN.forEach(([, list, at], si) => {
@@ -8490,27 +9017,28 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       list.forEach((p, i) => {
         const k = eewDayKey(p);
         QDAY.set(k, Date.parse(at) + p.dt * 1000);
-        /* 発表の記録がある地震はその名前、無い地震は '-'（気象庁の警報の一覧に無い＝警報は出ていない） */
-        EEW_REC_KEY.set(k, (EEW_REC_SCEN[si] || {})[i] || '-');
+        /* 発表の記録がある地震はその名前、無い地震は '-'（気象庁の警報の一覧に無い＝警報は出ていない）。
+           一般向けの警報が始まる前の地震（1923年）は付けない（1つだけの過去の地震と同じく、今の決まりで出す） */
+        if (Date.parse(at) >= Date.parse(EEW_LIM[0][0])) EEW_REC_KEY.set(k, (EEW_REC_SCEN[si] || {})[i] || '-');
         const tk = (TSU_REC_SCEN[si] || {})[i];
         if (tk) TSU_REC_KEY.set(k, tk);
       });
   });
   $('pastSum').textContent = PRESETS.length + SCEN.length + '件';
   /* 津波の印（津波注意報以上が見込まれるシナリオ） */
-  const SCEN_TS = /^(南海トラフ|東日本大震災|能登半島地震|福島県沖)/;
-  SCEN.forEach(([n, list, at]) => {
-    const b = pastRow(n, SCEN_TS.test(n));
+  const SCEN_TS = /^(南海トラフ|東日本大震災|能登半島地震|福島県沖|関東大震災)/;
+  SCEN.forEach(([n, list]) => {
+    const b = pastRow(n, SCEN_TS.test(n)),
+      /* すべりのムラ（アスペリティ）は研究で推定された位置（ASP_DB）、無い地震はランダム */
+      qs = list.map(p => Object.assign({ dip: null, rup: 'bi', mw: null, pre: 1 }, p));
+    pastBt.push([b, qs]);
     b.onclick = () => {
+      if (pastAdd) return pastPush(b, qs);
       if (sim) reset();
       EQS.length = 0;
-      /* すべりのムラ（アスペリティ）は研究で推定された位置（ASP_DB）、無い地震はランダム */
-      list.forEach(p => EQS.push(Object.assign({ dip: null, rup: 'bi', mw: null, pre: 1 }, p)));
+      qs.forEach(q => EQS.push(Object.assign({}, q)));
       selQ = 0;
       P = EQS[0];
-      /* 過去の地震のシナリオは、室内の昼・夜を実際の発生時刻に。地震を変えたら今の時刻に戻る */
-      scenAt = at ? Date.parse(at) : 0;
-      scenSig = scenAt ? JSON.stringify(EQS) : '';
       syncCfgUI();
       preview();
     };
@@ -8729,6 +9257,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       b.querySelector('small').textContent = r.t.slice(5).replace('/', '月').replace(' ', '日 ');
       b.onclick = async () => {
+        const add = pastAdd;
         /* 公開版：各地の震度と発震機構は、その地震を押したときに取得（地図の中央に「取得中」） */
         /* 各地の震度が一覧の取得で取れている地震でも、発震機構がまだなら取る */
         const tk = ++recTok,
@@ -8759,6 +9288,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             return;
           }
         }
+        if (add) {
+          /* 取得で各地の震度・発震機構が加わることがあるので、行を作り直してから足して印を付ける */
+          renderRec();
+          pastPush(recBtns[RECENT.findIndex(x => x.t === r.t)], [Object.assign({ rup: 'bi', pre: 1 }, recQuake(r))]);
+          return;
+        }
         if (sim) reset();
         EQS.length = 0;
         EQS.push(Object.assign({ rup: 'bi', pre: 1 }, recQuake(r), { dt: 0 }));
@@ -8774,13 +9309,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       };
       grp.appendChild(b);
     });
+    pastNote(true);
   }
   /* ===== 新しい版のお知らせ =====
      リポジトリの version.json（{"version": 数値}）を起動時に1回だけ取得し、この版（APP_VERSION）より新しければ
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 346;
+  const APP_VERSION = 356;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9786,7 +10322,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       seaJob = jobAdd('sea', 1e12, function* () {
         yield* buildSeaGridG();
         if (jobLate()) yield;
-        tstnInit();
+        yield* tstnInitG();
       }, null);
     return seaJob;
   }
@@ -9953,7 +10489,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      sgLandS：その累積和（2点を囲む範囲に陸があるかを一度で調べる） */
   let sgLand = null,
     sgLandS = null;
-  function sgLandBuild() {
+  function* sgLandBuildG() {
     if (sgLand) return;
     const W = SG.w,
       H = SG.h,
@@ -9961,12 +10497,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (let r = 0; r < G.h; r++) {
       const rr = Math.floor((G.lat1 - (r + 0.5) * G.dy - SG.lat0) / SG.d);
       if (rr < 0 || rr >= H) continue;
+      if ((r & 31) === 31 && jobLate()) yield;
       for (let c = 0, o = r * G.w; c < G.w; c++)
         if (gridVal[o + c]) {
           const cc = Math.floor((G.lon0 + (c + 0.5) * G.dx - SG.lon0) / SG.d);
           if (cc >= 0 && cc < W) a[rr * W + cc] = 1;
         }
     }
+    if (jobLate()) yield;
     sgLand = new Uint8Array(W * H);
     for (let r = 0; r < H; r++)
       for (let c = 0; c < W; c++) {
@@ -10020,7 +10558,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     seaG = new Uint8Array(SG.w * SG.h);
     const W3 = SG.w * 3;
     if (!fgnSgM) fgnSgM = fgnRle(FGN_SG, W3 * SG.h * 3);
-    sgLandBuild();
+    yield* sgLandBuildG();
     for (let r = 0; r < SG.h; r++)
       for (let c = 0; c < SG.w; c++) {
         if (c === 0 && jobLate()) yield;
@@ -10067,16 +10605,19 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (jobLate()) yield;
         for (let r = H - 1; r >= 0; r--)
           for (let c = W - 1; c >= 0; c--) {
+            if (c === 0 && (r & 31) === 0 && jobLate()) yield;
             const n = r * W + c;
             fw[n] = seaG[n] ? Math.min(13, 1 + (inb(r + a, c + b) ? fw[(r + a) * W + c + b] : 0)) : 0;
           }
         for (let r = 0; r < H; r++)
           for (let c = 0; c < W; c++) {
+            if (c === 0 && (r & 31) === 0 && jobLate()) yield;
             const n = r * W + c;
             bw[n] = seaG[n] ? Math.min(13, 1 + (inb(r - a, c - b) ? bw[(r - a) * W + c - b] : 0)) : 0;
           }
         for (let r = 0; r < H; r++)
           for (let c = 0; c < W; c++) {
+            if (c === 0 && (r & 31) === 0 && jobLate()) yield;
             const n = r * W + c;
             if (!seaG[n]) continue;
             const k =
@@ -10086,8 +10627,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             if (k < wm[n]) wm[n] = k;
           }
       }
+      if (jobLate()) yield;
       for (let n = 0; n < N; n++) if (seaG[n]) seaPen[n] = Math.max(0, 1 - wm[n] / TW0) / TLC;
     }
+    if (jobLate()) yield;
     /* 列島・海峡の弱まり（seaX）は、狭い海の弱まり（seaPen）とは別に数える。狭い海の弱まりは内海・湾の奥で頭打ちにするが、こちらは頭打ちにしない */
     seaX = new Float32Array(SG.w * SG.h);
     markLine(KURIL, n => {
@@ -10103,6 +10646,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        0.1度の格子では渥美半島など幅数kmの半島が海の格子にまたがり、そのままでは津波が半島を突き抜けて湾の奥へ直接届く。
        狭い海峡は線が海の上を通るので通れる。ビット＝(dr+1)*3+(dc+1) */
     /* 浅い海（瀬戸内海・九州西岸の大陸棚）の格子。到達時間はこの中を通る道のりだけ浅い海の速さで数える */
+    if (jobLate()) yield;
     seaSh = new Uint8Array(SG.w * SG.h);
     for (let r = 0; r < SG.h; r++) {
       if (jobLate()) yield;
@@ -10217,7 +10761,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     coastNode = new Int32Array(COAST.length).fill(-1);
     for (let i = 0; i < COAST.length; i++) {
-      if ((i & 255) === 255 && jobLate()) yield;
+      if ((i & 31) === 31 && jobLate()) yield;
       coastNode[i] = coastSeaNode(COAST[i].lon, COAST[i].lat);
     }
     yield* coastShapeG();
@@ -10256,7 +10800,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     };
     const N = COAST.length;
     for (let pi = 0; pi < N; pi++) {
-      if ((pi & 63) === 63 && jobLate()) yield;
+      if ((pi & 7) === 7 && jobLate()) yield;
       const p = COAST[pi];
       const kx = 111.32 * Math.cos(p.lat * D2R),
         f6 = Math.max(0.05, frac(p.lon, p.lat, 6, kx, 1)),
@@ -10277,7 +10821,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       p.nb = [];
     }
     for (let i = 0; i < N; i++) {
-      if ((i & 255) === 255 && jobLate()) yield;
+      if ((i & 31) === 31 && jobLate()) yield;
       const a = COAST[i],
         kx = 111.32 * Math.cos(a.lat * D2R);
       for (let j = i + 1; j < N; j++) {
@@ -10517,10 +11061,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const ST_MAP_KM = 15,
     tsuDlMemo = new Map();
   /* dep：格子の水深(m)、v：波の遅さ（1kmあたりの秒の半分。隣の格子へ進む時間＝距離×両方の格子の値の和） */
-  function seaDepth() {
+  const seaDepth = () => seaDep || jobDrain(seaDepthG());
+  function* seaDepthG() {
     if (seaDep) return seaDep;
     const N = SG.w * SG.h,
-      px = pngGray8(SEA_DEP).px,
+      px = (yield* pngGray8G(SEA_DEP)).px,
       dep = new Float32Array(N),
       v = new Float32Array(N),
       LV = Float32Array.from({ length: 64 }, (_, i) => 10 * Math.pow(900, i / 63));
@@ -10531,7 +11076,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         dep[n] = h;
         v[n] = 500 / Math.sqrt(9.8 * h);
       }
-    return (seaDep = { dep, v });
+    if (jobLate()) yield;
+    return seaDep || (seaDep = { dep, v });
   }
   /* 波源から海の上を最短時間で広げた到達時刻（秒）を、遅さ v の表で求める。種は seeds（格子の番号と時刻）。
      要る格子（need：海岸・観測点の格子に1）がすべて決まったら、残りの海は広げずに打ち切る（結果は同じ） */
@@ -10638,7 +11184,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      tL・tH[海岸の点]（届かなければ -1）、tO[沖合の観測点]、
      sT[沿岸の観測点]＝観測点の位置と、結び付けた海岸の格子の到達の差（離れている観測点だけ） */
   function* tsuDelayG(S) {
-    const v = seaDepth().v,
+    const v = (yield* seaDepthG()).v,
       U = S.U,
       N = SG.w * SG.h,
       lonE = SG.lon0 + SG.w * SG.d,
@@ -10648,8 +11194,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (let i = 0; i < COAST.length; i++) if (coastNode[i] >= 0) need[coastNode[i]] = 1;
     for (const st of T.off) if (st.nd >= 0) need[st.nd] = 1;
     for (const st of T.co) if (st.snd >= 0) need[st.snd] = 1;
-    let nNeed = 0;
-    for (let m = 0; m < N; m++) if (need[m]) nNeed++;
+    const nl = [];
+    for (let m = 0; m < N; m++) if (need[m]) nl.push(m);
+    const nNeed = nl.length;
+    if (jobLate()) yield;
     const seedsOf = d => {
       const seeds = [];
       for (let r = 0; r < U.h; r++)
@@ -10689,7 +11237,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const seeds = seedsOf(d),
         t = new Float32Array(COAST.length).fill(-1);
       if (!seeds.length) return null;
-      for (let m = 0; m < N; m++) if (need[m]) need[m] = 1;
+      for (const m of nl) need[m] = 1;
       const A = yield* seaTimeG(v, seeds, need, nNeed, scr),
         at = m => (m >= 0 && A[m] < 1e8 ? A[m] : -1),
         rel = new Map();
@@ -12276,9 +12824,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function* swoPreG() {
     if (swo.pre || swo.off || typeof SEA_FACE_O !== 'string') return;
     try {
-      const p = pngGray8(SEA_FACE_O);
+      const p = yield* pngGray8G(SEA_FACE_O);
       if (jobLate()) yield;
-      const dp = pngGray8(SEA_DEP_O),
+      const dp = yield* pngGray8G(SEA_DEP_O),
         w = p.w,
         h = p.h,
         W = WVO.w,
@@ -12289,7 +12837,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ix = [];
       if (w !== W * 2 || h !== H * 2 || dp.w !== W || dp.h !== H) throw 0;
       for (let r = 0; r < h; r++) face.set(p.px.subarray((h - 1 - r) * w, (h - r) * w), r * w);
-      for (let r = 0; r < H; r++)
+      for (let r = 0; r < H; r++) {
+        if ((r & 31) === 31 && jobLate()) yield;
         for (let c = 0; c < W; c++) {
           const n = r * W + c,
             k = 2 * r * w + 2 * c;
@@ -12299,6 +12848,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             ix.push(n);
           }
         }
+      }
       const fill = new Int32Array(W * H).fill(-1);
       for (let r = 1; r < H - 1; r++)
         for (let c = 1; c < W - 1; c++) {
@@ -12312,7 +12862,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       wvFillGrow(fill, sea, W, H, 2);
       if (jobLate()) yield;
       const band = sweBand({ w, h, d: WVO.d / 2, lon0: WVO.lon0, lat0: WVO.lat0, face, iw: SG.w * SWE_K, ih: SG.h * SWE_K, id: SG.d / SWE_K, ilon: SG.lon0, ilat: SG.lat0, K: SWE_K });
-      swo.pre = { band, dep0, face };
+      if (jobLate()) yield;
+      swo.pre = { band, dep0, face, url: sweUrl(SWO_FN, sweWkOut) };
       Object.assign(swo, { sea, fill, ix: Int32Array.from(ix) });
     } catch (e) {
       swoFail();
@@ -12323,8 +12874,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     try {
       jobDrain(swoPreG());
       if (!swo.pre) return null;
-      const { band, dep0, face } = swo.pre,
-        url = sweUrl(SWO_FN, sweWkOut),
+      const { band, dep0, face, url } = swo.pre,
         wk = new Worker(url);
       wk.onmessage = swoMsg;
       wk.onerror = e => {
@@ -12429,11 +12979,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const swe = { w: null, off: false, ok: false, id: 0, run: null, pts: null, seen: 0 };
   function* swePreG() {
     if (swe.pre) return;
-    const p = pngGray8(SEA_FACE),
+    const p = yield* pngGray8G(SEA_FACE),
       face = new Uint8Array(p.w * p.h);
     for (let r = 0; r < p.h; r++) face.set(p.px.subarray((p.h - 1 - r) * p.w, (p.h - r) * p.w), r * p.w);
     if (jobLate()) yield;
-    swe.pre = { face, pts: swePts(face, p.w, p.h) };
+    const pts = yield* swePtsG(face, p.w, p.h);
+    if (jobLate()) yield;
+    swe.pre = { face, pts, url: sweUrl(SWE_FN, sweWkMain) };
   }
   const swePreJob = pri =>
     jobAdd('swePre', pri, function* () {
@@ -12448,13 +13000,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (swe.w || swe.off) return swe.w;
     try {
       if (typeof Worker !== 'function' || typeof Blob !== 'function' || !window.URL || !URL.createObjectURL) throw 0;
-      const url = sweUrl(SWE_FN, sweWkMain),
-        w = new Worker(url),
-        wasm = Uint8Array.from(atob(SWE_WASM), c => c.charCodeAt(0)),
+      const wasm = Uint8Array.from(atob(SWE_WASM), c => c.charCodeAt(0)),
         band = swoInit(wasm);
       jobCancel(j => j.key === 'swePre');
       jobDrain(swePreG());
-      const { face, pts } = swe.pre;
+      const { face, pts, url } = swe.pre,
+        w = new Worker(url);
       w.onmessage = sweMsg;
       w.onerror = e => {
         if (e && e.preventDefault) e.preventDefault();
@@ -12490,7 +13041,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     dirty = true;
   }
   /* 到達時刻を記録する細かい格子の番号：海岸の点（結び付けた海の格子の側を優先）・沿岸の観測点・沖合の観測点の順。無ければ -1 */
-  function swePts(face, w, h) {
+  function* swePtsG(face, w, h) {
     const d = SG.d / SWE_K,
       near = (lon, lat, nd) => {
         const c0 = Math.floor((lon - SG.lon0) / d),
@@ -12515,12 +13066,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           }
         return b;
       },
-      T = tstnInit();
-    return Int32Array.from([
-      ...COAST.map((c, i) => (coastNode[i] < 0 ? -1 : near(c.lon, c.lat, coastNode[i]))),
-      ...T.co.map(s => near(s.lon, s.lat, -1)),
-      ...T.off.map(s => near(s.lon, s.lat, -1))
-    ]);
+      T = tstnInit(),
+      o = new Int32Array(COAST.length + T.co.length + T.off.length);
+    let k = 0;
+    for (; k < COAST.length; k++) {
+      if ((k & 255) === 255 && jobLate()) yield;
+      o[k] = coastNode[k] < 0 ? -1 : near(COAST[k].lon, COAST[k].lat, coastNode[k]);
+    }
+    for (const L of [T.co, T.off]) for (const s of L) o[k++] = near(s.lon, s.lat, -1);
+    return o;
   }
   /* いまの地震の組の波を計算し始める（同じ組なら、残っている結果を使う）。すべての地震の津波の計算が済んでから。
      遠地の地震（波源が格子の外）が混じるときは使わない（到達時刻から描く方法〔wvSim〕にする） */
@@ -12795,6 +13349,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       return { I, L };
     });
   }
+  /* 予想の中身：[項目名, 値, 補足, [塗る色, 文字の色]]。項目名が空の行は断り書き、色の無い値は塗らない（Version 348・349） */
+  function preRows(o) {
+    const R = [
+        ['推計最大震度', CLS_LABEL[o.c] || '0', o.n5 ? '5弱以上は' + o.n5 + '地域' : '', o.c ? [CLS_COLOR[o.c], CLS_TXT[o.c]] : null],
+        ['長周期地震動', o.lpMax ? '階級' + o.lpMax : 'なし', '', o.lpMax ? [LP_COLOR[o.lpMax], LP_TXT[o.lpMax]] : null]
+      ];
+    if (o.tsWait) R.push(['津波', '計算中…']);
+    else if (o.ts && o.ts.gen) {
+      const top = o.ts.regs[0].cat;
+      R.push(['津波', ['', '若干の海面変動', '津波注意報', '津波警報', '大津波警報'][top], o.ts.regs.filter(r => r.cat === top).length + '予報区', [TSU_COL[top], top >= 3 ? '#fff' : '#111']]);
+    } else if (o.ts) R.push(['津波', o.late ? '日本に届くとしても、再生の範囲より後' : '心配はない見込み']);
+    R.push(['緊急地震速報', o.warn ? '警報が出る見込み' : '警報の基準に届かない見込み', '', o.warn ? ['#d4001a', '#fff'] : null]);
+    if (o.n > 1) R.push(['', o.n + 'つの地震を重ねた予想です']);
+    return R;
+  }
   function updatePre() {
     if (!cellI) return;
     let mx = -9,
@@ -12844,44 +13413,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     const c = cls(mx);
-    const chip = (t, bg, fg) =>
-      '<span class="chip" style="background:' + bg + ';color:' + fg + '">' + t + '</span>';
-    let h =
-      '<div class="lv">' +
-      (c ? chip('震度' + CLS_LABEL[c], CLS_COLOR[c], CLS_TXT[c]) : chip('震度0', '#2a3a55', '#cfd8e6')) +
-      '<span>推計の最大震度' +
-      (n5 ? '。震度5弱以上は' + n5 + '地域' : '') +
-      '</span></div>';
-    h +=
-      '<div class="lv">' +
-      (lpMax ? chip('階級' + lpMax, LP_COLOR[lpMax], LP_TXT[lpMax]) : chip('なし', '#2a3a55', '#cfd8e6')) +
-      '<span>長周期地震動の最大階級</span></div>';
-    if (tsWait)
-      h += '<div class="lv">' + chip('…', '#2a3a55', '#cfd8e6') + '<span>津波の予想を計算中…</span></div>';
-    else if (ts) {
-      if (ts.gen) {
-        const top = ts.regs[0].cat,
-          nT = ts.regs.filter(r => r.cat === top).length;
-        h +=
-          '<div class="lv">' +
-          chip(['', '予報', '注意報', '警報', '大津波'][top], TSU_COL[top], top >= 3 ? '#fff' : '#111') +
-          '<span>' +
-          TSU_NAME[top] +
-          'の見込み（' +
-          nT +
-          '予報区）</span></div>';
-      } else
-        h +=
-          '<div class="lv">' +
-          chip('なし', '#2a3a55', '#cfd8e6') +
-          '<span>津波の心配はない見込み</span></div>';
-    }
-    h +=
-      '<p class="note">' +
-      (EQS.length > 1 ? EQS.length + 'つの地震を重ねた結果です。' : '') +
-      '緊急地震速報は' +
-      (c >= 5 || (cfg.lpw && lpMax >= 3) ? '<b>警報が出る見込み</b>' : '警報の基準に届かない見込み') +
-      'です。</p>';
+    const h = preRows({ c, n5, lpMax, ts, tsWait, late: EQS.some(tsuLate), n: EQS.length, warn: c >= 5 || (cfg.lpw && lpMax >= 3) })
+      .map(([k, v, x, c2]) => (k ? '<span>' + k + '：</span><span><b' + (c2 ? ' class="c" style="background:' + c2[0] + ';color:' + c2[1] + '"' : '') + '>' + v + '</b>' + (x ? ' <small>' + x + '</small>' : '') + '</span>' : '<p>' + v + '</p>'))
+      .join('');
     $('pre').innerHTML = h;
   }
 
@@ -12997,6 +13531,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           saveSite();
         }
       } else if (!sim) {
+        /* 番号を押したら、その地震を選ぶだけ（震源は動かさない。Version 348） */
+        const k = EQS.length > 1 ? markHit(e.offsetX, e.offsetY, markPos(), selQ) : -1;
+        if (k >= 0) {
+          gesture = null;
+          return qPick(k);
+        }
         P.lon = +(X / K).toFixed(2);
         P.lat = +(-Y).toFixed(2);
         unPre(P);
@@ -13007,6 +13547,34 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   tv.addEventListener('pointerup', endPtr);
   tv.addEventListener('pointercancel', endPtr);
+  /* 地震の前の地図の、×と番号の位置（draw の「震源 ×」と同じ式） */
+  function markPos() {
+    const z = Math.max(8, Math.min(14, W / 70));
+    return EQS.map(q => {
+      const [x, y] = toScreen(q.lon * K, -q.lat),
+        zz = q === P ? z : z * 0.75;
+      return { x, y, r: zz, nx: x + zz + 3 + z * 0.62, ny: y - zz };
+    });
+  }
+  /* 押した所（x, y）にいちばん近い番号・×の地震。無ければ -1。
+     選んでいる地震の×は番号に含めない（すぐ近くへ震源を動かせるように）。同じ場所に重なっている地震は、押すたびに次へ */
+  function markHit(x, y, M, sel) {
+    let k = -1,
+      bd = Infinity;
+    M.forEach((m, i) => {
+      const a = Math.hypot(x - m.nx, y - m.ny),
+        b = i === sel ? Infinity : Math.hypot(x - m.x, y - m.y);
+      const d = Math.min(a <= 16 ? a : Infinity, b <= m.r + 5 ? b : Infinity);
+      if (d < bd) {
+        bd = d;
+        k = i;
+      }
+    });
+    if (k < 0) return -1;
+    const same = M.map((m, i) => i).filter(i => Math.hypot(M[i].x - M[k].x, M[i].y - M[k].y) < 4),
+      i = same.indexOf(sel);
+    return i < 0 ? k : same[(i + 1) % same.length];
+  }
   /* ===== 地図の長押し・右クリック：その場所の予想震度と、揺れが届くまでの秒数。「ここを揺れを見る地点にする」で地点にできる =====
      値は「揺れを見る地点」の欄と同じ計算（trueAt：全ての地震で最も強い揺れ）。秒数はその地震の発生からS波（遠地の巨大地震は表面波）が届くまで。
      地図を動かす・地震を変える・✕・Esc で閉じる。地図の位置に付いて動く */
@@ -13547,6 +14115,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       o.forEach(([q]) => EQS.push(q));
       selQ = Math.max(0, EQS.indexOf(P));
       renderQList();
+    }
+    /* いちばん早い地震のずれが0でない（①を後ろへ動かしたなど）ときは、間隔はそのままで、その地震を「最初」にする。
+       一覧の秒数が再生の時刻とずれていた（Version 356） */
+    if (!fake && !seeking) {
+      const d0 = Math.min(...EQS.map(q => q.dt || 0));
+      if (d0) {
+        EQS.forEach(q => (q.dt -= d0));
+        syncUI();
+      }
     }
     if (!seeking || !runClock) {
       if (!seeking) tsuKeep.clear();
@@ -14553,7 +15130,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     s.shown = null;
     clearWarnFill();
     ['info', 'tsu', 'eew', 'band', 'yohou', 'telop', 'eewMini', 'ivSw', 'eewInf'].forEach(i => ($(i).hidden = true));
-    s.ivView = null;
+    s.ivView = s.ivFit = null;
     s.ivAuto = false;
     $('tv').classList.remove('ivs', 'tsuv');
     tsuOpen(false);
@@ -15668,11 +16245,23 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const s = sim;
     if (!s.ivView || !s.eewSw || eewLive(s)) return;
     const tsu = ivHas(s, 'tsu');
-    if (s.ivView === 'eew') ivView(tsu ? 'tsu' : 'int');
+    /* 「切り替えない」では、EEW の前に見ていた画面へ戻す */
+    if (s.ivView === 'eew') ivView(tsu && (cfg.iv || s.ivPrev !== 'int') ? 'tsu' : 'int');
     if (tsu) ivBtns();
     else ivView(null);
     s.eewSw = false;
     dirty = true;
+  }
+  /* 震度のほかに選べる画面があるか */
+  const ivMulti = s => ivHas(s, 'eew') || (ivHas(s, 'tsu') && s.tsunami.regs[0].cat >= 1);
+  /* 詳細設定の「切り替えない」（cfg.iv が false。Version 351）：新しい発表が出ても続ける画面。
+     選んでいる画面 → 速報の画面（対象地域）を出していたら EEW → その前に見ていた画面 → 津波だけを出していたら津波 → 震度 の順 */
+  const ivStay = s => [s.ivView, !s.infoShown && 'eew', s.ivPrev, !$('tsu').hidden && 'tsu', 'int'].find(v => v && ivHas(s, v));
+  /* 画面 v の発表に合わせて地図を寄せる。「切り替えない」で別の画面を見ているときは動かさず、v を選んだ時に寄せる */
+  function fitIv(v, ...box) {
+    const s = sim;
+    if (cfg.iv || !s.ivView || s.ivView === v) fitBox(...box);
+    else (s.ivFit = s.ivFit || {})[v] = box;
   }
   /* EEW を選んでいる間、左上に出す内容（畳んだ状態は最新の報の番号、開くと地震ごとの時刻と対象の府県） */
   function eewInfRender() {
@@ -15739,6 +16328,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const chg = s.ivView !== v,
       was = s.ivView;
     s.ivView = v;
+    if (v && v !== 'eew') s.ivPrev = v;
     $('ivSw').hidden = !v;
     $('tv').classList.toggle('ivs', !!v);
     $('tv').classList.toggle('tsuv', v === 'tsu');
@@ -15753,6 +16343,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (s.eewBack && autoView.on) autoView.t = s.eewBack;
       s.eewBack = null;
     }
+    if (chg && s.ivFit && s.ivFit[v]) {
+      fitBox(...s.ivFit[v]);
+      s.ivFit[v] = null;
+    }
     if (v === 'eew') {
       eewInfRender();
       if (chg) {
@@ -15764,11 +16358,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         }
       }
     } else if (v === 'tsu') {
-      if (chg) tsuOpen(false);
-    } else if (!keep) {
-      clearTimeout(infoFoldT);
+      if (chg && !keep) tsuOpen(false);
+    } else {
       $('info').classList.remove('short');
-      if (chg) $('info').classList.add('fold');
+      if (!keep) {
+        clearTimeout(infoFoldT);
+        if (chg) $('info').classList.add('fold');
+      }
     }
     dirty = true;
   }
@@ -16335,7 +16931,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       } catch (_) {}
     return m.url;
   }
-  /* 過去の地震で、当時はまだ無かった情報に添える（長周期地震動に関する観測情報 2013年3月28日から、推計震度分布図 2004年3月から。Version 345） */
+  /* 過去の地震で、当時はまだ無かった情報に添える（長周期地震動に関する観測情報 2013年3月28日から、推計震度分布図 2004年3月から、津波警報 1949年から。Version 345・354） */
   function infoNew(q, day, y) {
     const d = cfg.past === 'then' && q.pre ? QDAY.get(eewDayKey(q)) : null;
     return d != null && d < Date.parse(day + 'T00:00+09:00') ? '<br>この地震の当時は、まだ無かった情報です（' + y + '年から）' : '';
@@ -16665,6 +17261,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     ['シトカ（米国アラスカ州）', -135.34, 57.05]
   ];
   const FAR_NEAR_KM = 2500;
+  /* 津波が日本に届くのが再生の範囲（SIM_MAX）より後になる、太平洋の浅い巨大地震（チリ・アラスカ・トンガなど。M8以上）。この計算では扱えないので、
+     「影響はありません」とは言わず、調査中のままにする（2010年のチリの地震では、約22時間後に日本で最大1.2m。Version 356）。
+     太平洋：東経120度から、アメリカ大陸の西の岸まで（緯度ごとの経度で近似） */
+  function tsuLate(q) {
+    if (!(q.M >= 8 && (q.depth || 0) <= 100)) return false;
+    const x = ((q.lon % 360) + 360) % 360,
+      y = q.lat,
+      E = y > 48 ? 236 : y > 30 ? 243 : y > 18 ? 256 : y > 14 ? 267 : y > 8 ? 277 : y > -5 ? 282 : 293;
+    return x >= 120 && x <= E && y >= -65 && y <= 62 && gcKm(q.lon, q.lat, 140, 37) - 1000 > 0.21 * SIM_MAX;
+  }
   /* ===== 南海トラフ地震臨時情報・北海道・三陸沖後発地震注意情報 =====
      南海トラフ：監視領域（想定震源域とその外側約50km）でM6.8以上の地震が起きると、約10〜25分後に「南海トラフ地震臨時情報（調査中）」、
        評価検討会を経て約2〜2.5時間後に結果を発表する（2024年8月8日の日向灘M7.1では16時42分の地震に17時00分に調査中、19時15分に巨大地震注意）。
@@ -16878,7 +17484,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const T = e.tsunami,
       gen = !!(T && T.gen),
       chk = cfg.tsu && ((e.q.depth <= 100 && e.farRep[0].M >= 7) || gen);
-    e.farTsuSt = cfg.tsu ? (chk ? 'chk' : 'none') : null;
+    e.farTsuSt = cfg.tsu ? (chk ? 'chk' : tsuLate(e.q) ? 'late' : 'none') : null;
     /* 海外の観測：日本の第1波より10分以上前に、海外の観測点（震源から300km以上）に津波が届き（外洋 約210m/s）、5〜15分後（10分±5分）に観測値が分かる。
        最も近い観測点の値で、予報を低めから実際の大きさに引き上げる */
     e.farFor = null;
@@ -16914,6 +17520,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 遠地の震央地名（気象庁の地域名を簡略化。表に無い所は日本から見た方角） */
   function farName(lon, lat) {
+    lon = ((lon % 360) + 360) % 360;
     if (lat >= 50 && lon >= 155 && lon < 170) return 'カムチャツカ半島付近';
     if (lat >= 45 && lon >= 165) return 'アリューシャン列島付近';
     if (lat >= 43 && lat < 51 && lon >= 148 && lon < 158) return '千島列島付近';
@@ -16938,6 +17545,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (st === 'chk') return '日本への津波の有無について現在調査中です';
     if (st === 'watch') return '現時点で日本への津波の影響はないと見込まれます（海面の変動を監視中）';
     if (st === 'fc') return '津波に関する情報を発表しています';
+    if (st === 'late') return '日本への津波の有無について現在調査中です（津波が届くとしても、再生の範囲より後です）';
     return 'この地震による日本への津波の影響はありません';
   }
   function farTick(t) {
@@ -16949,7 +17557,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         let st = null;
         if (e.tsunami && e.tsunami.gen) {
           if (e.tsuDone) st = e.tsFc && e.tsFc.gen ? 'fc' : 'watch';
-        } else st = 'none';
+        } else st = tsuLate(e.q) ? 'late' : 'none';
         if (st) {
           e.farTsuSt = st;
           if (st !== 'fc') {
@@ -17020,10 +17628,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (!e.infoDone) tlAdd('i' + e.k, t, 'i', e.k, '遠地地震の情報');
     e.infoDone = true;
     e.eewDone = true;
+    const stay = !cfg.iv && ivStay(s);
     s.infoShown = true;
     s.infoAt = t;
     s.farShown = e.k;
-    if (s.ivView) {
+    if (s.ivView && !stay) {
       ivView(null);
       tsuOpen(false);
     }
@@ -17068,7 +17677,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     });
     $('infoMx').textContent = (maxC ? '最大震度 ' + CLS_LABEL[maxC] : '遠地地震') + '（タップで詳細）';
     infoOpen();
-    if (s.tsunami && s.tsunami.gen) {
+    if (stay && ivMulti(s)) ivView(stay, true);
+    else if (s.tsunami && s.tsunami.gen) {
       $('tsu').hidden = false;
       $('info').classList.add('short');
     }
@@ -17077,7 +17687,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const c = nearCity(e.q.lon, e.q.lat).c,
         xs = [e.q.lon, c.lon, 137.5],
         ys = [e.q.lat, c.lat, 36];
-      fitBox(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), 0.45);
+      fitIv('int', Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), 0.45);
     }
     setStatus(s.tsunami && s.tsunami.gen && s.tsunami.regs[0].cat >= 2 ? 'tsu' : 'live', '遠地地震に関する情報');
     renderRes();
@@ -17314,13 +17924,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function lateFlush(t, force) {
     const s = sim;
     if (!s || s.lateT0 == null || (!force && t - s.lateT0 < LATE_BATCH)) return;
-    const L = (s.lateQ || []).slice().sort((a, b) => b.I - a.I),
+    /* その震度速報の地震だけの震度（c.Ip）。前の地震で強く揺れた市区町村の値が混じっていた（Version 356） */
+    const L = (s.lateQ || []).slice().sort((a, b) => b.Ip - a.Ip),
       up = s.lateMax0 != null && (s.infoMaxC || 0) > s.lateMax0,
       by = new Map();
     let n = 0,
       txt = '';
     for (const c of L) {
-      const k = cls(c.I);
+      const k = cls(c.Ip);
       if (!by.has(k)) by.set(k, []);
       by.get(k).push(c.name);
     }
@@ -17356,10 +17967,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const s = sim;
     /* 前の震度速報の「震度の追加」がたまっていたら、次の震度速報に切り替える前に出す */
     if (s.lateT0 != null) lateFlush(t, true);
+    const stay = !cfg.iv && ivStay(s);
     s.infoShown = true;
     s.farShown = null;
     s.infoAt = t;
-    if (s.ivView) {
+    if (s.ivView && !stay) {
       /* 新しい震度速報はまず表示し、一定時間後にまた津波情報へ切り替える */
       ivView(null);
       tsuOpen(false);
@@ -17377,7 +17989,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const { keys, maxC, ph, main, noTsu } = infoRender(t, phase, false);
     s.infoMaxC = maxC;
     infoOpen();
-    if (s.tsuShown && s.tsunami && s.tsunami.gen && s.tsunami.regs[0].cat >= 1) {
+    if (stay && ivMulti(s)) {
+      ivView(stay, stay === 'tsu' || !s.tsuShown);
+      s.ivAuto = false;
+    } else if (s.tsuShown && s.tsunami && s.tsunami.gen && s.tsunami.regs[0].cat >= 1) {
       /* 津波情報の発表中に出た震度速報（余震など）は、震度速報だけを単独で出さず「EEW｜震度｜津波」の切替の震度側で出す
          （津波側を見ていても震度側へ切り替える）。INFO_TO_TSU 秒後に津波側へ戻す */
       ivView('int');
@@ -17405,7 +18020,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           y1 = Math.max(y1, a.lat);
         }
       });
-      fitBox(x0, x1, y0, y1, 0.45);
+      fitIv('int', x0, x1, y0, y1, 0.45);
     }
     setStatus(
       s.tsunami && s.tsunami.gen && s.tsunami.regs[0].cat >= 2 ? 'tsu' : s.warn ? 'warn' : 'live',
@@ -17536,14 +18151,20 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     /* EEW を選んでいる間は、津波情報が初めて出たときだけ津波へ切り替え、その後の更新では EEW のままにする
        （巨大地震では続報の間に津波情報が何度も更新され、そのたびに対象地域が見えなくなるため。Version 343） */
-    if (s.infoShown && !(s.ivView === 'eew' && prev)) {
-      $('tsu').hidden = false;
-      $('info').classList.add('short');
-      /* 切替後に津波情報が更新されたら、津波情報の表示に戻す。
-         震度速報の後に津波情報（若干の海面変動以上）が入ってきたときも、1つの地震でもすぐ「EEW｜震度｜津波」の切替で津波側を出す */
-      if (s.ivView || top >= 1) {
+    const stay = !cfg.iv && (s.ivView || (top >= 1 && 'int')); /* 「切り替えない」：ボタンだけ出して、今の画面のまま */
+    if (s.infoShown && (stay || !(s.ivView === 'eew' && prev))) {
+      if (stay) {
         s.ivAuto = false;
-        ivView('tsu');
+        ivView(stay, true);
+      } else {
+        $('tsu').hidden = false;
+        $('info').classList.add('short');
+        /* 切替後に津波情報が更新されたら、津波情報の表示に戻す。
+           震度速報の後に津波情報（若干の海面変動以上）が入ってきたときも、1つの地震でもすぐ「EEW｜震度｜津波」の切替で津波側を出す */
+        if (s.ivView || top >= 1) {
+          s.ivAuto = false;
+          ivView('tsu');
+        }
       }
       let x0 = e.q.lon,
         x1 = e.q.lon,
@@ -17558,7 +18179,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           y1 = Math.max(y1, c.lat);
         }
       });
-      if (upd !== 'down' || top >= 2) fitBox(x0, x1, y0, y1, 0.4);
+      if (upd !== 'down' || top >= 2) fitIv('tsu', x0, x1, y0, y1, 0.4);
     }
     tsuResDraw();
     /* 引き下げ・解除の見出し：下がった予報区の元の区分のうち、いちばん高いもの */
@@ -17613,6 +18234,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
                 r => r.name + '（' + (s.tsuOld ? ['', '予報', '注意報', '津波', '大津波'] : ['', '予報', '注意報', '警報', '大津波警報'])[r.cat] + '・' + r.lab + '）'
               )
               .join('、')) +
+        /* 全国の津波警報の体制は1949年から（仙台管区気象台「三陸津波警報組織」。三陸は1941年から）。1923年の地震に付く */
+        (prev ? '' : infoNew(e.q, '1949-01-01', 1949)) +
         '</div>'
     );
     if (up.some(r => r.cat >= 3)) playEws(dnClock());
@@ -18131,22 +18754,26 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     TOBS_MAX = 18000,
     TOBS_CHK = 10;
   let TS = null;
-  function tstnInit() {
+  const tstnInit = () => TS || jobDrain(tstnInitG());
+  function* tstnInitG() {
     if (TS) return TS;
     const co = [],
-      off = [];
+      off = [],
+      /* 市区町村名（市・町・村を除く）は先に1回だけ求める */
+      cnm = CITIES.map(c => c.name.replace(/[市町村]$/, ''));
     for (const [name, lon, lat, o] of TSTN) {
+      if (jobLate()) yield;
       const kx = 111.32 * Math.cos(lat * D2R);
       /* 沿岸の観測点は、その観測点がある都道府県（最も近い市区町村）の海岸に結びつける。 */
       let pf = 0;
       if (!o) {
         /* 観測点の名前が市区町村名で始まればその都道府県（下関市○○など）。無ければ最も近い市区町村 */
         let ml = 0;
-        for (const c of CITIES) {
-          const cn = c.name.replace(/[市町村]$/, '');
+        for (let k = 0; k < cnm.length; k++) {
+          const cn = cnm[k];
           if (cn.length > ml && cn.length >= 2 && name.startsWith(cn)) {
             ml = cn.length;
-            pf = AREAS[c.area].pref;
+            pf = AREAS[CITIES[k].area].pref;
           }
         }
         let cd = pf ? -1 : 1e18;
@@ -18202,8 +18829,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         co.push(st);
       }
     }
-    TS = { co, off };
-    return TS;
+    return TS || (TS = { co, off });
   }
   /* 沖合の観測点に届く津波（高さ・到達時間・押し引き）。computeTsunami0G の中で、波源と海の経路が求まった後に呼ぶ */
   /* ジェネレーター（沖合の観測点ごとに区切れる。M9級で1回20〜30ms止まっていた）。結果は同じ */
@@ -20806,13 +21432,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (
       !sim.fake &&
       sim.infoShown &&
-      ((!sim.ivView && !$('tsu').hidden) || (sim.ivView === 'int' && sim.ivAuto)) &&
+      ((!sim.ivView && !$('tsu').hidden) || (sim.ivView === 'int' && sim.ivAuto && cfg.iv)) &&
       sim.tsuShown &&
       sim.tsunami.regs[0].cat >= 1 &&
-      t >= Math.max(sim.infoAt, sim.tsuAt || 0) + INFO_TO_TSU
+      (!cfg.iv || t >= Math.max(sim.infoAt, sim.tsuAt || 0) + INFO_TO_TSU)
     ) {
+      /* 震度と津波が並んでいる間に「切り替えない」にしたら、震度のまま切替のボタンを出す */
       sim.ivAuto = false;
-      ivView('tsu');
+      ivView(cfg.iv ? 'tsu' : 'int', !cfg.iv);
     }
     /* 津波注意報以上の発表中は、震度速報がまだ出ていない間（緊急地震速報の表示が終わってから震度速報まで、次の地震で画面が切り替わった後）も、
        緊急地震速報を表示していなければ津波の表示を出し、状態表示も津波のままにする */
@@ -21057,14 +21684,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const wasPaused = !!sim.paused,
       back = redo || !sim.running || T < sim.t - 1e-6,
       /* EEW を選んだまま時刻を戻したら、戻した先でも EEW のまま（対象地域の広がりを見比べられるように。Version 343） */
-      eewKeep = back && sim.ivView === 'eew';
+      /* 「切り替えない」では、震度・津波を見ていたときも同じ */
+      ivKeep = back && (!cfg.iv || sim.ivView === 'eew') ? sim.ivView : null,
+      ivPrev = sim.ivPrev;
     seeking = true;
     try {
       if (back) start(false);
       /* 終わりの時刻（endT）は津波の計算などが終わると延びるので、進めながらその時点の endT で止める */
       while (sim && sim.running && sim.t < Math.min(T, sim.endT) - 1e-9) {
-        /* 揺れが収まった後（津波の観測を待つ間）は5秒ずつ進めて速くする */
-        const dt = Math.min(sim.t > sim.shakeEnd ? 5 : 0.25, T - sim.t);
+        /* 揺れが収まった後（津波の観測を待つ間）は5秒ずつ進めて速くする。5秒の区切りに合わせる
+           （ずれていると、10秒ごとに判定する津波の観測と、ほかの発表の記録の順が数秒前後していた。Version 356） */
+        const dt = Math.min(sim.t > sim.shakeEnd ? 5 * Math.floor(sim.t / 5 + 1.000001) - sim.t : 0.25, T - sim.t);
         sim.t += dt;
         sim.rt += dt;
         if (!simBody(performance.now())) break;
@@ -21073,10 +21703,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         sim.lastHeat = -1;
         paintHeat(sim.t);
       }
-      if (eewKeep && sim && sim.infoShown && sim.ivView && ivHas(sim, 'eew')) {
+      if (ivKeep && sim && sim.infoShown && sim.ivView && ivHas(sim, ivKeep)) {
         sim.ivAuto = false;
-        ivView('eew');
+        ivView(ivKeep, sim.ivView === ivKeep);
       }
+      if (back && sim) sim.ivPrev = ivKeep && ivKeep !== 'eew' ? ivKeep : ivPrev;
     } finally {
       seeking = false;
       if (sim) {
@@ -22048,7 +22679,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     if (jobLate()) yield;
     const ev = [];
-    sec.forEach((L, j) => {
+    let yc = 0;
+    for (let [j, L] of sec) {
+      if ((++yc & 255) === 0 && jobLate()) yield;
       if (L.length > 1) {
         L.sort((p, q) => p.a - q.a);
         const o = [L[0]];
@@ -22069,7 +22702,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (x.next) for (const [t, w] of x.next) ev.push([t, j, w]);
         if (x.b < Infinity) ev.push([x.b, j, -1]);
       }
-    });
+    }
     if (jobLate()) yield;
     ev.sort((p, q) => p[0] - q[0] || q[2] - p[2]);
     return (outMemo = { src, seed, n, sec, ev });
@@ -22458,6 +23091,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   function* buildMotionG0() {
     const base = Math.min(...EQS.map(q => q.dt || 0));
+    /* 停電の予定は、波形の計算（outageDips）でも下の cuts でも使う。途中で一気に求めないように先に少しずつ求める（Version 356） */
+    yield* outNowG();
     const parts = [];
     for (let k = 0; k < EQS.length; k++) {
       const q = EQS[k];
@@ -22465,7 +23100,6 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     /* 地震ごとのP波・S波の到達時刻（重なりの表示用） */
     const arr = parts.map((p, k) => ({ k, tP: p.t0 + p.o.tP, tS: p.t0 + p.o.tS, I: p.o.I }));
-    yield* outNowG();
     /* 停電は、この地点を含む区画の値（地図の停電の表示と同じ） */
     const cuts = outAt(SITE.lon, SITE.lat).map(x => ({ a: x.a, b: x.b, dip: false, why: x.why }));
     if (parts.length === 1) return Object.assign(parts[0].o, { arr, outs: outageJoin(cuts.concat(parts[0].o.outs)) });
@@ -23061,7 +23695,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 木目：オークの板目の濃さ（0〜1前後）を1回だけ作り（woodField。木目を横切る向き512×沿う向き256：沿う向きの変化はゆるやかなので半分の細かさ）、各家具は「色付け・ずらし・向き・板の分け方」だけを変えて使い回す。
      家具ごとにノイズを計算しないので、前より起動が速く、画像も細かくできる。年輪の晩材（濃い帯）・早材の導管（細い筋）・繊維・色むら */
   let WOODF = null;
-  function woodField() {
+  const woodField = () => WOODF || jobDrain(woodFieldG());
+  function* woodFieldG() {
     if (WOODF) return WOODF;
     const N = 512,
       NA = 256,
@@ -23076,6 +23711,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       fib = new Float32Array(N);
     for (let y = 0; y < N; y++) fib[y] = texHash(y, 11, 507);
     for (let y = 0; y < N; y++) {
+      if ((y & 15) === 15 && jobLate()) yield;
       const b = y / N;
       for (let x = 0; x < NA; x++) {
         const a = x / NA;
@@ -29412,7 +30048,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     ground.receiveShadow = true;
     scene.add(ground);
     yield;
-    woodField();
+    yield* woodFieldG();
     yield;
     // 床・壁（オークのフローリング、しっくい調の壁、白い幅木、窓枠とカーテン、ラグ、時計、絵、照明のかさ）
     /* 床：木目の板（4枚で1単位）を繰り返す。ぼかし縮小が効くテクスチャ1枚なので遠くでもチラつかない */
@@ -29491,8 +30127,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const rug = box(1.6, 0.01, 2.2, mat(0xffffff, { map: rugTex(), roughness: 1 }), -0.85, 0.005, 0.4);
     rug.castShadow = false;
     room.add(rug);
+    yield;
     // 時計（壁掛け）：木の縁、白い文字盤と目盛り・針。釘に掛かっていて揺れる（buildClock）
     const clockG = buildClock(room);
+    yield;
     /* 壁の絵（本棚と食器棚の間）：木の額とやわらかい色の抽象画 */
     const artTex = cvTex('art', 128, 160, (g, W, H) => {
       g.fillStyle = '#ece6da';
@@ -33082,7 +33720,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (RM.moJob) {
       if (RM.moJob.fin || !jobQ.includes(RM.moJob)) {
         if (!RM.moJob.fin) RM.moJob = null;
-      } else if (RM.playing && RM.mode === 'sync' && sim && sim.t >= RM.moNeed) jobFinish(RM.moJob);
+      } else if (RM.playing && RM.mode === 'sync' && sim && sim.t >= RM.moNeed && !sim.holdF && !sim.paused) jobFinish(RM.moJob); /* 時計を待たせている間（simStep）と一時停止中は、空き時間で進める */
     }
     if (!R) return glFrame(dtReal);
     if (RM.playing && RM.motion) {
@@ -34041,6 +34679,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     $('cStyle').value = cfg.style;
     $('cMag').value = cfg.mag;
     $('cZoom').value = cfg.zoom ? '1' : '0';
+    $('cIv').value = cfg.iv ? '1' : '0';
     $('cWave').value = cfg.waves ? '1' : '0';
     $('cWaveKeep').value = cfg.wavesKeep ? '1' : '0';
     $('cWaveKeep').disabled = !cfg.waves;
@@ -34065,7 +34704,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         cArc: cfg.arc !== d.arc, cNets: cfg.net.some((v, i) => v !== d.net[i]), cDelay: cfg.delay !== d.delay,
         cGrow: cfg.grow !== d.grow, cErr: cfg.err !== d.err, cPlum: cfg.plum !== d.plum, cWarn: cfg.warnTh !== d.warnTh,
         cLpw: cfg.lpw !== d.lpw, cArea: cfg.areaTh !== d.areaTh, cWarnT: cfg.warnT !== d.warnT, cDeep: cfg.deep !== d.deep, cMis: cfg.mis !== d.mis, cDlySea: cfg.dlySea !== d.dlySea,
-        cStyle: cfg.style !== d.style, cMag: cfg.mag !== d.mag, cRt: cfg.rt !== d.rt, cZoom: cfg.zoom !== d.zoom, cWave: cfg.waves !== d.waves,
+        cStyle: cfg.style !== d.style, cMag: cfg.mag !== d.mag, cRt: cfg.rt !== d.rt, cZoom: cfg.zoom !== d.zoom, cIv: cfg.iv !== d.iv, cWave: cfg.waves !== d.waves,
         cWaveKeep: cfg.wavesKeep !== d.wavesKeep, cExtra: (cfg.extra || 0) !== (d.extra || 0), cTsu: cfg.tsu !== d.tsu, cPast: cfg.past !== d.past
       };
     for (const id in ch) {
@@ -34129,6 +34768,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   onCfg('cStyle', 'onchange', v => (cfg.style = v));
   onCfg('cMag', 'onchange', v => (cfg.mag = v));
   onCfg('cZoom', 'onchange', v => (cfg.zoom = v === '1'));
+  onCfg('cIv', 'onchange', v => (cfg.iv = v === '1'));
   onCfg('cWave', 'onchange', v => (cfg.waves = v === '1'));
   onCfg('cWv', 'onchange', v => (cfg.wv = v));
   for (const x of document.querySelectorAll('#layers .lyw button'))
@@ -34185,6 +34825,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cTsu: [() => (cfg.tsu = CFG0.tsu), true, () => optTxt('cTsu', b01(CFG0.tsu))],
     cPast: [() => (cfg.past = CFG0.past), false, () => optTxt('cPast', CFG0.past)],
     cZoom: [() => (cfg.zoom = CFG0.zoom), false, () => optTxt('cZoom', b01(CFG0.zoom))],
+    cIv: [() => (cfg.iv = CFG0.iv), false, () => optTxt('cIv', b01(CFG0.iv))],
     cWave: [() => (cfg.waves = CFG0.waves), false, () => optTxt('cWave', b01(CFG0.waves))],
     cWaveKeep: [() => (cfg.wavesKeep = CFG0.wavesKeep), false, () => optTxt('cWaveKeep', b01(CFG0.wavesKeep))],
     cExtra: [() => (cfg.extra = CFG0.extra), false, () => (CFG0.extra ? '+' + CFG0.extra + '秒' : 'なし')]
@@ -34224,7 +34865,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cMag: '気象庁マグニチュード（M）は速報に使う値、モーメントマグニチュード（Mw）は断層の大きさとずれから求める値で、巨大地震でも頭打ちになりません。',
     cRt: '「これまでの最大震度」は各地の最大の揺れを残して塗ります。「いま揺れている強さ」はその時点の揺れで塗り、揺れが通り過ぎる様子が見えます。',
     cTsu: '津波警報・注意報と津波情報を発表するかどうかです。',
-    cPast: '過去の地震の緊急地震速報と津波情報の出し方です。「今の仕組みで発表」は、PLUM法や海底地震計、今の津波警報の運用で出します。「当時の発表を再生」は、気象庁の発表記録と当時の決まりで出し、当時警報が出なかった地震では出しません（緊急地震速報の設定を変えると、記録は使わず計算で出します）。',
+    cPast: '過去の地震の緊急地震速報と津波情報の出し方です。「今の仕組みで発表」は、PLUM法や海底地震計、今の津波警報の運用で出します。「当時の発表を再生」は、気象庁の発表記録と当時の決まりで出し、当時警報が出なかった地震では出しません（この下の「2つの地震の誤認」のほかの設定を変えると、速報は記録を使わず計算で出します）。',
     cDip: '断層面の傾きです。傾いた断層の上側（上盤）は揺れが強くなりやすく、津波を起こす海底の動き方も変わります。「ランダム」は地震の種類に合った範囲から選びます（過去の地震・想定はその地震の値）。',
     cRup: '断層が割れていく向きです。破壊が進んでいく先では揺れが強くなります（指向性）。',
     cBias: '全体の揺れの強さを震度で上げ下げします。',
@@ -34239,9 +34880,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cWarn: '緊急地震速報（警報）を出す条件です。気象庁は最大予測震度5弱以上です。',
     cLpw: '長周期地震動階級3以上が予測される場合も警報を出すかどうかです（気象庁は2023年2月から）。',
     cArea: '警報の対象にする地域の範囲です。気象庁は予測震度4以上の地域です。',
-    cWarnT: '警報の対象地域を増やす続報を、地震の検知から何秒後まで出すかです。既定は今の気象庁の決まりの180秒です。「過去の地震の発表」を「当時の発表を再生」にすると、当時の決まり（2018年3月まで60秒、2019年7月まで90秒）になります。短くしても、最初の警報は出ます。',
+    cWarnT: '警報の対象地域を増やす続報を、地震の検知から何秒後まで出すかです。既定は今の気象庁の決まりの180秒です。一番上の「過去の地震の発表」を「当時の発表を再生」にすると、当時の決まり（2018年3月まで60秒、2019年7月まで90秒）になります。短くしても、最初の警報は出ます。',
     cDeep: '深さ150kmより深い地震は、震源とMからの予測の精度が低いため、その予測を警報の判断に使いません（気象庁と同じ）。',
     cFake: '地震が起きていないのに速報が出て、あとから取り消される流れを試します。',
+    cIv: '新しい震度速報や津波情報が出たとき、「EEW｜震度｜津波」の画面を自動で切り替えるかどうかです。「切り替えない」でも、EEWのボタンが消えたときと、別の地震の緊急地震速報が出たときは切り替わります。',
     cZoom: '緊急地震速報（警報）が出たとき、震源と対象地域へ地図を自動で寄せるかどうかです。',
     cWave: 'P波（初めの小さな揺れ）とS波（あとから来る大きな揺れ）の広がりを円で示します。',
     cWaveKeep: 'P波・S波の円を、揺れが及ぶ範囲を超えたら消すか、表示し続けるかです。',
@@ -34361,6 +35003,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     qkHide();
     hintOff(true);
     if (sim) reset();
+    setPastAdd(false);
     /* プリセットは選んでいる地震だけを置き換えるので、先に地震を1つにする（複数の地震が残らないように） */
     if (c.pre) {
       P = EQS[selQ] || EQS[0];
@@ -34864,7 +35507,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         rupU: f ? (Number.isInteger(f[2]) && rup[f[2]]) || null : null,
         /* 遠地地震（地図をタップして置ける海外の震源）も共有できるよう、範囲を海の格子より広くとる */
         /* 小数3桁まで読む（シナリオの震央は小数3桁） */
-        lon: clampN(a[0], 60, 260, 139.85, 3),
+        lon: clampN(a[0], -180, 360, 139.85, 3),
         lat: clampN(a[1], -70, 85, 35.68, 3),
         depth: Math.round(clampN(a[2], 0, 700, 30)),
         M: clampN(a[3], 2, 10, 7.3, 1),
@@ -35098,7 +35741,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* ===== 地盤格子の PNG を JavaScript で読む =====
 zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、どの端末でも同じ値にする。
      対象は 8bit グレースケール・インターレースなしだけ（埋め込みのデータがこの形式） */
-  function inflateZ(src) {
+  const inflateZ = src => jobDrain(inflateG(src));
+  /* ジョブの中では途中で区切れるように（SG の外の形の展開で約0.1秒止まっていた。Version 356） */
+  function* inflateG(src) {
     let pos = 2, bb = 0, bc = 0; /* zlib の頭2バイトを飛ばす */
     let out = new Uint8Array(src.length * 8), on = 0;
     const need = n => {
@@ -35222,7 +35867,8 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
           lt = mk(L.subarray(0, hl));
           dt = mk(L.subarray(hl));
         }
-        for (;;) {
+        for (let yc = 1; ; yc++) {
+          if ((yc & 4095) === 0 && jobLate()) yield;
           const s = dec(lt);
           if (s < 256) {
             need(1);
@@ -35231,7 +35877,11 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
           else {
             const k = s - 257, len = LB[k] + bit(LE[k]), d = dec(dt), dist = DB[d] + bit(DE[d]);
             need(len);
-            for (let i = 0; i < len; i++, on++) out[on] = out[on - dist];
+            /* 同じ値が続く所（海・陸の一様な所）はまとめて埋める */
+            if (dist === 1 && len > 16) {
+              out.fill(out[on - 1], on, on + len);
+              on += len;
+            } else for (let i = 0; i < len; i++, on++) out[on] = out[on - dist];
           }
         }
       } else throw new Error('inflate: bad block');
@@ -35239,9 +35889,11 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
     }
     return out.subarray(0, on);
   }
-  function pngGray8(b64) {
+  const pngGray8 = b64 => jobDrain(pngGray8G(b64));
+  function* pngGray8G(b64) {
     const bin = atob(b64), b = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    if (jobLate()) yield;
     const u32 = p => ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0;
     let p = 8, w = 0, h = 0;
     const parts = [];
@@ -35264,12 +35916,13 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
       z.set(q, o);
       o += q.length;
     }
-    const raw = inflateZ(z), px = new Uint8Array(w * h);
+    const raw = yield* inflateG(z), px = new Uint8Array(w * h);
     if (raw.length < (w + 1) * h) throw new Error('png: short');
     /* 1行目の「上」と各行の左端の「左」は0：上の行の代わりに0の行を使う */
     const zero = new Uint8Array(w);
     let prev = zero;
     for (let r = 0; r < h; r++) {
+      if ((r & 31) === 31 && jobLate()) yield;
       const f = raw[r * (w + 1)], s = r * (w + 1) + 1, cur = px.subarray(r * w, r * w + w), x = raw.subarray(s, s + w);
       if (f === 0) cur.set(x);
       else if (f === 1) {
