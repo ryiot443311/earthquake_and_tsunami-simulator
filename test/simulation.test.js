@@ -978,12 +978,12 @@ test('続報で増えた県の点滅：0.6秒は黄色、その後0.52秒ごと�
 });
 
 /* ---- Version 340：警報の続報の期限 ---- */
-const eewLim = warnT => {
+const eewLim = (warnT, past = 'then') => {
   const QDAY = new Map([
     ['142.86,38.1,24,9', Date.parse('2011-03-11T14:46+09:00')],
     ['144.08,41.78,42,8', Date.parse('2003-09-26T04:50+09:00')]
   ]);
-  return load(['EEW_LIM', 'eewLimAt', 'eewDayKey', 'eewLimOf', 'eewWarnOk'], { cfg: { warnT }, QDAY, Date });
+  return load(['EEW_LIM', 'eewLimAt', 'eewDayKey', 'eewLimOf', 'eewWarnOk'], { cfg: { warnT, past }, QDAY, Date });
 };
 test('警報の続報の期限：決まりが変わった日の前後で60・90・180秒、警報が始まる前の地震は今の決まり', () => {
   const { eewLimAt } = eewLim(-1),
@@ -996,7 +996,7 @@ test('警報の続報の期限：決まりが変わった日の前後で60・90�
   assert.equal(at('2019-07-18T12:00+09:00'), 180);
   assert.equal(eewLimAt(Infinity), 180);
 });
-test('警報の続報の期限：過去の地震は当時の決まり、値を変えた地震・自分で置いた地震は今の決まり', () => {
+test('警報の続報の期限：当時の発表の再生では、過去の地震は当時の決まり、値を変えた地震・自分で置いた地震は今の決まり', () => {
   const { eewLimOf } = eewLim(-1),
     q = { lon: 142.86, lat: 38.1, depth: 24, M: 9.0, pre: 1 };
   assert.equal(eewLimOf(q), 60);
@@ -1004,8 +1004,10 @@ test('警報の続報の期限：過去の地震は当時の決まり、値を�
   assert.equal(eewLimOf(Object.assign({}, q, { M: 8.9 })), 180);
   assert.equal(eewLimOf({ lon: 144.08, lat: 41.78, depth: 42, M: 8.0, pre: 1 }), 180);
   assert.equal(eewLimOf(null), 180);
+  /* 既定（今の仕組みで発表）は、過去の地震も今の決まり（Version 346） */
+  assert.equal(eewLim(-1, 'now').eewLimOf(q), 180);
 });
-test('警報の続報の期限：0秒は最初の警報だけ、500秒はちょうど500秒まで、既定は当時の決まりまで', () => {
+test('警報の続報の期限：0秒は最初の警報だけ、500秒はちょうど500秒まで、既定はその地震の決まりまで', () => {
   const q = { lon: 142.86, lat: 38.1, depth: 24, M: 9.0, pre: 1 },
     ok = (w, warned, dt) => eewLim(w).eewWarnOk(q, warned, dt);
   assert.equal(ok(0, false, 8), true);
@@ -1207,4 +1209,335 @@ test('ワゴン：こぼれた分だけ軽くなり、慣性も同じ割合で�
   wagonMass(o);
   assert.equal(o.b.m, 12);
   assert.ok(Math.abs(o.b.im - 1 / 12) < 1e-12 && Math.abs(o.b.iI[1] - 16 / 24) < 1e-12);
+});
+
+/* ===== 「EEW｜震度｜津波」の切り替え（Version 343） ===== */
+const evW = (k, warnRT, eewEndT, areas, o) =>
+  Object.assign({ k, warn: true, warnRT, eewDone: eewEndT != null, eewEndT, warnAreas: new Map(areas.map(i => [i, 4 + i / 10])), reports: [{ no: 1, t: warnRT }], warnRegs: [0] }, o);
+test('EEW の切り替え：警報の期間が重なる地震はまとめ、時間があいた地震は新しい方だけ', () => {
+  const { eewGroup } = load(['eewGroup']);
+  const ks = L => eewGroup(L).map(e => e.k).join();
+  assert.equal(ks([]), '');
+  assert.equal(ks([evW(0, 10, 100, [1]), evW(1, 20, null, [2])]), '0,1');
+  assert.equal(ks([evW(1, 5, 60, [2]), evW(0, 10, 100, [1])]), '0,1');
+  assert.equal(ks([evW(0, 10, 100, [1]), evW(1, 400, 500, [2])]), '1');
+  /* 続報の途中（終わりが決まっていない）は、後の地震と重なる */
+  assert.equal(ks([evW(0, 10, null, [1]), evW(1, 400, 500, [2])]), '0,1');
+  /* ②が①と③をつなぐ */
+  assert.equal(ks([evW(0, 10, 100, [1]), evW(1, 90, 300, [2]), evW(2, 200, 400, [3])]), '0,1,2');
+  /* 警報を出していない地震・取り消した地震は入れない */
+  assert.equal(ks([evW(0, 10, 100, [], { warn: false }), evW(1, 20, 100, [])]), '');
+});
+const ivEnv = (evs, o) => {
+  const els = {},
+    calls = [];
+  const mk = () => {
+    const c = new Set();
+    return {
+      hidden: true,
+      attr: {},
+      dataset: {},
+      setAttribute(k, v) {
+        this.attr[k] = v;
+      },
+      classList: { add: x => c.add(x), remove: x => c.delete(x), contains: x => c.has(x), toggle: (x, f) => (f ? c.add(x) : c.delete(x)) }
+    };
+  };
+  const btn = ['eew', 'int', 'tsu'].map(v => Object.assign(mk(), { dataset: { v } }));
+  const $ = id => els[id] || (els[id] = Object.assign(mk(), { querySelectorAll: () => btn }));
+  const sim = Object.assign({ evs, ivView: null, infoShown: true, running: true, t: 50, tsuShown: false, tsunami: null, warnAreas: new Map(), shown: null }, o);
+  const autoView = { on: true, t: { cx: 1, cy: 2, s: 3 } };
+  const fn = n => (...a) => calls.push(n);
+  const m = load(['eewGroup', 'eewActive', 'eewLive', 'shownAreas', 'ivHas', 'ivBtns', 'eewSwEnd', 'ivView'], {
+    $, sim, autoView, view: { cx: 0, cy: 0, s: 1 }, cfg: { zoom: true }, infoFoldT: 0, dirty: false, clearTimeout() {},
+    legSync: fn('leg'), tsuOpen: fn('tsuOpen'), eewInfRender: fn('render'), eewInfOpen: fn('open'), paintWarn: fn('paint'),
+    fitEew: () => (autoView.t = { fit: 1 })
+  });
+  const btns = () => btn.filter(b => !b.hidden).map(b => b.dataset.v + (b.attr['aria-pressed'] === 'true' ? '*' : '')).join('|');
+  const box = () => ['eewInf', 'info', 'tsu'].filter(i => !$(i).hidden).join();
+  return Object.assign(m, { sim, autoView, calls, btns, box, $ });
+};
+test('EEW の切り替え：出ている情報のボタンだけを EEW・震度・津波の順に出し、選んだ1つの内容だけを見せる', () => {
+  const m = ivEnv([evW(0, 10, 100, [1, 2])]);
+  m.ivView('int', true);
+  assert.equal(m.btns(), 'eew|int*');
+  assert.equal(m.box(), 'info');
+  assert.equal(m.$('info').classList.contains('fold'), false); /* 震度速報を出した時の開き方のまま */
+  m.sim.tsuShown = true;
+  m.sim.tsunami = { gen: true };
+  m.ivView('tsu');
+  assert.equal(m.btns(), 'eew|int|tsu*');
+  assert.equal(m.box(), 'tsu');
+  m.ivView('eew');
+  assert.equal(m.btns(), 'eew*|int|tsu');
+  assert.equal(m.box(), 'eewInf');
+  assert.ok(m.calls.includes('paint'));
+  m.ivView(null);
+  assert.equal(m.$('ivSw').hidden, true);
+  assert.equal(m.$('eewInf').hidden, true);
+  /* 警報を出した地震がなければ、これまでどおり「震度｜津波」 */
+  const n = ivEnv([evW(0, 10, 100, [], { warn: false })], { tsuShown: true, tsunami: { gen: true } });
+  n.ivView('int');
+  assert.equal(n.btns(), 'int*|tsu');
+});
+test('EEW の切り替え：対象地域は続報の追加分も入れ、地震どうしは合わせる。ほかの表示では今までどおり', () => {
+  const a = evW(0, 10, null, [1, 2]),
+    b = evW(1, 20, null, [2, 3]),
+    m = ivEnv([a, b], { shown: 0 });
+  m.ivView('int');
+  assert.deepEqual([...m.shownAreas().keys()], [1, 2]);
+  m.ivView('eew');
+  assert.deepEqual([...m.shownAreas().keys()].sort(), [1, 2, 3]);
+  b.warnAreas.set(7, 5);
+  assert.ok(m.shownAreas().has(7));
+});
+test('EEW の切り替え：地図は対象地域へ寄せ、ほかへ切り替えたら元へ戻す。手で動かした後は動かさない', () => {
+  const m = ivEnv([evW(0, 10, null, [1])]);
+  m.ivView('int');
+  m.ivView('eew');
+  assert.equal(m.autoView.t.fit, 1);
+  m.ivView('int');
+  assert.equal(m.autoView.t.s, 3);
+  m.autoView.on = false;
+  m.autoView.t = null;
+  m.ivView('eew');
+  assert.equal(m.autoView.t, null);
+  m.ivView('int');
+  assert.equal(m.autoView.t, null);
+});
+test('EEW の切り替え：ボタンは縦テロップと同じ時（最後の地震の表示の終わり）に消え、見ていたら津波か震度へ移す', () => {
+  /* 津波あり：②が終わる200秒まで残り、EEW を見ていたら津波へ。地図は元の位置へ */
+  const m = ivEnv([evW(0, 10, 100, [1]), evW(1, 20, 200, [2])], { tsuShown: true, tsunami: { gen: true } });
+  m.ivView('eew');
+  m.sim.t = 199;
+  m.eewSwEnd();
+  assert.equal(m.btns(), 'eew*|int|tsu');
+  m.sim.t = 200;
+  m.eewSwEnd();
+  assert.equal(m.btns(), 'int|tsu*');
+  assert.equal(m.box(), 'tsu');
+  assert.equal(m.autoView.t.s, 3);
+  /* 震度を選んでいたら、震度のまま */
+  const n = ivEnv([evW(0, 10, 100, [1])], { tsuShown: true, tsunami: { gen: true } });
+  n.ivView('int');
+  n.sim.t = 100;
+  n.eewSwEnd();
+  assert.equal(n.btns(), 'int*|tsu');
+  /* 津波情報なし：震度へ移し、切替ごと消す */
+  const q = ivEnv([evW(0, 10, 100, [1])]);
+  q.ivView('eew');
+  q.sim.t = 100;
+  q.eewSwEnd();
+  assert.equal(q.sim.ivView, null);
+  assert.equal(q.$('ivSw').hidden, true);
+  assert.equal(q.box(), 'info');
+  /* 続報の途中は、時間がたっても残る。シミュレーションが終わったら消える */
+  const w = ivEnv([evW(0, 10, null, [1])]);
+  w.ivView('int', true);
+  w.sim.t = 900;
+  w.eewSwEnd();
+  assert.equal(w.btns(), 'eew|int*');
+  w.sim.running = false;
+  w.eewSwEnd();
+  assert.equal(w.$('ivSw').hidden, true);
+});
+
+/* ===== 過去の地震の発表記録・時代の決まり・津波の引き下げと解除（Version 345） ===== */
+const vm345 = require('node:vm'),
+  fs345 = require('node:fs'),
+  path345 = require('node:path');
+const B345 = (() => {
+  const c = vm345.createContext({});
+  vm345.runInContext(fs345.readFileSync(path345.join(__dirname, '..', 'data', 'map.js'), 'utf8').replace(/^\s*const B\b/m, 'var B'), c);
+  return c.B;
+})();
+/* 過去の地震の一覧の発生日時（index.html の QDAY と同じ） */
+const DAY345 = [
+  [2, '2011-03-11T14:46:18+09:00'],
+  [3, '2024-01-01T16:10:22+09:00'],
+  [4, '2016-04-16T01:25:05+09:00'],
+  [5, '2003-09-26T04:50:07+09:00'],
+  [6, '2022-03-16T23:36:32+09:00'],
+  [7, '2015-05-30T20:23:14+09:00'],
+  [8, '2024-03-01T05:43+09:00']
+];
+const rec345 = (more, o) => {
+  const { PRESETS, eewDayKey } = load(['PRESETS', 'eewDayKey']);
+  const QDAY = new Map(DAY345.map(([i, d]) => [eewDayKey(PRESETS[i][1]), Date.parse(d)]));
+  const std = { net: 'jma', delay: 1, dlySea: 1, grow: 1, err: 1, plum: true, warnTh: 4.5, areaTh: 3.5, warnT: -1, deep: 1, lpw: true };
+  const g = Object.assign({ cfg: Object.assign({ tsu: true, past: 'then' }, std), CFG0: std, AREAS: B345.areas.map(a => ({ name: a[1] })), QDAY, Date, JSON, Map, Array, Infinity }, o);
+  const m = load(
+    ['PRESETS', 'eewDayKey', 'EEW_LIM', 'EEW_REC_AREA', 'EEW_REC_DB', 'EEW_REC_KEY', 'EEW_REC_V', 'EEW_REC_MW', 'EEW_REC_CFG', 'eewCfgStd', 'eewRecMemo', 'eewRecOf', 'EEW_ERA_NOW', 'eewEra', 'TSU_REC_DB', 'TSU_REC_KEY', 'tsuRecMemo', 'tsuRecOf', 'infoNew'].concat(more || []),
+    g
+  );
+  return Object.assign(m, { q: i => Object.assign({ pre: 1 }, m.PRESETS[i][1]), cfg: g.cfg });
+};
+test('緊急地震速報の発表記録：報の数・時刻・震源・警報の地域が気象庁の公表どおり', () => {
+  const m = rec345();
+  /* [一覧の番号, 報の数, 第1報（検知からの秒）, 最終報, 最初の警報の報] */
+  for (const [i, n, a, z, w] of [
+    [2, 15, 5.4, 116.8, 4],
+    [3, 46, 6, 248.5, 1],
+    [4, 12, 0, 0, 1],
+    [6, 70, 0, 0, 0]
+  ]) {
+    const R = m.eewRecOf(m.q(i));
+    assert.equal(R.r.length, n);
+    if (a) assert.deepEqual([R.r[0][0], R.r[n - 1][0]], [a, z]);
+    if (w) assert.equal(Math.min(...R.w.keys()), w);
+    R.r.forEach((r, k) => {
+      assert.ok(!k || r[0] >= R.r[k - 1][0], '時刻が前の報より前');
+      assert.ok(r[1] > 24 && r[1] < 46 && r[2] > 122 && r[2] < 150 && r[3] >= 0 && r[4] >= 1 && r[4] < 9.5, '震源・Mの範囲');
+    });
+  }
+  /* 2011年：第4報 M7.2 で警報、最終報 M8.1 */
+  const R = m.eewRecOf(m.q(2));
+  assert.equal(R.r[3][4], 7.2);
+  assert.equal(R.r[14][4], 8.1);
+  /* 地域の名前はすべて地図の「地震情報の地域」にある */
+  const names = new Set(B345.areas.map(a => a[1]));
+  for (const n of m.EEW_REC_AREA) assert.ok(names.has(n), n);
+  for (const k of Object.keys(m.EEW_REC_DB)) assert.ok(m.EEW_REC_DB[k][1].split('|').length >= 9, k);
+});
+test('緊急地震速報の発表記録：警報が出なかった地震・設定を変えたとき・自分で置いた地震には使わない', () => {
+  const m = rec345();
+  assert.equal(m.eewRecOf(m.q(7)), '-');
+  assert.equal(m.eewRecOf(m.q(8)), '-');
+  for (const i of [0, 1, 5]) assert.equal(m.eewRecOf(m.q(i)), null);
+  assert.equal(m.eewRecOf(Object.assign(m.q(2), { pre: 0 })), null);
+  assert.equal(m.eewRecOf(Object.assign(m.q(2), { M: 8.9 })), null);
+  m.cfg.plum = false;
+  assert.equal(m.eewRecOf(m.q(2)), null);
+});
+test('緊急地震速報の時代：PLUM法 2018年・海底地震計 2019年・長周期 2023年から', () => {
+  const m = rec345(),
+    s = i => {
+      const e = m.eewEra(i == null ? { lon: 1, lat: 2, depth: 3, M: 4 } : m.q(i));
+      return [e.plum, e.sea, e.lpw].map(Number).join('');
+    };
+  assert.equal(s(2), '000');
+  assert.equal(s(4), '000');
+  assert.equal(s(7), '000');
+  assert.equal(s(6), '110');
+  assert.equal(s(3), '111');
+  /* 一般向けの速報が始まる前（2003年）と、想定・自分で置いた地震は今のもの */
+  assert.equal(s(5), '111');
+  assert.equal(s(0), '111');
+  assert.equal(s(null), '111');
+});
+test('当時はまだ無かった情報には、そのことを添える', () => {
+  const m = rec345();
+  assert.match(m.infoNew(m.q(2), '2013-03-28', 2013), /まだ無かった情報です（2013年から）/);
+  assert.equal(m.infoNew(m.q(4), '2013-03-28', 2013), '');
+  assert.equal(m.infoNew(m.q(0), '2013-03-28', 2013), '');
+});
+test('津波の発表記録：時刻・区分・高さが実際の発表どおり', () => {
+  const m = rec345(),
+    R = i => m.tsuRecOf(m.q(i)),
+    at = (r, k) => r.steps.map(x => x[0]).join() === k,
+    n = (r, i, c) => [...r.steps[i][1].values()].filter(v => v.cat === c).length;
+  /* 2011年：14:49 大津波3・津波5・注意報15 → 15:14 → 15:30 → 16:08 → 18:47 */
+  const a = R(2);
+  assert.ok(a.old && at(a, '192,1692,2652,4932,14472'));
+  assert.deepEqual([4, 3, 2].map(c => n(a, 0, c)), [3, 5, 15]);
+  assert.equal(a.steps[0][1].get('宮城県').lab, '6m');
+  assert.equal(a.steps[1][1].get('宮城県').lab, '10m以上');
+  assert.deepEqual([...a.steps[4][1].keys()], ['福岡県瀬戸内海沿岸']);
+  /* 能登：16:12 警報 → 16:22 石川県能登に大津波警報 → 20:30 警報へ */
+  const b = R(3);
+  assert.ok(!b.old && at(b, '128,728,15608'));
+  assert.deepEqual(['0', '1', '2'].map(i => b.steps[i][1].get('石川県能登').cat), [3, 4, 3]);
+  /* 熊本：1:27 有明・八代海に注意報 → 2:14 解除 */
+  const c = R(4);
+  assert.ok(at(c, '145,2965') && c.steps[0][1].get('有明・八代海').cat === 2 && c.steps[1][1].get('有明・八代海').cat === 1);
+  /* 十勝沖：4:56 → 9:00 注意報へ。福島県沖：2区域に注意報 */
+  assert.ok(at(R(5), '383,15023') && R(5).steps[1][1].get('北海道太平洋沿岸東部').cat === 2);
+  assert.ok(at(R(6), '170') && n(R(6), 0, 2) === 2);
+  for (const i of [0, 1, 7, 8]) assert.equal(R(i), null);
+  m.cfg.tsu = false;
+  assert.equal(R(2), null);
+});
+test('津波予報区の境：十勝は太平洋沿岸中部、積丹岬より東の後志は日本海沿岸北部', () => {
+  const { tsuRegion } = load(['tsuRegion'], { seaPt: (a, b) => [a, b] }),
+    r = (lon, lat, name) => tsuRegion(lon, lat, { pref: 1, name });
+  assert.equal(r(143.32, 42.3, '十勝地方南部'), '北海道太平洋沿岸中部');
+  assert.equal(r(143.6, 42.75, '十勝地方中部'), '北海道太平洋沿岸中部');
+  assert.equal(r(144.38, 42.98, '釧路地方中南部'), '北海道太平洋沿岸東部');
+  assert.equal(r(140.99, 43.2, '後志地方北部'), '北海道日本海沿岸北部');
+  assert.equal(r(140.45, 43.0, '後志地方西部'), '北海道日本海沿岸南部');
+});
+/* 引き下げ・解除の計画：hs＝予報区ごとの [名前, 区分, 観測の最大の高さ] */
+const plan345 = hs => {
+  const co = hs.map(h => ({ reg: h[0] })),
+    w = hs.map(h => ({ H: h[2], t0: 1200, T: 1200, kMax: 1, amp: k => h[2] * Math.exp(-0.25 * Math.max(0, k - 1)) })),
+    sim = {
+      evs: [{ tsuDone: true, tobs: { co: w } }],
+      startClock: Date.parse('2026-01-01T10:03:00+09:00'),
+      tsuT0: 180,
+      tsunami: { regs: hs.map(h => ({ name: h[0], cat: h[1], arr: 1200 })) }
+    },
+    { tsuPlanMk } = load(['rng', 'gauss', 'tsuPlanMk'], { sim, runSeed: 12345, SIM_MAX: 18000, tstnInit: () => ({ co }) });
+  return tsuPlanMk(0).map(p => Object.assign(p, { min: (p.t - 180) / 60, clk: sim.startClock + p.t * 1000 }));
+};
+test('津波の引き下げ・解除：小さい津波の注意報は2時間前後で解除、大きい津波は再生の範囲では下げない', () => {
+  const a = plan345([['岩手県', 2, 0.2], ['宮城県', 2, 0.1]]);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].cat, 1);
+  assert.deepEqual([...a[0].names].sort(), ['宮城県', '岩手県'].sort());
+  assert.ok(a[0].min >= 80 && a[0].min <= 190, '解除まで ' + a[0].min + '分');
+  /* 時刻は時計の10分の区切り */
+  for (const p of a) assert.equal(p.clk % 6e5, 0);
+  /* 警報は、注意報を経てから解除 */
+  const b = plan345([['岩手県', 3, 0.9], ['宮城県', 2, 0.3]]);
+  assert.deepEqual([b[0].cat, [...b[0].names]], [2, ['岩手県']]);
+  assert.ok(b[0].min >= 80 && b[0].min <= 240);
+  for (const p of b.slice(1)) assert.ok(p.cat === 1 && p.t >= b[0].t);
+  assert.equal(plan345([['岩手県', 4, 12], ['宮城県', 4, 15]]).length, 0);
+});
+test('津波の到達の状態：来襲・到達中と推測・確認を、観測と予想の時刻で分ける', () => {
+  const sim = { tsuSeen: new Map([['岩手県', 180], ['石川県能登', 180]]), t: 200, tobsCo: null },
+    { tsuArrSt } = load(['tsuArrSt'], { sim, Set });
+  const r = { name: '岩手県', arr: 1200 };
+  assert.equal(tsuArrSt(r), 0);
+  assert.equal(tsuArrSt({ name: '石川県能登', arr: 100 }), 1);
+  /* 後から加わった予報区で、到達予想時刻がとうに過ぎていれば「到達中と推測」 */
+  sim.tsuSeen.set('山形県', 2000);
+  sim.t = 2010;
+  assert.equal(tsuArrSt({ name: '山形県', arr: 900 }), 2);
+  sim.t = 1300;
+  assert.equal(tsuArrSt(r), 2);
+  assert.equal(tsuArrSt({ name: '石川県能登', arr: 100 }), 2);
+  sim.tobsCo = { rows: [{ reg: '岩手県', ft: '第1波識別不能' }] };
+  assert.equal(tsuArrSt(r), 2);
+  sim.tobsCo = { rows: [{ reg: '岩手県', ft: '10時20分' }] };
+  assert.equal(tsuArrSt(r), 3);
+});
+test('過去の地震の発表：既定は今の仕組みで、発表の記録・当時の決まり・当時の注意書きを使わない', () => {
+  const m = rec345();
+  m.cfg.past = 'now';
+  for (let i = 0; i < 9; i++) {
+    assert.equal(m.eewRecOf(m.q(i)), null);
+    assert.equal(m.tsuRecOf(m.q(i)), null);
+    const e = m.eewEra(m.q(i));
+    assert.ok(e.plum && e.sea && e.lpw);
+    assert.equal(m.infoNew(m.q(i), '2013-03-28', 2013), '');
+  }
+  const { CFG0 } = load(['CFG_VER', 'CFG0']);
+  assert.equal(CFG0.past, 'now');
+});
+test('当時の時刻：過去の地震の組は、共有リンクや余震を外した組でも当時の時刻。ほかの地震が混じると使わない', () => {
+  const q = (lon, dt, pre = 1) => ({ lon, lat: 38, depth: 10, M: 7, dt, pre }),
+    k = x => [x.lon, x.lat, x.depth, x.M].join(),
+    t0 = Date.parse('2011-03-11T14:46:18+09:00'),
+    QDAY = new Map([[k(q(142)), t0], [k(q(143)), t0 + 309000], [k(q(144)), t0 + 707000]]),
+    at = L => load(['eewDayKey', 'pastAt'], { QDAY, EQS: L, Infinity }).pastAt();
+  assert.equal(at([q(142, 0)]), t0);
+  assert.equal(at([q(142, 0), q(143, 309), q(144, 707)]), t0);
+  /* 本震を外して、2つ目から始める */
+  assert.equal(at([q(143, 0), q(144, 398)]), t0 + 309000);
+  assert.equal(at([q(143, 309), q(144, 707)]), t0 + 309000);
+  /* 間隔を変えた・自分で置いた地震・一覧に無い地震 */
+  assert.equal(at([q(142, 0), q(143, 60)]), 0);
+  assert.equal(at([q(142, 0), q(150, 60)]), 0);
+  assert.equal(at([q(142, 0, 0)]), 0);
 });

@@ -1839,6 +1839,7 @@ details.grp > summary > .gt { white-space: normal; text-wrap: balance; min-width
 .advtop .preset { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .advtop .preset span { white-space: nowrap; }
 .advtop .preset select { min-width: 0; max-width: 100%; }
+#p-adv { grid-template-columns: minmax(0, 1fr); }
 .rsRow { display: none; }
 /* グループごとの「既定の設定／カスタム」 */
 .grpSet { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; padding-bottom: 10px; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); }
@@ -2299,7 +2300,7 @@ details.grp .grpb h2 { margin-top: 4px; }
 .tobsres small {
   color: var(--muted);
 }
-/* ===== 津波を伴う地震で震度速報→津波情報へ切り替え。左上に「震度／津波」の切替ボタン ===== */
+/* ===== 震度速報の後、左上に「EEW｜震度｜津波」の切替ボタン（出ている情報の分だけ。EEW は Version 343） ===== */
 .tv {
   --isw: calc(max(30px, calc(3.2 * var(--u))) + calc(1 * var(--u)));
 }
@@ -2327,8 +2328,14 @@ details.grp .grpb h2 { margin-top: 4px; }
   background: rgba(0, 0, 0, 0.72);
   color: #fff;
 }
-.isw button + button {
+.isw button:not([hidden]) ~ button {
   border-left: 1px solid rgba(255, 255, 255, 0.5);
+}
+/* 3つ並ぶとき、狭い画面で時刻と重ならないように詰める */
+@container (max-width: 620px) {
+  .isw button {
+    padding: 0 8px;
+  }
 }
 .isw button[aria-pressed="true"] {
   background: #fff;
@@ -2773,6 +2780,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
 </ul>
 <h3>過去の地震・想定と、計算の調整に使った情報</h3><ul>
 <li>震源・規模・発震機構・震度・緊急地震速報の発表状況：気象庁</li>
+<li>過去の緊急地震速報と津波警報・注意報の発表の記録：気象庁（緊急地震速報の内容、発表した津波警報・注意報の検証、地震・火山月報）、内閣府（2003年十勝沖地震の資料）</li>
 <li>観測点ごとの計測震度：気象庁「地震・火山月報（防災編）」（iku55/shindodb 経由）、気象庁 震度データベース</li>
 <li>断層のすべりのムラ（強震動生成域・大すべり域）：各地震の研究、内閣府（中央防災会議）の想定などの図から読み取った近似値</li>
 <li>停電：電力の供給区域、停電の軒数、発電所の出力、復旧の手順は、東京電力パワーグリッド・資源エネルギー庁・経済産業省・内閣府・電力広域的運営推進機関などの公表資料。変電所・配電線の区画の分け方は推定</li>
@@ -2843,7 +2851,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           <div class="meta" id="infoMeta"></div>
           <div class="list" id="infoList"></div>
         </div>
-        <div class="ov isw" id="ivSw" role="group" aria-label="表示する情報" hidden><button type="button" data-v="int" aria-pressed="false">震度</button><button type="button" data-v="tsu" aria-pressed="true">津波</button></div>
+        <div class="ov info fold" id="eewInf" role="button" tabindex="0" aria-expanded="false" hidden><div class="tag">緊急地震速報（警報）</div><div class="meta mx" id="eewInfMx"></div><div class="meta" id="eewInfMeta"></div><div class="list" id="eewInfList"></div></div>
+        <div class="ov isw" id="ivSw" role="group" aria-label="表示する情報" hidden><button type="button" data-v="eew" aria-label="EEW（緊急地震速報の対象地域）" aria-pressed="false" hidden>EEW</button><button type="button" data-v="int" aria-pressed="false">震度</button><button type="button" data-v="tsu" aria-pressed="true">津波</button></div>
         <div class="ov tsu" id="tsu" role="button" tabindex="0" aria-expanded="false" hidden><div class="th" id="tsuHead"></div><div class="ts" id="tsuSum"></div><div class="to" id="tsuObsSum" hidden></div><div class="tseg" id="tsuSeg" role="group" aria-label="津波の表示" hidden><button type="button" data-v="warn" aria-pressed="true">警報・注意報</button><button type="button" data-v="co" aria-pressed="false">沿岸の観測</button><button type="button" data-v="off" id="tsuSegOff" aria-pressed="false">沖合の観測</button></div><div class="tl" id="tsuList"></div><div class="tob" id="tsuObs"></div></div>
         <div class="ov legend" id="legend"></div>
         <div class="ov wmark" id="wmark" aria-hidden="true">SIMULATION｜模擬情報</div>
@@ -3023,6 +3032,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           <div class="opt"><div class="ctl"><label for="cMag">マグニチュードの表記</label><select id="cMag"><option value="std">速報は気象庁M・最終値はMw</option><option value="mj">すべて気象庁マグニチュード（M）</option><option value="mw">すべてモーメントマグニチュード（Mw）</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cRt">震度の塗り方</label><select id="cRt"><option value="max">これまでの最大震度</option><option value="now">いま揺れている強さ</option></select></div></div>
           <div class="opt"><div class="ctl"><label for="cTsu">津波情報</label><select id="cTsu"><option value="1">発表する</option><option value="0">発表しない</option></select></div></div>
+          <div class="opt"><div class="ctl"><label for="cPast">過去の地震の発表</label><select id="cPast"><option value="now">今の仕組みで発表</option><option value="then">当時の発表を再生</option></select></div></div>
         </div></details>
         <div class="advsub">細かい設定</div>
 
@@ -4674,7 +4684,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     plum: true,
     warnTh: 4.5,
     areaTh: 3.5,
-    warnT: -1 /* 警報の続報の期限（検知からの秒数、0〜500）。-1＝その地震の当時の決まり（eewLimOf） */,
+    warnT: -1 /* 警報の続報の期限（検知からの秒数、0〜500）。-1＝今の決まり（past が then の過去の地震は当時の決まり。eewLimOf） */,
+    past: 'now' /* 過去の地震の緊急地震速報・津波情報：now＝今の仕組み・運用で出す、then＝当時の発表の記録と決まりで再生する（Version 346） */,
     deep: true,
     mis: 'rare',
     style: 'nhk',
@@ -4705,7 +4716,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 保存・共有された詳細設定 c を、型・選択肢・範囲を確かめて既定値に重ねる（合わない項目と、後から増えた観測網は既定値） */
   function cfgFrom(c) {
     const nc = JSON.parse(JSON.stringify(CFG0)),
-      SEL = { sigma: 'cSig', grow: 'cGrow', warnTh: 'cWarn', areaTh: 'cArea', rt: 'cRt', style: 'cStyle', mag: 'cMag', mis: 'cMis', dlySea: 'cDlySea', wv: 'cWv' },
+      SEL = { sigma: 'cSig', grow: 'cGrow', warnTh: 'cWarn', areaTh: 'cArea', rt: 'cRt', style: 'cStyle', mag: 'cMag', mis: 'cMis', dlySea: 'cDlySea', wv: 'cWv', past: 'cPast' },
       RNG = { bias: 'cBias', delay: 'cDelay', err: 'cErr', extra: 'cExtra', warnT: 'cWarnT' };
     for (const k in CFG0) {
       if (!(k in c)) continue;
@@ -4713,7 +4724,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (k === 'net') {
         if (Array.isArray(v)) nc.net = CFG0.net.map((d, i) => (typeof v[i] === 'boolean' ? v[i] : d));
       } else if (typeof v !== typeof CFG0[k]) continue;
-      else if (k === 'warnT' && !(v >= 0)) continue; /* 負の値＝当時の決まり（既定） */
+      else if (k === 'warnT' && !(v >= 0)) continue; /* 負の値＝既定（その地震の決まり） */
       else if (SEL[k]) {
         if (optVals(SEL[k]).includes(String(v))) nc[k] = v;
       } else if (RNG[k]) {
@@ -5283,17 +5294,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     const nhkLive = sim && cfg.style === 'nhk' && !sim.infoShown;
-    /* 「震度｜津波」で津波を選んでいる間は、震度・長周期の塗り、震度アイコン、地震の観測点、凡例を出さない（津波観測点は別） */
+    /* 「EEW｜震度｜津波」で津波を選んでいる間は、震度・長周期の塗り、震度アイコン、地震の観測点、凡例を出さない（津波観測点は別） */
     const tsuView = !!(sim && sim.ivView === 'tsu'),
+      /* EEW を選んでいる間（Version 343）：警報の対象地域の塗りを、震度速報の前の緊急地震速報の画面と同じ濃さで出す。
+         対象地域が隠れたり紛れたりする、震度の塗り・震度アイコン・観測点・津波の海岸の色・津波の観測値は出さない */
+      eewV = !!(sim && sim.ivView === 'eew'),
+      warnFull = nhkLive || eewV,
       wvV = wvShow();
     /* 地図の下地（海・陸）＋震度の塗り＋警報の塗り＋県境・海岸線＋津波予報区の色分けは、表示位置と中身が同じ間は1枚に重ねた画像を使い回す。地図が動いている間は直接描く */
     /* 停電の表示（「停電」ボタン）は、震度・長周期の塗りと入れ替えて出す。緊急地震速報の間も、津波を見ている間も出し、警報の塗りは重ねない。
-       停電の色が隠れるので、観測点・震度の印・津波の海岸の色・予想時刻・観測値も出さない（津波は「震度｜津波」の切替を押すと出る） */
+       停電の色が隠れるので、観測点・震度の印・津波の海岸の色・予想時刻・観測値も出さない（津波は「EEW｜震度｜津波」の切替を押すと出る） */
     const outV = layers.out && outPaint(!sim ? null : sim.fake ? -1 : t);
-    const landSrc = outV ? outCv : tsuView ? null : layers.lp && cellLp && !nhkLive ? lpCv : layers.heat && cellI && !nhkLive ? heatCv : null,
+    const landSrc = outV ? outCv : tsuView || eewV ? null : layers.lp && cellLp && !nhkLive ? lpCv : layers.heat && cellI && !nhkLive ? heatCv : null,
       landA = landSrc === lpCv ? 0.85 : sim ? 0.92 : 0.8,
-      warnOn = !!(sim && sim.warn && !sim.infoShown && warnPref.size) && !outV,
-      tsuOn = !!(sim && sim.tsuShown && sim.tsunami) && !outV,
+      warnOn = !!(sim && (eewV || (sim.warn && !sim.infoShown)) && warnPref.size) && !outV,
+      tsuOn = !!(sim && sim.tsuShown && sim.tsunami) && !outV && !eewV,
       blink = Math.floor(t * 2) % 2 === 0;
     /* 大津波警報の点滅（0.5秒ごとに白と紫）は、2通りの画像を別々に持って切り替える（点滅のたびに海岸線を引き直さない） */
     let tsuSig = '',
@@ -5308,7 +5323,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 地図が動いている間は点滅を止める（下地を作り直すたびに、白と紫の2枚を作らないように） */
       tsuBlink = top === 4 && (baseRef ? tsuBlkL : (tsuBlkL = blink));
     }
-    /* 津波の波の広がりは「震度｜津波」で津波を選んでいる間だけ */
+    /* 津波の波の広がりは「EEW｜震度｜津波」で津波を選んでいる間だけ */
     /* SG の外は、画面に SG の外が見えているときだけ描く */
     const wvOut =
         wvV &&
@@ -5328,7 +5343,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 海の覆い・警報の塗り・県境と海岸線・津波予報区の線は1枚（topLayer）。
          津波の波があるときは、警報の塗りを波の下に置くため、別に重ねる */
       const bxf = [DPR * bs, 0, 0, DPR * bs, DPR * (W / 2 - bcx * bs) + bmx, DPR * (H / 2 - bcy * bs) + bmy],
-        warnA = warnOn ? (nhkLive ? 0.92 : 0.55) : 0,
+        warnA = warnOn ? (warnFull ? 0.92 : 0.55) : 0,
         warnTop = warnOn && !wvOn,
         /* 波を描くときは陸を上にかぶせる（警報の塗りが波の下にあるときだけは、従来どおり波を陸の形で切り抜く） */
         landTop = wvOn && !landSrc && !warnOn,
@@ -5340,7 +5355,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 震度・長周期の塗りがあるときも、揺れが進んでいない間（シミュレーションが動いていない）は1枚にまとめる */
       if (baseRef && !(landSrc && sim && sim.running) && !tsuOn && !(wvOn && ((wvOut && wvAnyO) || wvAny))) {
         const ck =
-          baseKey + '|' + (warnOn ? warnVer + ',' + nhkLive : '') + '|' + (landSrc ? (landSrc === outCv ? 'o' + outVer : (landSrc === heatCv ? 'h' : 'l') + landVer) + ',' + landA : '');
+          baseKey + '|' + (warnOn ? warnVer + ',' + warnFull : '') + '|' + (landSrc ? (landSrc === outCv ? 'o' + outVer : (landSrc === heatCv ? 'h' : 'l') + landVer) + ',' + landA : '');
         if (ck !== compKey) {
           compKey = ck;
           if (compCv.width !== baseCv.width || compCv.height !== baseCv.height) {
@@ -5421,7 +5436,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         sk =
           (landSrc ? (landSrc === outCv ? 'o' + outVer : (landSrc === heatCv ? 'h' : 'l') + landVer) + ',' + landA : '') +
           '|' +
-          (warnOn ? warnVer + ',' + nhkLive : '') +
+          (warnOn ? warnVer + ',' + warnFull : '') +
           '|' +
           tsuSig +
           (wvOn ? '|w' + wvT + (wvOut ? 'o' + wvTO : '') + 'g' + wvGen : '');
@@ -5576,7 +5591,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     // 観測点
-    if (layers.st && !tsuView && !outV) {
+    if (layers.st && !tsuView && !eewV && !outV) {
       const r = Math.max(1.6, Math.min(3.4, view.s / 60)) / view.s;
       /* 画面の外の観測点は描かない（拡大中は大半が外になる） */
       const hx = W / (2 * view.s) + r,
@@ -5620,7 +5635,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (outV) outMarks();
     const obsBox = [];
     /* 津波観測点：発表した観測値の色。沿岸は丸、沖合はひし形。沿岸の高い所から5点に値を書く */
-    if (sim && !outV && (sim.tobsCo || sim.tobsOff)) {
+    if (sim && !outV && !eewV && (sim.tobsCo || sim.tobsOff)) {
       ctx.save();
       const T = tstnInit(),
         rr = Math.max(3, Math.min(6, view.s / 30));
@@ -5693,15 +5708,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 地名・離島の印・震度アイコンは、表示位置と中身が変わらない限り同じ絵なので、1枚の画像に描いておいて使い回す（文字の描画は重い）。
        地図を動かしている間（毎コマ位置が変わる）は直接描き、位置が止まった2コマ目から画像にする */
     {
-      const lbA = nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1,
-        icoOn = !!(sim && sim.infoShown && !sim.fake && !tsuView && !outV),
+      const lbA = warnFull ? 0.5 : sim && sim.infoShown ? 0.7 : 1,
+        icoOn = !!(sim && sim.infoShown && !sim.fake && !tsuView && !eewV && !outV),
         labK =
           view.cx + ',' + view.cy + ',' + view.s + ',' + cv.width + ',' + cv.height + ',' + layers.name + ',' + outV + ',' + lbA + ',' + fontVer +
           (layers.name ? ',' + ovMarks().map(m => Math.round(m[0]) + ':' + Math.round(m[1])).join(';') : ''),
         key = labK + (icoOn ? ',' + obsVer + (sim.t < sim.infoAt + 5 ? 'a' : 'b') : '');
       const paintLab = () => {
         drawIslandMarks();
-        if (layers.name || outV) drawLabels(nhkLive ? 0.5 : sim && sim.infoShown ? 0.7 : 1, outV);
+        if (layers.name || outV) drawLabels(lbA, outV);
       };
       const paintOv = () => {
         paintLab();
@@ -5878,11 +5893,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           .sort((a, b) => b.cat - a.cat || a.arr - b.arr)
           .slice(0, 14)
           .map(r => {
-            const d = new Date(sim.startClock + r.arr * 1000);
-            const tm =
-              r.arr <= sim.tsuAt + 60
-                ? 'ただちに来襲'
-                : d.getHours() + '時' + String(d.getMinutes()).padStart(2, '0') + '分ごろ';
+            const k = tsuArrSt(r),
+              tm = k ? TSU_ARR_S[k] : hmStr(r.arr) + 'ごろ';
             const c = COAST.anchor.get(r.name);
             return { lon: c.lon, lat: c.lat, cat: r.cat, l1: r.name, l2: r.lab + '　' + tm };
           });
@@ -6066,7 +6078,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   warnCv.width = G.w;
   warnCv.height = G.h;
   let cellArea = null;
+  /* 「EEW」で見せる地震（Version 343）：警報の期間（警報の発表〜表示の終わり）が重なる地震をひとまとまりとし、いちばん新しいまとまり。
+     続けて起きた地震（①②）は両方の対象地域を、時間があいた地震は新しい方だけを見せる */
+  function eewGroup(evs) {
+    let L = [],
+      end = -1;
+    for (const e of evs.filter(e => e.warn && e.warnAreas && e.warnAreas.size).sort((a, b) => a.warnRT - b.warnRT)) {
+      if (e.warnRT > end) {
+        L = [];
+        end = -1;
+      }
+      L.push(e);
+      end = Math.max(end, e.eewDone ? (e.eewEndT ?? e.warnRT) : Infinity);
+    }
+    return L.sort((a, b) => a.k - b.k);
+  }
   function shownAreas() {
+    if (sim && sim.ivView === 'eew') {
+      const m = new Map();
+      for (const e of eewGroup(sim.evs)) e.warnAreas.forEach((v, i) => m.set(i, Math.max(v, m.get(i) ?? -9)));
+      return m;
+    }
     const v = sim && sim.evs.find(q => q.k === sim.shown && q.warn);
     return v ? v.warnAreas : sim ? sim.warnAreas : new Map();
   }
@@ -7422,7 +7454,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   let coastPath = null;
   const COAST = []; /* 海岸の頂点 {lon,lat,reg} と連続区間 */
   const TSU_COL = [null, '#4fc3ff', '#ffe600', '#ff2020', '#c03cff'],
-    TSU_NAME = [null, '津波予報（若干の海面変動）', '津波注意報', '津波警報', '大津波警報'];
+    TSU_NAME = [null, '津波予報（若干の海面変動）', '津波注意報', '津波警報', '大津波警報'],
+    /* 2013年3月7日の見直しより前の名前 */
+    TSU_NAME_O = [null, '津波予報', '津波注意報', '津波警報（津波）', '津波警報（大津波）'];
+  /* 発表中の区分の名前（「若干の海面変動」は付けない） */
+  const tsuNm = k => (sim && sim.tsuOld ? TSU_NAME_O : TSU_NAME)[k].replace('（若干の海面変動）', '');
   /* 津波予報区（気象庁の66区分に近い分け方。県の中を海岸の向きで分ける） */
   /* 海岸の点が面している海の位置：最も近い海の格子の中心（約8km以内。無ければその点のまま）。細い半島の両側を分けるのに使う */
   function seaPt(lon, lat) {
@@ -7595,15 +7631,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     if (lat >= 43.75 && lon >= 141.9) return 'オホーツク海沿岸';
     /* 石狩湾の東側〜留萌（東経141.4〜142度、北緯43度以北）も日本海側 */
-    /* 日本海側の北部と南部の境は振興局で分ける（後志・檜山・渡島・奥尻＝南部、石狩・留萌・宗谷・利尻礼文＝北部） */
+    /* 日本海側の北部と南部の境は積丹岬の北端（後志のうち岬より東の余市・小樽などは北部。気象庁「津波予報区の境界一覧表」。Version 345） */
+    if (/^後志/.test(area.name || '') && lat > 43.1 && lon > 140.47) return '北海道日本海沿岸北部';
     if ((lon < 141.4 && lat >= 42.6) || (lat >= 43.0 && lon < 142.2))
       return lat < 43.0 || /^(後志|檜山|渡島|北海道奥尻)/.test(area.name || '') ? '北海道日本海沿岸南部' : '北海道日本海沿岸北部';
     /* 渡島半島の南端：白神岬より東（福島町）は太平洋沿岸西部 */
     if (lon < 140.9 && lat < 42.6) return lon < (lat < 41.6 ? 140.2 : 140.3) ? '北海道日本海沿岸南部' : '北海道太平洋沿岸西部';
-    /* 中部と東部の境は振興局で分ける（日高＝中部、十勝・釧路・根室＝東部） */
-    if (/^日高/.test(area.name || '')) return '北海道太平洋沿岸中部';
-    if (/^(十勝|釧路|根室)/.test(area.name || '')) return '北海道太平洋沿岸東部';
-    return lon >= 143.3
+    /* 中部と東部の境は振興局で分ける（日高・十勝＝中部、釧路・根室＝東部。気象庁「津波予報区の境界一覧表」。Version 345 で十勝を中部に直した） */
+    if (/^(日高|十勝)/.test(area.name || '')) return '北海道太平洋沿岸中部';
+    if (/^(釧路|根室)/.test(area.name || '')) return '北海道太平洋沿岸東部';
+    return lon >= 143.8
       ? '北海道太平洋沿岸東部'
       : lon >= 141.5
         ? '北海道太平洋沿岸中部'
@@ -7919,7 +7956,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     lockRun();
   }
   /* 地震発生中は、実行中のシミュレーションに反映されない設定（震源・計算・速報の設定）を動かせないようにする。表示の設定は変更可 */
-  const RUN_LOCK = ['m', 'd', 's', 'ty', 'cDip', 'cRup', 'cSig', 'cBias', 'cArc', 'cDelay', 'cDlySea', 'cGrow', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cWarnT', 'cDeep', 'cMis', 'cMag', 'cTsu', 'cExtra', 'cSeed', 'cSeedRs', 'cPreset'];
+  const RUN_LOCK = ['m', 'd', 's', 'ty', 'cDip', 'cRup', 'cSig', 'cBias', 'cArc', 'cDelay', 'cDlySea', 'cGrow', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cWarnT', 'cDeep', 'cMis', 'cMag', 'cTsu', 'cPast', 'cExtra', 'cSeed', 'cSeedRs', 'cPreset'];
   function lockRun() {
     const run = !!(sim && sim.running),
       tip = run ? '地震発生中は変更できません' : '';
@@ -8083,7 +8120,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      気象庁は、警報の発表・更新を地震の検知から決まった秒数までとしている（その後は予報だけを続け、警報の対象地域は増やさない）。
      2007年10月1日の一般向けの開始から60秒（緊急地震速報評価・改善検討会 技術部会 第4回 資料）、2018年3月22日12時から90秒（同検討会 第11回 資料5）、
      2019年7月18日12時から180秒（気象庁「緊急地震速報（警報）の発表時間の延長について」2019年5月31日）。
-     既定（cfg.warnT＝-1）は、過去の地震はその発生日の決まり、それ以外（想定・自分で置いた地震・直近の地震）は今の決まり。
+     既定（cfg.warnT＝-1）は今の決まり。過去の地震を当時の発表で再生するとき（cfg.past＝'then'）は、その発生日の決まり。
      一般向けの警報が始まる前の地震（2003年十勝沖など）は当時の決まりが無いので、今の決まりで出す */
   const EEW_LIM = [
     ['2007-10-01T09:00+09:00', 60],
@@ -8098,7 +8135,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 地震 q の当時の決まり。日付は、過去の地震の一覧（QDAY）と震央・深さ・Mが同じかで引く（共有リンクで開いた地震・古いリンクでも同じになる） */
   const eewDayKey = q => [q.lon, q.lat, q.depth, q.M].join();
   function eewLimOf(q) {
-    const d = q && q.pre ? QDAY.get(eewDayKey(q)) : null;
+    const d = cfg.past === 'then' && q && q.pre ? QDAY.get(eewDayKey(q)) : null;
     return eewLimAt(d == null ? Infinity : d);
   }
   /* 検知から dt 秒の報で、警報（warned＝もう警報が出ているなら続報）を出してよいか。
@@ -8111,14 +8148,224 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 過去の地震の発生時刻（ミリ秒）。緊急地震速報の当時の決まり（eewLimOf）に使う。鍵は eewDayKey */
   const QDAY = new Map();
   [
-    [2, '2011-03-11T14:46+09:00'],
-    [3, '2024-01-01T16:10+09:00'],
-    [4, '2016-04-16T01:25+09:00'],
-    [5, '2003-09-26T04:50+09:00'],
-    [6, '2022-03-16T23:36+09:00'],
-    [7, '2015-05-30T20:23+09:00'],
+    [2, '2011-03-11T14:46:18+09:00'],
+    [3, '2024-01-01T16:10:22+09:00'],
+    [4, '2016-04-16T01:25:05+09:00'],
+    [5, '2003-09-26T04:50:07+09:00'],
+    [6, '2022-03-16T23:36:32+09:00'],
+    [7, '2015-05-30T20:23:14+09:00'],
     [8, '2024-03-01T05:43+09:00']
   ].forEach(([i, d]) => QDAY.set(eewDayKey(PRESETS[i][1]), Date.parse(d)));
+  /* ---- 過去の地震の緊急地震速報：気象庁の発表記録（Version 345） ----
+     出典：気象庁「緊急地震速報（警報）発表状況」の各地震の「緊急地震速報の内容」。各報の時刻（検知からの秒）・震源・M・最大予測震度と、
+     警報を出した報の対象地域・予測震度をそのまま並べる。揺れ・観測された震度・S波の到達は今までどおり計算の値。
+     値：[発生から検知までの秒, 報, 警報]。報は「秒 緯度 経度 深さ M 予測震度の下 上 長周期階級」（空は前の報と同じ、上の + は「程度以上」、震度は CLS の番号）。
+     警報は「報の番号:震度,地域,…;…」（地域は EEW_REC_AREA の番号の36進）。Mが1.0の報は、震源を仮定した報（PLUM法・1点だけの検知。Mは推定なし） */
+  const EEW_REC_AREA = '宮城県北部 岩手県沿岸南部 岩手県内陸南部 岩手県沿岸北部 宮城県南部 福島県浜通り 福島県中通り 山形県最上 岩手県内陸北部 秋田県内陸南部 山形県村山 宮城県中部 石川県能登 新潟県上越 富山県東部 石川県加賀 新潟県佐渡 長野県北部 新潟県中越 岐阜県飛騨 群馬県南部 富山県西部 新潟県下越 長野県南部 岐阜県美濃中西部 長野県中部 福島県会津 群馬県北部 岐阜県美濃東部 福井県嶺南 栃木県南部 埼玉県北部 茨城県南部 埼玉県南部 茨城県北部 千葉県北西部 兵庫県北部 栃木県北部 埼玉県秩父 山梨県中・西部 山形県置賜 滋賀県北部 愛知県西部 山形県庄内 三重県北部 静岡県東部 奈良県 福井県嶺北 青森県三八上北 秋田県沿岸南部 千葉県北東部 熊本県球磨 熊本県天草・芦北 長崎県島原半島 宮崎県北部山沿い 大分県西部 長崎県南西部 佐賀県南部 福岡県筑後 鹿児島県薩摩 大分県南部 熊本県熊本 熊本県阿蘇 大分県北部 大分県中部 長崎県北部 福岡県北九州 佐賀県北部 宮崎県南部平野部 鹿児島県大隅 山口県西部 鹿児島県甑島 長崎県壱岐 山口県中部 長崎県五島 愛媛県南予 山口県東部 高知県西部 広島県南西部 愛媛県中予 山口県北部 島根県西部 宮崎県南部山沿い 福岡県筑豊 宮崎県北部平野部 福岡県福岡'.split(' ');
+  const EEW_REC_DB = {
+    tohoku: [22.1,
+      '5.4 38.2 142.7 10 4.3 1 + 0|6.5    5.9 3|7.5    6.8 4 4|8.6    7.2  5|9.6    6.3 3 4|10.7    6.6 4|11|15.9 38.1 142.9  7.2|22.2    7.6  5|30    7.7 5|45|65.1    7.9  6|85    8|105    8.1  7|116.8',
+      '4:4,0,1,2,3,4,5,6,7,8,9,a;5,b'],
+    noto: [-12.5,
+      '6 37.5 137.2 10 5.5 5 6 1|6.6 37.6 137.3  5.7  5|6.9 37.5 137.2   6 6|7.5    5.8|8.2    5.9  7|8.4    5.8  6|9.6 37.6 137.3  6.1|10|10.3    6.3  7 2|10.6 37.5   6.2 7 8|11.2    6.3|12.6    6.5|13.6    6.6  9|14.2 37.6 137.2    8|20.1 37.5   6.5 9 9|21    6.2|21.3    6.5|24.2    6.6 7|30.3|33.1|34.6|36.1|37.5|39|40 37.6   7.2 8  3|40.1|40.6|43.7    7.4|44|57.1|63.1|70.6|73.6|88.1|93.1|102.8|110.1|111.7|127.6|141.6|161.1|181.1|201|221|241.1|248.5',
+      '1:6,c|20:4,d,e,f,g,h,i,j,k;9,c;5,l|30:4,j,m,n,o,p,q,r,k,s,t,u,v,a,w,x,6,y,z,10,11,12,13,14,15,16,17,18,19,4,1a,b;9,c;7,l,f;6,e,d,g,i;5,h,1b'],
+    noto1606: [2,
+      '4 37.4 137.4 10 1 0 0 0|5|6|6 37.5 137.2  5.7 6 6 1|6.5|7.5|8.1  137.3  5.8  7|9.6  137.2  5.9|10|10.1    6|14.1    5.9|15    5.4  6 0|16.1    5.6 5  1|20.6  137.3  5.8 6 7|21.4    5.9|30.1|34.2  137.2  5.8  6|39.7  137.3    7|45.1  137.2    6|62.2  137.3    7|62.3|66.2     5 6|79.5',
+      '4:6,c'],
+    noto1618: [2.5,
+      '6.4 37.1 136.7 10 1 4 + 0|6.7 37.3 136.6 20 5.8  5 1|7.2    6.3 5 6|7.7    6.4   2|10.1|11|15.8 37.4 136.5 10 6.7|17.5 37.3 136.8  6.3 6 7|18.1 37.5 136.6  6.7 5 6|18.8 37.2 136.8 20 6.4 6|19.3 37.3  10   8|20.3   20   6|20.7 37.2  10 6.3  7|21.6    6.4|22.8   20 6.5|23.2   10 6.4|23.8   20 6.5|26.6   10 6.3|29.2  136.9    8|30.1|31.9  136.8  6.4  7|36.1    6.3|55.9|68.8|88|99',
+      '2:4,l,f;5,c'],
+    noto1656: [3.5,
+      '5.8 37.1 136.7 10 1 3 + 0|6.8     6|7.1 37.2 136.8  5.4  6|7.6    5.6   1|8.7  136.7 20 5.8|10   10 5.6|13.6 37.3 136.9  6.1  7 2|17.1 37.2 136.8  5.9 5 6 1|18.3 37.3   6.1 6 7 2|18.8  136.9  6.2|22.8  136.7 20  5 6|23.7 37.1 136.9 10 5.8   1|26.9  137  5.9   2|30.1  136.9  5.8   1|30.9  137  5.9   2|41.3  136.9  5.8   1|60.8|70.5',
+      '2:6,c'],
+    fuk2334: [9.6,
+      '5.2 37.7 141.6 50 5.3 3 + 0|5.7    5.5 4 4|6    5.6|6.6   60 5.7|9    6|10  141.7 40 5.8|10.2|15.9  141.6 50 6 5 5|18.5  141.7 60|19.3   50|24.6 37.6  60 6.1|27.5    6|30.2|49.6|53.5|73.6|83.7',
+      '8:4,5,0,6,b;5,4'],
+    fuk2336: [13.4,
+      '1.6 37.5 141 10 1 3 + 0|3.2     4|4.2|5.1|5.6|7.1|9.6     5|10.2|10.4|13     6|13.2|14.1|14.7     7|15.4|16|17.2|17.8|18.2     8|19.8|20.8|23.4|24.1|24.9|25.4|26.5|27.1|28|29.4|31.3|31.7|32.2|32.6|34.6|35.5|36.5|36.9|38.5|39.5|45.4|47.6|48|50.1|52.5|53|53.5|53.6|56.3|60.3|61.7|64.2|65.2|69.8|70.2|72.8|75.1|77.7|82.9|87.5|91.2|94|96.1|107.3|128.4|148.2|168.2|188.2|208.2|228.3|248.3|266.2',
+      '7:4,5,0;5,4,b,6|21:4,14,7,a,1,9;8,b;7,4,5,0,6;5,2,q|29:4,14,7,y,9;8,b;7,4,0,5,6,2;6,a,1,q;5,11|39:4,7,9,m,w,3,8,17,1c;8,b;7,4,0,5,a,6,2;6,q,1;5,14,y,u,11|49:4,7,1d,z,9,m,3,1e,i,x,k;8,b;7,4,0,5,a,6,2;6,q,1;5,14,y,w,u,8,17,v,11,1c'],
+    kuma: [4.7,
+      '3.9 32.7 130.8 10 5.9 6 + 0|4.7  130.7  6.3  8|8 32.8 130.8  6.4  7|8.6    6.9 7 8|9.7    6.8|10.1|11.5    6.9|21.8    7.1  9|30.2|49.9|69.9|75.2',
+      '1:4,1f,1g,1h,1i,1j,1k,1l,1m,1n,1o;6,1p;5,1q|4:4,1r,1s,1t,1u,1v,1w,1x,1y,1z,20,21,22,23,24,25,26,27,28,29;8,1p;7,1q;6,1g,1m,1j,1i,1h;5,1f,1k,1l,1n,1o,2a,2b,2c,2d'],
+    kuma0144: [5.2,
+      '3.2 32.7 130.8 10 4.7 4 + 0|5.2    5.4 5|7.3    5.5|8.2 32.8    4 5|10|10.4    5.6 5|11.1   20 5.5 4 4|14.7   10 5.7 5 6|20    5.3 4 5|30.1|49.4|51.4',
+      '2:4,1q,1g,1h,1m;5,1p'],
+    kuma0145: [5.6,
+      '3.6 33.1 130.9 10 4.6 4 + 0|9.7 32.9   6 6 7|10.1|13    5.9 5 6|27.8    6.2 6 7|28.8    6|30.1    6.2|50    6.3|59',
+      '2:4,1j,1i,1o,1g,1f,1r,1m,1s,1h,1l,1k,2b,2c,1u,2d,1v,1n;7,1p;6,1q']
+  };
+  /* 地震（eewDayKey）→ 記録の名前。シナリオは [シナリオの番号][地震の番号]。書いていない地震は警報の一覧に無い（警報は出ていない） */
+  const EEW_REC_KEY = new Map([
+    [2, 'tohoku'],
+    [3, 'noto'],
+    [4, 'kuma'],
+    [6, 'fuk2336'],
+    [7, '-'],
+    [8, '-']
+  ].map(([i, k]) => [eewDayKey(PRESETS[i][1]), k])),
+    EEW_REC_SCEN = {
+      0: { 0: 'kuma', 2: 'kuma0144', 3: 'kuma0145' },
+      2: { 0: 'tohoku' },
+      4: { 0: 'noto1606', 1: 'noto', 3: 'noto1618', 4: 'noto1656' },
+      5: { 0: 'fuk2334', 1: 'fuk2336' }
+    };
+  /* 震度の番号（CLS）→ 計測震度の代表の値 */
+  const EEW_REC_V = [0, 1, 2, 3, 4, 4.7, 5.2, 5.7, 6.2, 6.7];
+  /* 2011年の本震：地震情報のMの変遷（気象庁技術報告133号 5章）。14:49 7.9 → 16:00 8.4 → 17:30 8.8（13日12:55の9.0は再生の範囲の外） */
+  const EEW_REC_MW = {
+    tohoku: [7.9, [[4422, 8.4, '（速報値を更新）'], [9822, 8.8, '（モーメントマグニチュード）　実際には2日後の3月13日に、さらにMw9.0へ更新されました。']]]
+  };
+  /* 緊急地震速報の設定が既定のときだけ記録を使う。設定を変えたら、その設定で計算した速報にする */
+  const EEW_REC_CFG = ['net', 'delay', 'dlySea', 'grow', 'err', 'plum', 'warnTh', 'areaTh', 'warnT', 'deep', 'lpw'];
+  const eewCfgStd = () => EEW_REC_CFG.every(k => JSON.stringify(cfg[k]) === JSON.stringify(CFG0[k]));
+  const eewRecMemo = new Map();
+  /* 地震 q の記録。'-'＝実際に警報が出なかった地震、null＝記録を使わない */
+  function eewRecOf(q) {
+    const k = cfg.past === 'then' && q && q.pre ? EEW_REC_KEY.get(eewDayKey(q)) : null;
+    if (!k || !eewCfgStd()) return null;
+    if (k === '-') return k;
+    let R = eewRecMemo.get(k);
+    if (!R) {
+      const [d0, rs, ws] = EEW_REC_DB[k],
+        ai = new Map(AREAS.map((a, i) => [a.name, i])),
+        w = new Map();
+      let p = [];
+      const r = rs.split('|').map(x => {
+        const a = x.split(' ');
+        p = Array.from({ length: 8 }, (_, i) => a[i] || p[i]);
+        return p.map(v => (v === '+' ? null : +v));
+      });
+      for (const x of ws.split('|')) {
+        const [no, g] = x.split(':'),
+          m = new Map();
+        for (const y of g.split(';')) {
+          const [c, ...L] = y.split(',');
+          for (const n of L) m.set(ai.get(EEW_REC_AREA[parseInt(n, 36)]), EEW_REC_V[c]);
+        }
+        w.set(+no, m);
+      }
+      eewRecMemo.set(k, (R = { k, d0, r, w, mw: EEW_REC_MW[k] || null }));
+    }
+    return R;
+  }
+  /* 次の報の時刻。出し終わったら無し */
+  function eewRecNext(e) {
+    const r = e.rec.r[e.reports.length];
+    return r ? e.firstDet + r[0] : Infinity;
+  }
+  /* 記録の報の震源・M（estimate と同じ形） */
+  function eewRecEst(e, t, r) {
+    return { M: r[4], lon: r[2], lat: r[1], depth: r[3], nDet: 9, tau: t - e.firstDet, off: 0, hyp: r[4] === 1 };
+  }
+  /* 記録の報の地域ごとの予測震度。警報の報の間は、直前の警報の値のまま */
+  function eewRecPr(e, w) {
+    if (w || !e.recPr) {
+      const o = e.recPr;
+      e.recPr = AREAS.map((a, i) => {
+        const v = w && w.has(i) ? w.get(i) : o ? o[i].v : -9;
+        return { v, src: 0, lp: 0 };
+      });
+    }
+    return e.recPr;
+  }
+  function eewRecNote(e) {
+    return (
+      '気象庁の発表記録の再生です（全' +
+      e.rec.r.length +
+      '報）' +
+      (e.rec.k === 'noto' ? '。本震の約13秒前に起きた地震（M5.9）を捉えていたため、第1報は本震の発生より前に出ました' : '')
+    );
+  }
+  /* ---- 緊急地震速報の手法・観測網の移り変わり（Version 345。気象庁「緊急地震速報の沿革」） ----
+     PLUM法 2018年3月22日から、海底地震計（S-net・DONET）2019年6月27日から、長周期地震動階級の基準 2023年2月1日から。
+     当時の発表を再生するとき（cfg.past＝'then'）は、その日に使われていたものだけ。既定は今の仕組み。一般向けの緊急地震速報が始まる前（2007年10月1日より前）の地震は、当時の仕組みが無いので今のもので出す */
+  const EEW_ERA_NOW = { plum: true, sea: true, lpw: true };
+  function eewEra(q) {
+    const d = cfg.past === 'then' && q && q.pre ? QDAY.get(eewDayKey(q)) : null;
+    if (d == null || d < Date.parse(EEW_LIM[0][0])) return EEW_ERA_NOW;
+    return { plum: d >= Date.parse('2018-03-22T12:00+09:00'), sea: d >= Date.parse('2019-06-27T12:00+09:00'), lpw: d >= Date.parse('2023-02-01T12:00+09:00') };
+  }
+  /* ---- 過去の地震の津波警報・注意報：実際の発表（Version 345） ----
+     発表の時刻・予報区・区分・予想される高さを、発表どおりに再生する（切り替え・引き下げも）。到達予想時刻と観測の値は計算のもの。
+     時刻は発生からの秒（発表は分までしか公表されていないので、その分の30秒とした。2022年は「発生後2分50秒程度」）。
+     出典：2011年＝気象庁「平成23年3月 地震・火山月報（防災編）」表1-2、2024年＝同 令和6年1月 特集1 表1-4、
+     2003年＝内閣府「平成15年(2003年)十勝沖地震について」、2016年＝気象庁「平成28年4月16日の熊本県熊本地方の地震で発表した津波注意報について」、
+     2022年＝同「令和4年3月16日の福島県沖の地震で発表した津波注意報について」。
+     区分：4＝大津波警報、3＝津波警報、2＝津波注意報、1＝津波予報（若干の海面変動）。
+     old：2013年3月7日の見直しより前（区分の名前は「津波警報（大津波）」「津波警報（津波）」、高さは0.5・1・2・3・4・6・8・10m以上の8段階） */
+  const TSU_REC_DB = {
+    /* 高さ(m)の表。列は at の時刻、「.」＝前と同じ、「-」＝まだ発表なし */
+    tohoku: { old: 1, at: [192, 1692, 2652, 4932, 14472], tab: '北海道太平洋沿岸東部 .5 1 3 6 .|北海道太平洋沿岸中部 1 2 6 8 .|北海道太平洋沿岸西部 .5 1 4 6 .|北海道日本海沿岸南部 - .5 1 . .|オホーツク海沿岸 - - .5 . .|青森県日本海沿岸 .5 1 2 3 .|青森県太平洋沿岸 1 3 8 10 .|陸奥湾 - .5 1 . .|岩手県 3 6 10 . .|宮城県 6 10 . . .|秋田県 - - - .5 .|山形県 - - - .5 .|福島県 3 6 10 . .|茨城県 2 4 10 . .|千葉県九十九里・外房 2 3 10 . .|千葉県内房 .5 1 2 4 .|東京湾内湾 - .5 1 2 .|伊豆諸島 1 2 4 6 .|小笠原諸島 .5 1 2 4 .|相模湾・三浦半島 .5 . 2 3 .|新潟県上中下越 - - - .5 .|佐渡 - - - .5 .|富山県 - - - .5 .|石川県能登 - - - .5 .|静岡県 .5 . 2 3 .|愛知県外海 .5 . 1 2 .|伊勢・三河湾 - .5 1 . .|三重県南部 .5 . 2 . .|大阪府 - - .5 . .|兵庫県瀬戸内海沿岸 - - .5 . .|淡路島南部 - .5 1 . .|和歌山県 .5 . 2 3 .|岡山県 - - .5 . .|広島県 - - - .5 .|徳島県 .5 . 2 3 .|香川県 - - .5 . .|愛媛県宇和海沿岸 - .5 1 . .|愛媛県瀬戸内海沿岸 - - .5 . .|高知県 .5 . 2 . .|山口県瀬戸内海沿岸 - - - .5 .|福岡県瀬戸内海沿岸 - - - - .5|有明・八代海 - - .5 . .|長崎県西方 - - .5 . .|熊本県天草灘沿岸 - - .5 . .|大分県瀬戸内海沿岸 - .5 . 1 .|大分県豊後水道沿岸 - .5 1 . .|宮崎県 .5 . 1 2 .|鹿児島県東部 - .5 1 2 .|種子島・屋久島地方 .5 . 1 2 .|奄美群島・トカラ列島 .5 . 1 2 .|鹿児島県西部 - .5 . 1 .|沖縄本島地方 - .5 1 . .|大東島地方 - .5 1 . .|宮古島・八重山地方 - .5 1 . .' },
+    noto: {
+      steps: [
+        [128, { 3: '新潟県上中下越 佐渡 富山県 石川県能登 石川県加賀', 2: '北海道日本海沿岸南部 青森県日本海沿岸 秋田県 山形県 福井県 京都府 兵庫県北部 鳥取県 島根県出雲・石見 隠岐 山口県日本海沿岸' }],
+        [728, { 4: '石川県能登', 3: '山形県 福井県 兵庫県北部', 2: '北海道太平洋沿岸西部 北海道日本海沿岸北部 福岡県日本海沿岸 佐賀県北部 壱岐・対馬' }],
+        [15608, { 3: '石川県能登' }]
+      ]
+    },
+    /* 高さの数値は資料に無いので、当時の区分の説明（津波警報＝高い所で2m程度、津波注意報＝高い所で0.5m程度） */
+    tokachi: {
+      old: 1,
+      lab: { 3: ['2m程度', 2], 2: ['0.5m程度', 0.5] },
+      steps: [
+        [383, { 3: '北海道太平洋沿岸東部 北海道太平洋沿岸中部', 2: '北海道太平洋沿岸西部 青森県日本海沿岸 青森県太平洋沿岸 岩手県 宮城県 福島県' }],
+        [15023, { 2: '北海道太平洋沿岸東部 北海道太平洋沿岸中部' }]
+      ]
+    },
+    /* 実際には津波は観測されず、47分後に解除された */
+    kumamoto: {
+      steps: [
+        [145, { 2: '有明・八代海', 1: '長崎県西方 熊本県天草灘沿岸' }],
+        [2965, { 1: '有明・八代海' }]
+      ]
+    },
+    fukushima: {
+      steps: [[170, { 2: '宮城県 福島県', 1: '北海道太平洋沿岸東部 北海道太平洋沿岸中部 北海道太平洋沿岸西部 青森県太平洋沿岸 岩手県 茨城県 千葉県九十九里・外房 千葉県内房 東京湾内湾 伊豆諸島 相模湾・三浦半島 静岡県' }]]
+    }
+  };
+  const TSU_REC_KEY = new Map([
+    [2, 'tohoku'],
+    [3, 'noto'],
+    [4, 'kumamoto'],
+    [5, 'tokachi'],
+    [6, 'fukushima']
+  ].map(([i, k]) => [eewDayKey(PRESETS[i][1]), k])),
+    TSU_REC_SCEN = { 0: { 0: 'kumamoto' }, 2: { 0: 'tohoku' }, 4: { 1: 'noto' }, 5: { 1: 'fukushima' } };
+  const tsuRecMemo = new Map();
+  /* 地震 q の発表の記録：{old, steps:[[発生からの秒, Map(予報区→{cat,lab,H})（その発表で変わった分）]…]}。無ければ null */
+  function tsuRecOf(q) {
+    const k = cfg.past === 'then' && cfg.tsu && q && q.pre ? TSU_REC_KEY.get(eewDayKey(q)) : null;
+    if (!k) return null;
+    let R = tsuRecMemo.get(k);
+    if (!R) {
+      const D = TSU_REC_DB[k],
+        std = { 4: ['5m', 5], 3: ['3m', 3], 2: ['1m', 1], 1: ['若干の海面変動', 0.1] };
+      let steps;
+      if (D.tab)
+        steps = D.at.map((t, i) => {
+          const m = new Map();
+          for (const l of D.tab.split('|')) {
+            const [nm, ...v] = l.split(' '),
+              h = +v[i];
+            if (h > 0) m.set(nm, { cat: h >= 3 ? 4 : h >= 1 ? 3 : 2, H: h, lab: h >= 10 ? '10m以上' : h + 'm' });
+          }
+          return [t, m];
+        });
+      else
+        steps = D.steps.map(([t, g]) => {
+          const m = new Map();
+          for (const c in g)
+            for (const nm of g[c].split(' ')) {
+              const [lab, H] = (D.lab || {})[c] || std[c];
+              m.set(nm, { cat: +c, H, lab });
+            }
+          return [t, m];
+        });
+      /* 変わらない発表（2011年の18:47の福岡県瀬戸内海沿岸だけの追加など）も残す */
+      tsuRecMemo.set(k, (R = { k, old: !!D.old, steps: steps.filter(([, m]) => m.size) }));
+    }
+    return R;
+  }
   /* 一覧の1行。名前の最後の「 2011年 M9.0」「 想定 M7.3」や「（…）」は右に寄せる。ts＝津波の印。「この震源での予想」と実際の津波の計算の両方で津波注意報以上になるもの（15件を計算して確かめた。
      熊本は推定震央のずれで有明・八代海に津波注意報が出ることがあるが、津波は起きないので付けない） */
   function pastRow(n, ts) {
@@ -8144,6 +8391,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     };
     $('presets').appendChild(b);
   });
+  /* 今の地震が過去の地震そのままなら、その最初の地震の発生時刻（ミリ秒）。想定・自分で置いた地震・直近の地震は0（Version 345）。
+     発表の時刻・津波の到達時刻を当時の時刻で出し、室内の昼・夜もそれに合わせる */
+  function pastAt() {
+    let at = Infinity,
+      z = null;
+    /* すべての地震が過去の地震で、間隔も当時のまま（共有リンクで開いたシナリオ、余震を外したシナリオも。Version 346） */
+    for (const q of EQS) {
+      const d = q.pre ? QDAY.get(eewDayKey(q)) : null;
+      if (d == null) return 0;
+      const z1 = d - (q.dt || 0) * 1000;
+      if (z != null && Math.abs(z1 - z) > 2000) return 0;
+      if (z == null) z = z1;
+      at = Math.min(at, d);
+    }
+    return at < Infinity ? at : 0;
+  }
   /* 複数地震のシナリオ（dt＝最初の地震からの秒数） */
   let scenAt = 0,
     scenSig = '';
@@ -8221,9 +8484,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       '2022-03-16T23:34:27+09:00' /* 最初の地震の発生時刻（室内の昼・夜に使う） */
     ]
   ];
-  SCEN.forEach(([, list, at]) => {
+  SCEN.forEach(([, list, at], si) => {
     fixRate(list);
-    if (at) for (const p of list) QDAY.set(eewDayKey(p), Date.parse(at) + p.dt * 1000);
+    if (at)
+      list.forEach((p, i) => {
+        const k = eewDayKey(p);
+        QDAY.set(k, Date.parse(at) + p.dt * 1000);
+        /* 発表の記録がある地震はその名前、無い地震は '-'（気象庁の警報の一覧に無い＝警報は出ていない） */
+        EEW_REC_KEY.set(k, (EEW_REC_SCEN[si] || {})[i] || '-');
+        const tk = (TSU_REC_SCEN[si] || {})[i];
+        if (tk) TSU_REC_KEY.set(k, tk);
+      });
   });
   $('pastSum').textContent = PRESETS.length + SCEN.length + '件';
   /* 津波の印（津波注意報以上が見込まれるシナリオ） */
@@ -8509,7 +8780,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 342;
+  const APP_VERSION = 346;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -9040,8 +9311,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   for (const [id, key] of Object.entries(FILLS))
     $(id).onclick = () => {
-      /* 津波の画面では震度・長周期の塗りは出ないので、押したら震度の画面に切り替える */
-      if (sim && sim.ivView === 'tsu' && (key === 'heat' || key === 'lp')) {
+      /* 津波・EEW の画面では震度・長周期の塗りは出ないので、押したら震度の画面に切り替える */
+      if (sim && (sim.ivView === 'tsu' || sim.ivView === 'eew') && (key === 'heat' || key === 'lp')) {
         sim.ivAuto = false;
         ivView('int');
         setMapFill(key);
@@ -9190,13 +9461,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     legBase = () => (layers.out && !(sim && sim.fake) ? 'out' : layers.amp ? 'amp' : false);
   function legSync() {
     if (sim && sim.ivView === 'tsu' && !layers.out) showLegend('tsu');
-    else showLegend(!sim || sim.infoShown ? legMode() : legBase());
+    else showLegend(!sim || (sim.infoShown && sim.ivView !== 'eew') ? legMode() : legBase());
   }
   function showLegend(mode) {
     const L = $('legend');
     L.hidden = !mode;
-    if (!mode || L.dataset.mode === mode) return;
-    L.dataset.mode = mode;
+    const mk = mode === 'tsu' && sim && sim.tsuOld ? 'tsuO' : mode;
+    if (!mode || L.dataset.mode === mk) return;
+    L.dataset.mode = mk;
     L.innerHTML = '';
     const add = (t, bg, fg) => {
       const s = document.createElement('span');
@@ -9210,7 +9482,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       b.textContent = '津波';
       L.appendChild(b);
       [4, 3, 2, 1].forEach(k =>
-        add(['', '若干の海面変動', '津波注意報', '津波警報', '大津波警報'][k], TSU_COL[k], k >= 3 ? '#fff' : '#111')
+        add((mk === 'tsuO' ? ['', '若干の海面変動', '津波注意報', '津波', '大津波'] : ['', '若干の海面変動', '津波注意報', '津波警報', '大津波警報'])[k], TSU_COL[k], k >= 3 ? '#fff' : '#111')
       );
       /* 津波の波の広がりの色（PCだけ。スマホは幅が足りないので出さない） */
       const g = document.createElement('i');
@@ -9520,6 +9792,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   function seaEnsure() {
     if (!seaReady) jobFinish(seaJobGet());
+  }
+  /* ジョブの中から使う版：海の格子のジョブを先に進めて待つ。すぐ結果が要るとき（JOB_DL なし）は、その場で終える（Version 346） */
+  function* seaEnsureG() {
+    while (!seaReady && JOB_DL !== Infinity) {
+      const j = seaJobGet();
+      if (j.fin) break;
+      j.pri = -2;
+      yield;
+    }
+    seaEnsure();
   }
   let seaG = null,
     coastNode = null,
@@ -10894,7 +11176,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const seaFrac = nSea / ((NS + 1) * (NU + 1));
     if (P.depth > 100 || P.M < 6 || seaFrac < 0.05) return { gen: false, regs: [] };
     /* 海の格子はここで初めて必要になる。起動直後の予想表示では作らず、手が空いたときに作ってから出し直す */
-    seaEnsure();
+    yield* seaEnsureG();
     /* 波源と海の上の最短距離は震源・規模・断層の向きだけで決まるので、同じ地震なら使い回す（
        M8超は「巨大・高い」の第1報と数値の続報で2回計算するため、続報のときの一瞬の引っかかりがなくなる） */
     const gk = [P.lon, P.lat, P.M, P.depth, P.strike, P.type, dipOf(P), rupOf(P), slipKey(P)].join();
@@ -12153,6 +12435,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (jobLate()) yield;
     swe.pre = { face, pts: swePts(face, p.w, p.h) };
   }
+  const swePreJob = pri =>
+    jobAdd('swePre', pri, function* () {
+      yield* seaEnsureG();
+      try {
+        if (!swe.w && !swe.off) yield* swePreG();
+        if (jobLate()) yield;
+        if (!swe.w && !swo.w) yield* swoPreG();
+      } catch (e) {} /* 失敗したら、計算を始めるときにもう一度試す（そこでだめなら使わない） */
+    });
   function sweInit() {
     if (swe.w || swe.off) return swe.w;
     try {
@@ -12247,6 +12538,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (swe.run.arr) sweApply(S, L, swe.run.arr);
       return;
     }
+    /* 準備（swePreG・swoPreG）がまだなら、空き時間で先に済ませてから始める（Version 346） */
+    if (!S.sweTry && !swe.w && !swe.off && !(swe.pre && (swo.pre || swo.off || swo.w))) {
+      S.swe = null;
+      if (S.swePend) return;
+      S.swePend = true;
+      const j = swePreJob(-1),
+        d = j.done;
+      j.pri = -1;
+      j.done = v => {
+        if (d) d(v);
+        S.swePend = false;
+        S.sweTry = true; /* 準備に失敗したときは sweInit がその場で試し、だめなら使わない */
+        if (sim === S) sweKick();
+      };
+      return;
+    }
     if (!sweInit()) return;
     const id = ++swe.id;
     S.swe = swe.run = { id, key, q: [], qo: [], doneO: false, missO: false, sep: new Map(), kS: 0, arr: null, t: performance.now(), done: false };
@@ -12335,6 +12642,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       e.tobs = tobsBuild(e);
     });
+    /* 観測の値が変わったので、引き下げ・解除の見込み（tsuPlanMk）を今より後で立て直す（Version 346） */
+    if (sim) {
+      sim.tsuPlan = null;
+      sim.tsuPlanT0 = Math.max(sim.tsuPlanT0 || 0, sim.t || 0);
+    }
     updateSiteTsu();
     dirty = true;
   }
@@ -12576,8 +12888,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* pointer: pan / pinch / tap */
   const ptr = new Map();
   let gesture = null;
-  /* 地図の上のボタン類は地図の操作（ドラッグ・タップ）に取り込まない。「震度｜津波」の切替（.isw）と縦テロップの閉じるボタン（.vx）も入れる */
-  const onOv = e => e.target.closest && e.target.closest('#room3d,#info,#tsu,.esw,.isw,.vx,#qk,#probe');
+  /* 地図の上のボタン類は地図の操作（ドラッグ・タップ）に取り込まない。「EEW｜震度｜津波」の切替（.isw）と縦テロップの閉じるボタン（.vx）も入れる */
+  const onOv = e => e.target.closest && e.target.closest('#room3d,#info,#eewInf,#tsu,.esw,.isw,.vx,#qk,#probe');
   /* スマホ：地図の下の説明文は、一度操作したら消す（「揺れを見る地点」を選んだときは次の操作まで出す） */
   let hintSeen = false;
   try {
@@ -13269,6 +13581,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       warnRegs: [],
       est: null,
       infoDone: false,
+      era: EEW_ERA_NOW,
+      rec: null,
+      tsRec: null,
       tsunami: null,
       tsuDone: false,
       tsuUpd: false,
@@ -13406,6 +13721,33 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         CITIES.forEach(c => c.dlq.push(obsDelay(c.Iq[e.k], rd(), rd(), rd())));
       }
     }
+    /* 過去の地震：緊急地震速報と津波警報・注意報の実際の発表（Version 345） */
+    if (!fake) {
+      for (const e of evs) {
+        e.era = eewEra(e.q);
+        const r = eewRecOf(e.q);
+        e.rec = r && r !== '-' ? r : null;
+        e.recNW = r === '-';
+        e.tsRec = tsuRecOf(e.q);
+        if (!e.era.sea) {
+          /* 海底地震計（S-net・DONET など）の利用が始まる前の地震は、陸の観測点だけで検知する */
+          e.det.length = 0;
+          e.detSt = null;
+          ST.forEach((st, i) => {
+            if (st.type >= 2 || !cfg.net[st.type] || !(e.stI0[i] >= 0.8)) return;
+            const d = e.t0 + e.stTP[i] + 0.35;
+            e.det.push(d);
+            if (e.detSt == null || d < e.detT0) {
+              e.detSt = i;
+              e.detT0 = d;
+            }
+          });
+          e.det.sort((a, b) => a - b);
+        }
+      }
+      /* 津波の発表の記録は、同じ日のほかの地震の分も含む（予報区ごとの全体の発表）ので、そのシナリオのほかの地震は別に発表しない */
+      if (evs.some(e => e.tsRec) && pastAt()) for (const e of evs) e.tsSkip = !e.tsRec;
+    }
     for (const e of evs) {
       const q = e.q;
       if (!fake) farSetup(e);
@@ -13447,11 +13789,20 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       en = Math.min(en, 900) * SIM_LEN_MUL + (cfg.extra || 0);
       e.infoT = fake || e.farQ ? 1e9 : e.t0 + it;
+      /* 震源に関する情報（震源・規模・津波の心配なし）の時刻：発生から約2分半〜3分半後（Version 345）。
+         気象庁は震度速報（約1分半後）では震源と津波の有無を出さず、津波の有無が決まってから出す。津波の警報・注意報・予報が出る地震はその発表と一緒 */
+      {
+        const rs = rng(runSeed + e.k * 7919 + 8821);
+        rs();
+        e.srcT = Math.max(e.t0 + 150 + 60 * rs(), e.infoT + 20);
+        e.srcDone = fake || e.farQ;
+      }
       /* 揺れ（S波）が最初に陸の地点に届く時刻。震度速報は、発生中のどの地震もこの時刻を過ぎてから出す */
       e.sFirstT = fake ? 0 : e.farQ ? e.t0 : first < 1e9 ? e.t0 + first - 4 : e.t0;
       e.endT = fake ? 1e9 : e.t0 + en;
       /* 南海トラフ地震臨時情報・北海道・三陸沖後発地震注意情報 */
-      e.ntq = fake ? null : ntqSetup(e);
+      /* 当時の発表の再生では、当時まだ無かった情報は出さない（臨時情報 2019年5月31日から、後発地震注意情報 2022年12月16日から。Version 345） */
+      e.ntq = fake || (cfg.past === 'then' && q.pre && QDAY.has(eewDayKey(q)) && QDAY.get(eewDayKey(q)) < Date.parse('2022-12-16T12:00+09:00')) ? null : ntqSetup(e);
       /* 津波の定性表現の判定に使うため、津波の計算より前で決める。推定Mの誤差（mBias・mJit・mErr）は「地震発生」のたびに変わる（runSeed。時刻を戻したときは同じ値を再現）。最初の数個は捨てる */
       const rj = rng(runSeed + e.k * 7919 + 31337);
       rj();
@@ -13480,7 +13831,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 津波：約3分後に第1報。M8を超える巨大地震は定性表現で出し、約15分後に数値へ更新 */
       if (!fake && cfg.tsu) {
         /* 定性表現（巨大・高い）にするかは、緊急地震速報で推定したM（最後の報の見込み＝Mt＋最後まで残る誤差）が8.0以上かで決める */
-        const qual = !e.farQ && Math.round((Mt + e.mErr) * 10) / 10 >= 8.0;
+        const qual = !e.farQ && !e.tsRec && Math.round((Mt + e.mErr) * 10) / 10 >= 8.0;
         /* 実際の津波の計算（M9で約0.1〜0.5秒）は、近地の地震は「地震発生」の後に毎コマの空き時間で進める（tsuStartG）。
            時刻の移動中と遠地地震はここで計算する */
         e.tsLazy = !seeking && !e.farQ;
@@ -13496,7 +13847,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         e.tsSeed = runSeed + e.k * 7919 + 5151;
         e.tsFc = null;
         e.tsuQ = [];
-        e.tsT = tRec + e.tsOff;
+        e.tsT = e.tsRec ? e.t0 + e.tsRec.steps[0][0] : tRec + e.tsOff;
+        e.tsRecI = 0;
+        e.tsDb = null;
         e.tsQual = qual;
         /* 予報（データベース）で津波が予想されるかは、推定の震央・深さ（e.offR・e.ang・e.infoDep）が決まった後で判定する（下の tsDbGen） */
         e.tsDbGen = null;
@@ -13594,7 +13947,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
          認知から約30分後（±5分）。発表まではシミュレーションを続ける（endT0 には入れない。乱数は別の系列） */
       e.mwFinT = null;
       e.mwFinDone = false;
-      if (e.mwSteps.length) e.mwFinT = e.mwSteps[e.mwSteps.length - 1].t;
+      /* 発表の記録にMの変遷がある地震（2011年の本震）は、その時刻と値（最後の値の M9.0 は2日後の発表なので出てこない） */
+      if (e.rec && e.rec.mw) e.mwSteps = e.rec.mw[1].map(([dt, M, note]) => ({ t: e.t0 + dt, M, note }));
+      else if (e.mwSteps.length) e.mwFinT = e.mwSteps[e.mwSteps.length - 1].t;
       else if (!fake && !e.farQ && cfg.mag === 'std' && e.feltQ) {
         const rw = rng(runSeed + e.k * 7919 + 8443);
         rw();
@@ -13605,6 +13960,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       /* 推定Mが Mt に届く時刻（破壊の進み方・M7.7超の緩やかな増え方を含む）から求める */
       e.tauConv = Math.min(EEW_TMAX, Math.max(10, mReachT(q, Mt) + 3, fLen(q) / (1.5 * VR), e.dly + ((e.mTau * 2) / cfg.grow) * Math.log(Math.max(1, e.mDef / 0.05))));
       if (e.farEew) e.tauConv = 12;
+      /* 最終報までの時間（検知から）。気象庁の発表記録では M5.3で51秒、M5.5で80秒、M5.8で71秒、M5.9で59秒、M6.0で84秒、M6.1で99秒、M7.3で75秒（Version 345） */
+      {
+        const rz = rng(runSeed + e.k * 7919 + 3457);
+        rz();
+        e.finT = e.farEew || fake ? 0 : Math.max(20, Math.min(110, 30 + 14 * (q.M - 4) + 30 * rz()));
+        /* PLUM法を使う今の仕組みでは、大きい地震の続報は揺れが収まるまで続く（2024年能登 M7.6 は249秒、2022年福島県沖 M7.4 は277秒。Version 346） */
+        if (e.finT && cfg.plum && e.era.plum && q.M > 6.2 && q.depth <= 150) e.finT = Math.min(280, e.finT + 150 * (q.M - 6.2));
+      }
       e.ang = (q.lon * 97 + q.lat * 31 + e.k * 1.7) % 6.283;
       /* 予報（データベース）でも津波が予想されるか。Mは発表時点の見込み（M8超は最大級を見込む）。
          実際の津波が無くても予報が出る地震は、発表の時刻までシミュレーションを続ける */
@@ -13613,6 +13976,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (!e.farQ) {
           const db = tsuDb(e, e.tsQual ? tsuQualM(e, q.M) : q.M, e.tsQual);
           e.tsDbGen = !!(db && db.gen);
+          e.tsDb = db;
         }
         if (e.tsDbGen && !(e.tsunami && e.tsunami.gen)) {
           const x = Math.max(e.tsT + 25, e.tsT2 ? e.tsT2 + 20 : 0);
@@ -13620,13 +13984,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           e.endT0 = Math.max(e.endT0, x);
         }
       }
-      e.firstDet = e.det.length ? e.det[0] : null;
-      e.nextTick = e.det.length ? e.det[0] + e.dly : 0;
-      e.eewDone = !e.det.length;
+      e.firstDet = e.rec ? e.t0 + e.rec.d0 : e.det.length ? e.det[0] : null;
+      e.nextTick = e.rec ? eewRecNext(e) : e.det.length ? e.det[0] + e.dly : 0;
+      e.eewDone = !e.rec && !e.det.length;
       /* 津波の有無に関わらず、すべての地震で一律 SIM_MAX（300分）まで続ける */
       e.endT = SIM_MAX;
     }
     if (!fake) setMis(evs);
+    /* 端末の時刻帯が日本でなくても、当時の日本の時刻で出す */
+    const past = fake || !pastAt() ? 0 : pastAt() + (new Date(pastAt()).getTimezoneOffset() + 540) * 60000;
     const sites = fake ? null : siteArrs(evs);
     sim = {
       t: 0,
@@ -13647,8 +14013,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       miniUntil: 0,
       endT: Math.min(SIM_MAX, Math.max(...evs.map(e => e.endT))),
       farShown: null,
-      startClock: runClock,
-      dnBase: scenNow(),
+      startClock: past || runClock,
+      dnBase: past ? pastAt() : 0,
+      tsuOld: evs.some(e => e.tsRec && e.tsRec.old),
       lastHeat: -1,
       sites,
       tsunami: null,
@@ -13660,7 +14027,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       tsuChk: null,
       tsuAdj: new Map(),
       tsuPend: new Map(),
-      tsuObsQ: []
+      tsuObsQ: [],
+      tsuCap: new Map() /* 引き下げ・解除した予報区 → 今の区分の上限 */,
+      tsuPlan: null,
+      tsuPlanT0: 0,
+      tsuT0: null,
+      tsuT1: null /* 津波の最初の発表の時刻 */,
+      tsuSeen: new Map() /* 予報区 → 注意報以上を最初に発表した時刻 */
     };
     /* 前の「地震発生」のジョブは捨てる */
     jobCancel(j => j.owner && j.owner !== sim);
@@ -13719,7 +14092,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 津波予報の引き直し（M8超の数値への更新・Mの速報値の更新）で使うデータベースの計算（1回で約0.1〜0.4秒）を、
      緊急地震速報が終わってMの見込みが決まったら、必要になる少し前から毎コマの空き時間で先に済ませておく（結果は tsuMemo に残り、発表の時にそれを使う） */
   function tsuPrefetch(e, t) {
-    if (e.farQ || !cfg.tsu || sim.fake) return;
+    if (e.farQ || !cfg.tsu || sim.fake || e.tsRec || e.tsSkip) return;
     if (!(e.eewDone || e.infoDone)) {
       /* Version 336：緊急地震速報の続報が続いていて M が決まらないうちでも、第1報を海域の最大級（M9.0）で見積もる地震は、
          推定の M によらず計算の中身が決まるので、発表が近づいたら先に始める */
@@ -13787,6 +14160,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (T && T.gen) x0 = Math.max(x0, e.tsT0 + 25, e.tsQual && e.tsT20 ? e.tsT20 + 20 : 0);
     e.tobs = T && T.gen ? tobsBuild(e) : null;
     e.tsDbGen = !!(db && db.gen);
+    e.tsDb = db;
     if (e.tsDbGen && !(T && T.gen)) x0 = Math.max(x0, e.tsT0 + 25, e.tsT20 ? e.tsT20 + 20 : 0);
     e.endT = SIM_MAX; /* すべての地震で一律300分 */
     e.endT0 = x0;
@@ -13818,7 +14192,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       resetRoom();
       dmgClear();
     }
-    ['eew', 'band', 'info', 'yohou', 'telop', 'tsu', 'eewMini', 'ivSw'].forEach(i => ($(i).hidden = true));
+    ['eew', 'band', 'info', 'yohou', 'telop', 'tsu', 'eewMini', 'ivSw', 'eewInf'].forEach(i => ($(i).hidden = true));
     $('tv').classList.remove('ivs', 'tsuv');
     tsuOpen(false);
     $('telop').classList.remove('cancel');
@@ -13911,11 +14285,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     MW_JIT = [120, 180, 240, 300]; /* 各段階の時刻のばらつき（±秒） */
   function eewLastM(e) {
     if (e.infoBaseM != null) return e.infoBaseM;
-    return e.reports.length ? e.reports[e.reports.length - 1].M : e.q.M;
+    if (e.rec && e.rec.mw) return e.rec.mw[0];
+    /* 仮定した震源の報（Mの推定なし）は除く */
+    const r = e.reports.filter(x => !x.hyp).pop();
+    return r ? r.M : e.q.M;
   }
   /* 段階 i で出すM：最後の報のMから実際のMへ割合 f だけ近づける（f は段階ごとに増えるので、値は実際のMへ向かって単調に動く）。
      途中の段階は実際のMの0.1手前で止め、実際のMは最後（モーメントマグニチュード）に出す */
   function mwM(e, i) {
+    if (e.mwSteps[i].M != null) return e.mwSteps[i].M;
     const st = e.mwSteps[i],
       b = eewLastM(e),
       Q = e.q.M;
@@ -13981,7 +14359,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     MIS_P = 0.2; /* 「ときどき」で起こる確率の中心（毎回±5%の範囲でランダム） */
   function setMis(evs) {
     if (cfg.mis === 'off' || evs.length < 2) return;
-    const ord = evs.filter(e => e.det.length >= 2).sort((a, b) => a.det[0] - b.det[0]);
+    const ord = evs.filter(e => e.det.length >= 2 && !e.rec).sort((a, b) => a.det[0] - b.det[0]);
     for (let i = 0; i < ord.length; i++) {
       const A = ord[i];
       if (A.misWith || A.misInto != null) continue;
@@ -14111,15 +14489,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             X = Math.max(3, R - Lh);
           const I = intensity(ep, X, c.arv);
           if (I > v) v = I;
-          if (cfg.lpw) {
+          if (cfg.lpw && ev.era.lpw) {
             const k = lpClass(lpSvaB(ep, X, c.bl != null ? c.bl : (c.bl = basinLog(c.lon, c.lat)), c.arv));
             if (k > lp) lp = k;
           }
         }
-      if (cfg.plum)
+      if (cfg.plum && ev.era.plum)
         for (const si of a.plum) {
           const st = ST[si];
-          if (!cfg.net[st.type]) continue;
+          if (!cfg.net[st.type] || (st.type >= 2 && !ev.era.sea)) continue;
           const o = rtObs(si, t, ev);
           if (o < -5) continue;
           const w = o + Math.max(-0.5, Math.min(0.5, 1.72 * Math.log10(a.arv / (st.arv || 1))));
@@ -14174,7 +14552,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     s.warnRegs = [];
     s.shown = null;
     clearWarnFill();
-    ['info', 'tsu', 'eew', 'band', 'yohou', 'telop', 'eewMini', 'ivSw'].forEach(i => ($(i).hidden = true));
+    ['info', 'tsu', 'eew', 'band', 'yohou', 'telop', 'eewMini', 'ivSw', 'eewInf'].forEach(i => ($(i).hidden = true));
     s.ivView = null;
     s.ivAuto = false;
     $('tv').classList.remove('ivs', 'tsuv');
@@ -14191,7 +14569,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       cancelEEW(t);
       return;
     }
-    if (e.eewDone || e.firstDet == null || t < e.firstDet + e.dly - 1e-6) return;
+    /* rr：実際の発表の記録がある地震の、この報の記録 */
+    const rr = e.rec ? e.rec.r[e.reports.length] : null;
+    if (e.eewDone || e.firstDet == null || (e.rec ? !rr : t < e.firstDet + e.dly - 1e-6)) return;
     /* 誤認された後の地震は、別の地震と判別されるまで単独の速報を出さない */
     if (e.misInto != null) {
       const A = s.evs[e.misInto];
@@ -14207,19 +14587,24 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       return;
     }
     const mis = misOn(e, t);
-    const est = estimate(e, t);
+    const est = rr ? eewRecEst(e, t, rr) : estimate(e, t);
     e.est = est;
     s.est = est;
     const pk = 'p' + e.k + '|' + t,
-      pr = (!s.fake && runMemo.get(pk)) || predictAreas(est, t, e);
-    if (!s.fake) runMemo.set(pk, pr);
+      rw = rr ? e.rec.w.get(e.reports.length + 1) : null,
+      pr = rr ? eewRecPr(e, rw) : (!s.fake && runMemo.get(pk)) || predictAreas(est, t, e);
+    if (!s.fake && !rr) runMemo.set(pk, pr);
     let maxP = -9,
       maxLp = 0;
     pr.forEach(o => {
       if (o.v > maxP) maxP = o.v;
       if (o.lp > maxLp) maxLp = o.lp;
     });
-    const qualifies = est.M >= 3.5 || maxP >= 2.5;
+    if (rr) {
+      maxP = EEW_REC_V[rr[6] == null ? rr[5] : rr[6]];
+      maxLp = rr[7];
+    }
+    const qualifies = rr || est.M >= 3.5 || maxP >= 2.5;
     if (!qualifies && !e.reports.length) {
       if (est.tau > 8) {
         e.eewDone = true;
@@ -14236,14 +14621,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (s.infoShown && !e.infoDone) newPhase();
     const added = [];
     let warnNow = e.warn;
-    const warnOk = eewWarnOk(e.q, e.warn, t - e.firstDet);
+    const warnOk = !rr && !e.recNW && eewWarnOk(e.q, e.warn, t - e.firstDet);
     const hit = o => o.v >= cfg.warnTh || (cfg.lpw && o.lp >= 3);
+    if (rw) warnNow = true;
     if (warnOk && !e.warn && (maxP >= cfg.warnTh || (cfg.lpw && maxLp >= 3)) && est.nDet >= 2) warnNow = true;
     /* 警報の続報は「まだ警報が出ていない地域で新たに基準以上が予測された」ときだけ。そのとき予測震度4以上（または長周期階級3以上）の地域をまとめて追加 */
     /* 対象地域は地震ごとに管理する（別の地震は別の緊急地震速報）。地図の塗り分けは全地震の合計 */
-    if (warnOk && warnNow && (!e.warn || pr.some((o, i) => hit(o) && !e.warnAreas.has(i))))
+    if (rw || (warnOk && warnNow && (!e.warn || pr.some((o, i) => hit(o) && !e.warnAreas.has(i)))))
       pr.forEach((o, i) => {
-        if ((o.v >= cfg.areaTh || (cfg.lpw && o.lp >= 3)) && !e.warnAreas.has(i)) {
+        if ((rw ? rw.has(i) : o.v >= cfg.areaTh || (cfg.lpw && o.lp >= 3)) && !e.warnAreas.has(i)) {
           e.warnAreas.set(i, o.v);
           added.push(i);
           /* 地震ごとの、その地域に警報が出た時刻（室内の速報バナーの猶予に使う） */
@@ -14267,9 +14653,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       added.length > 0 ||
       (warnNow && !last.warn);
     /* 最後まで残る震央の誤差（e.offR）は収束の判定から除く（含めると offR が1.5km以上のとき最終報が出ない） */
-    const converged = s.fake || mis ? false : est.tau >= e.tauConv && est.off - (e.offR || 0) < 1.5;
-    if (!changed && !converged) return;
-    const final = (!changed && converged) || e.reports.length >= 59;
+    const converged = s.fake || mis ? false : est.tau >= Math.max(e.tauConv, e.finT || 0) && est.off - (e.offR || 0) < 1.5;
+    /* 推定が落ち着いた後も、検知から30秒・50秒・70秒…と約20秒ごとに続報を出し、最終報は約40〜110秒後（気象庁の発表記録。Version 345） */
+    const beat = !!last && !s.fake && !rr && est.tau >= 30 && Math.floor((est.tau - 10) / 20) > Math.floor((last.t - e.firstDet - 10) / 20);
+    if (!rr && !changed && !converged && !beat) return;
+    const final = rr ? e.reports.length + 1 === e.rec.r.length : (!changed && converged) || e.reports.length >= 59;
     const plum = added.some(i => pr[i].src === 1);
     const rep = {
       no: e.reports.length + 1,
@@ -14288,6 +14676,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       plum,
       nDet: est.nDet,
       err: s.fake || !e.q ? null : kmDist(est.lon, est.lat, e.q.lon, e.q.lat),
+      over: !!(rr && rr[6] == null) /* 「程度以上」 */,
+      hyp: !!est.hyp /* 仮定した震源（Mは推定なし） */,
+      rec: !!rr,
       dM: s.fake || !e.q ? null : est.M - e.q.M,
       dD: s.fake || !e.q ? null : est.depth - (e.q.depth || 0)
     };
@@ -14296,7 +14687,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (rep.warn) tlAdd('w' + e.k, t, 'w', e.k);
     /* 津波予報は、地震を認知（第1報の発表）してから約3分後（2〜4分）。M8超の数値更新は約15分後（13〜18分） */
     if (e.reports.length === 1 && e.tsT != null && !e.tsuDone && !s.fake && !e.farQ) {
-      e.tsT = t + (e.tsOff || 180);
+      if (!e.tsRec) e.tsT = t + (e.tsOff || 180);
       if (e.tsQual) e.tsT2 = t + (e.tsOff2 || 900);
       if (e.tsJob) e.tsRepPend = true;
       else if (tsuWill(e)) {
@@ -14368,6 +14759,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       yt = narrow ? H * 0.62 : H / 2;
     autoView.t = { cx: bx - (xt - W / 2) / s, cy: by - (yt - H / 2) / s, s };
   }
+  /* 「EEW」を選んでいる間：対象地域が、左上の表示を避けて収まるように寄せる */
+  function fitEew() {
+    const X = [],
+      Y = [];
+    for (const e of eewGroup(sim.evs)) {
+      const q = e.est || e.q;
+      X.push(q.lon);
+      Y.push(q.lat);
+      for (const i of e.warnAreas.keys()) {
+        X.push(AREAS[i].lon);
+        Y.push(AREAS[i].lat);
+      }
+    }
+    if (X.length) fitBox(Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y), 0.3);
+  }
   /* 警報時：推定震源と対象地域が収まるように地図を寄せる（NHK風） */
   function fitWarn(e) {
     if (!autoView.on) return;
@@ -14410,22 +14816,29 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 警報が出ている地震の震源名（複数なら並べる） */
 
+  /* 最大予測震度の文字。記録の「程度以上」は「以上」を付け、予測震度の無い報は「なし」 */
+  const repMx = rep => (rep.rec && !rep.maxC ? 'なし' : CLS_LABEL[rep.maxC] + (rep.over ? '以上' : ''));
   /* 前の報からの変化（Mの更新・震源の移動・最大予測震度の変化）。続報で推定が更新されていく様子を見せる */
   function repChg(e, rep) {
     const pv = e.reports[rep.no - 2],
       p = [];
     if (!pv) return p;
+    /* 仮定した震源の報との比べは、予測震度だけ */
+    if (rep.hyp || pv.hyp) {
+      if (rep.maxC && pv.maxC && rep.maxC !== pv.maxC) p.push('最大予測震度' + repMx(pv) + '→' + repMx(rep));
+      return p;
+    }
     if (rep.M !== pv.M) p.push(mTxE(e, pv.M) + '→' + mTxE(e, rep.M).replace(/^Mw?/, ''));
     const mv = kmDist(rep.lon, rep.lat, pv.lon, pv.lat);
     if (mv >= 3) p.push('震源が約' + Math.round(mv) + 'km移動');
     if ((rep.depth || 10) !== (pv.depth || 10)) p.push('深さ' + (pv.depth || 10) + '→' + (rep.depth || 10) + 'km');
-    if (rep.maxC !== pv.maxC) p.push('最大予測震度' + CLS_LABEL[pv.maxC] + '→' + CLS_LABEL[rep.maxC]);
+    if (rep.maxC !== pv.maxC) p.push('最大予測震度' + repMx(pv) + '→' + repMx(rep));
     if (rep.maxLp !== pv.maxLp) p.push('長周期地震動階級' + pv.maxLp + '→' + rep.maxLp);
     return p;
   }
   /* 実際の震源・規模との差（シミュレーターだけで分かる値。続報ほど小さくなる） */
   function repErr(rep) {
-    if (rep.err == null) return '';
+    if (rep.err == null || rep.hyp) return '';
     const dm = Math.round(rep.dM * 10) / 10;
     return (
       '<br><span style="color:var(--dim)">実際との差：震源 ' +
@@ -14462,20 +14875,24 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         clockStr(rep.t) +
         '</div>' +
         name +
-        '　深さ' +
-        (rep.depth || 10) +
-        'km　' +
-        mTxE(e, rep.M) +
+        (rep.hyp ? '（仮定した震源。Mは推定なし）' : '　深さ' + (rep.depth || 10) + 'km　' + mTxE(e, rep.M)) +
         '　最大予測震度' +
-        CLS_LABEL[rep.maxC] +
+        repMx(rep) +
         (rep.maxLp ? '　長周期地震動階級' + rep.maxLp : '') +
         '<div class="x">' +
         (repChg(e, rep).length ? '<br><span class="chg">前報から：' + repChg(e, rep).join('、') + '</span>' : '') +
         repErr(rep) +
-        '<br><span style="color:var(--dim)">P波を捉えた観測点 ' +
-        rep.nDet +
-        (rep.nDet < 2 ? '（1点のみ・深さ10kmと仮定）' : '') +
-        '</span>' +
+        (rep.rec
+          ? rep.no === 1
+            ? '<br><span style="color:var(--dim)">' + eewRecNote(e) + '</span>'
+            : ''
+          : '<br><span style="color:var(--dim)">P波を捉えた観測点 ' +
+            rep.nDet +
+            (rep.nDet < 2 ? '（1点のみ・深さ10kmと仮定）' : '') +
+            '</span>' +
+            (e.recNW && rep.no === 1 ? '<br><span style="color:var(--dim)">この地震では、実際にも緊急地震速報（警報）は出ていません</span>' : '') +
+            /* 一般向けの緊急地震速報が始まる前（2003年の十勝沖など）は、今の仕組みで計算したもの */
+            (rep.no === 1 ? infoNew(e.q, '2007-10-01', 2007) : '')) +
         (added.length
           ? '<br><span class="add">警報地域に追加' +
             (rep.plum ? '（PLUM法を含む）' : '') +
@@ -14508,6 +14925,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const ml = s.evs.filter(v => v.warn && v.reports.length && eewActive(v, rep.t));
         if (ml.length) showEEWMini(ml);
       }
+      if (s.infoShown && e.warn) eewViewUpd(added);
       return;
     }
     if (fresh || (e.warn && (s.shown === e.k || s.shown == null))) showEEW(e, rep, added);
@@ -14561,8 +14979,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   let detTg = [],
     detAt = 0;
   function detHeadText(e, rep) {
-    const p = [mTxE(e, rep.M), '深さ' + (rep.depth || 10) + 'km', '最大予測震度' + CLS_LABEL[rep.maxC]];
-    if (cfg.lpw) p.push('長周期地震動階級' + (rep.maxLp ? rep.maxLp : 'なし'));
+    const p = rep.hyp ? ['震源は仮定・Mは推定なし'] : [mTxE(e, rep.M), '深さ' + (rep.depth || 10) + 'km'];
+    p.push('最大予測震度' + repMx(rep));
+    if (cfg.lpw && e.era.lpw) p.push('長周期地震動階級' + (rep.maxLp ? rep.maxLp : 'なし'));
     /* 津波予報データベースの判定は震源・深さが決まった後（e.tsDbGen が null の間は判定中。「心配なし」と出さない） */
     if (cfg.tsu) p.push(tsuWill(e) ? '津波の見込みあり' : e.tsDbGen === null ? '津波の見込みは判定中' : '津波の心配なし');
     return p.join('　');
@@ -15229,31 +15648,127 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       $('tsu').click();
     }
   };
-  /* 震度速報と津波情報の切替（津波を伴う地震）。v: null＝両方（震度は短縮）、'tsu'＝津波情報だけ、'int'＝震度速報だけ（どちらも切替時は畳み、タップで詳細を開く） */
-  function ivView(v) {
+  /* 緊急地震速報（警報）の表示が続いている地震があるか。縦テロップ（「詳細」では左下の帯）と EEW のボタンは、これがなくなった時に一緒に消える */
+  const eewLive = s => s.running && s.evs.some(e => e.warn && e.reports.length && eewActive(e, s.t));
+  /* 震度速報の後に選べる情報。EEW＝緊急地震速報（警報）の表示が続いている間（✕ で縦テロップを閉じていても選べる）、津波＝津波情報を出した後 */
+  const ivHas = (s, v) => (v === 'eew' ? eewLive(s) : v === 'tsu' ? !!(s.tsuShown && s.tsunami) : true);
+  function ivBtns() {
+    /* EEW のボタンが出ているか（eewSwEnd を毎回調べないための印） */
+    sim.eewSw = ivHas(sim, 'eew');
+    $('ivSw')
+      .querySelectorAll('button')
+      .forEach(b => {
+        b.hidden = !ivHas(sim, b.dataset.v);
+        b.setAttribute('aria-pressed', b.dataset.v === sim.ivView ? 'true' : 'false');
+      });
+  }
+  /* 緊急地震速報の表示が終わったら、EEW のボタンを消す（Version 344）。EEW を見ていたときは、津波情報があれば津波、なければ震度へ移す。
+     津波情報もなければ、選ぶ物がないので切替ごと消す */
+  function eewSwEnd() {
+    const s = sim;
+    if (!s.ivView || !s.eewSw || eewLive(s)) return;
+    const tsu = ivHas(s, 'tsu');
+    if (s.ivView === 'eew') ivView(tsu ? 'tsu' : 'int');
+    if (tsu) ivBtns();
+    else ivView(null);
+    s.eewSw = false;
+    dirty = true;
+  }
+  /* EEW を選んでいる間、左上に出す内容（畳んだ状態は最新の報の番号、開くと地震ごとの時刻と対象の府県） */
+  function eewInfRender() {
+    const L = eewGroup(sim.evs).filter(e => e.reports.length),
+      no = r => (r.final ? '最終報' : '第' + r.no + '報'),
+      tag = e => (EQS.length > 1 ? QNUM[e.k] : '');
+    if (!L.length) return;
+    const last = e => e.reports[e.reports.length - 1],
+      nw = L.reduce((a, b) => (last(b).t >= last(a).t ? b : a));
+    $('eewInfMx').textContent = tag(nw) + no(last(nw)) + '（タップで詳細）';
+    $('eewInfMeta').replaceChildren(
+      ...L.map(e => {
+        const d = document.createElement('div'),
+          b = document.createElement('span');
+        b.className = 'nb';
+        b.textContent = no(last(e)) + ' ' + clockStr(last(e).t);
+        d.append(tag(e) + eewName(last(e).lon, last(e).lat) + 'で地震　', b);
+        return d;
+      })
+    );
+    $('eewInfList').replaceChildren(
+      ...L.map(e => {
+        const d = document.createElement('div');
+        d.className = 'names';
+        d.textContent = tag(e) + '強い揺れに警戒：' + e.warnRegs.map(rg => REGNAME[rg]).join('　');
+        return d;
+      })
+    );
+  }
+  function eewInfOpen(o) {
+    $('eewInf').classList.toggle('fold', !o);
+    $('eewInf').setAttribute('aria-expanded', o ? 'true' : 'false');
+  }
+  $('eewInf').onclick = e => {
+    const L = e.target.closest && e.target.closest('.list');
+    if (L && L.scrollHeight > L.clientHeight + 1) return;
+    eewInfOpen($('eewInf').classList.contains('fold'));
+  };
+  $('eewInf').onkeydown = e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      eewInfOpen($('eewInf').classList.contains('fold'));
+    }
+  };
+  /* 震度速報の後の続報：EEW を選んでいれば、対象地域の塗りと左上の内容を新しくする */
+  function eewViewUpd(added) {
+    const s = sim;
+    if (s.ivView === 'eew') {
+      eewInfRender();
+      if (added.length) {
+        paintWarn();
+        fitEew();
+      }
+    } else if (s.ivView) ivBtns();
+    /* 震度速報の後に、初めて警報になったとき */
+    else if (!s.tsuShown) ivView('int', true);
+  }
+  /* 緊急地震速報・震度速報・津波情報の切替。v: null＝切替なし（津波があれば両方。震度は短縮）、'eew'＝警報の対象地域、'int'＝震度速報だけ、'tsu'＝津波情報だけ
+     （どれも切替時は畳み、タップで詳細を開く）。keep＝震度速報を出した時の開き方のままにする */
+  function ivView(v, keep) {
     const s = sim;
     if (!s) return;
     /* 切替時の詳細は畳んだ状態（タップで開く）。同じ表示のままの更新では開閉状態を保つ */
-    const chg = s.ivView !== v;
+    const chg = s.ivView !== v,
+      was = s.ivView;
     s.ivView = v;
     $('ivSw').hidden = !v;
     $('tv').classList.toggle('ivs', !!v);
     $('tv').classList.toggle('tsuv', v === 'tsu');
     if (v === 'tsu' || s.infoShown) legSync();
+    $('eewInf').hidden = v !== 'eew';
     if (!v) return;
-    $('ivSw')
-      .querySelectorAll('button')
-      .forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false'));
-    if (v === 'tsu') {
-      $('info').hidden = true;
-      $('tsu').hidden = false;
+    ivBtns();
+    $('info').hidden = v !== 'int';
+    $('tsu').hidden = v !== 'tsu';
+    /* 地図を手で動かしていなければ、EEW では対象地域が収まるように寄せ、ほかへ切り替えたら元の位置へ戻す */
+    if (chg && was === 'eew') {
+      if (s.eewBack && autoView.on) autoView.t = s.eewBack;
+      s.eewBack = null;
+    }
+    if (v === 'eew') {
+      eewInfRender();
+      if (chg) {
+        eewInfOpen(false);
+        paintWarn();
+        if (cfg.zoom && autoView.on) {
+          s.eewBack = autoView.t || { cx: view.cx, cy: view.cy, s: view.s };
+          fitEew();
+        }
+      }
+    } else if (v === 'tsu') {
       if (chg) tsuOpen(false);
-    } else {
+    } else if (!keep) {
       clearTimeout(infoFoldT);
       $('info').classList.remove('short');
       if (chg) $('info').classList.add('fold');
-      $('info').hidden = false;
-      $('tsu').hidden = true;
     }
     dirty = true;
   }
@@ -15574,6 +16089,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         '<br>最大長周期地震動階級 ' +
         mx +
         rows +
+        infoNew(e.q, '2013-03-28', 2013) +
         '</div>'
     );
     notifyLog();
@@ -15592,8 +16108,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function* skmMakeG(e) {
     const est = yield* skmBuildG(e);
     if (jobLate()) yield;
-    const m = { url: skmImage(e, est), mx: 0 };
+    const m = { c: skmImage(e, est), url: null, mx: 0 };
     for (let i = 0; i < NC; i++) if (est[i] >= 3.5) m.mx = Math.max(m.mx, cls(est[i]));
+    if (JOB_DL !== Infinity) skmEnc(m);
     return m;
   }
   function* skmBuildG(e) {
@@ -15792,11 +16309,36 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       x.lineTo(ex - r, ey + r);
       x.stroke();
     }
+    return c;
+  }
+  /* 図の画像の文字列。先に裏で書き出しておき（skmEnc）、間に合わないときだけその場で書き出す（Version 346） */
+  function skmEnc(m) {
     try {
-      return c.toDataURL('image/png');
-    } catch (_) {
-      return null;
-    }
+      if (m.c && m.c.toBlob && window.FileReader)
+        m.c.toBlob(b => {
+          if (!b || m.url) return;
+          const f = new FileReader();
+          f.onload = () => {
+            if (!m.url) m.url = f.result;
+            m.c = null;
+          };
+          f.readAsDataURL(b);
+        }, 'image/png');
+    } catch (_) {}
+    return m;
+  }
+  function skmUrl(m) {
+    if (!m.url && m.c)
+      try {
+        m.url = m.c.toDataURL('image/png');
+        m.c = null;
+      } catch (_) {}
+    return m.url;
+  }
+  /* 過去の地震で、当時はまだ無かった情報に添える（長周期地震動に関する観測情報 2013年3月28日から、推計震度分布図 2004年3月から。Version 345） */
+  function infoNew(q, day, y) {
+    const d = cfg.past === 'then' && q.pre ? QDAY.get(eewDayKey(q)) : null;
+    return d != null && d < Date.parse(day + 'T00:00+09:00') ? '<br>この地震の当時は、まだ無かった情報です（' + y + '年から）' : '';
   }
   function skmPub(e, t) {
     e.skmPub = true;
@@ -15814,7 +16356,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       m = runMemo.get('s' + e.k);
       if (!m) runMemo.set('s' + e.k, (m = jobDrain(skmMakeG(e))));
     }
-    const { url, mx } = m;
+    const url = skmUrl(m),
+      mx = m.mx;
     if (!url) return;
     let lg = '';
     for (let k = 4; k <= mx; k++)
@@ -15830,6 +16373,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         '　' +
         mTxI(e, t) +
         '<br>震度計で観測した震度と地盤の揺れやすさから、震度計のない所を含めて推計した震度4以上の範囲' +
+        infoNew(e.q, '2004-03-01', 2004) +
         '<img class="skm" src="' +
         url +
         '" alt="推計震度分布図"><div class="skl">' +
@@ -15932,10 +16476,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 津波の一覧の先頭：揺れを見る地点が海岸から7km以内のとき、その海岸の予報区（室内の揺れタブの津波の行と同じ選び方）。値はこの一覧の発表の値。
      その予報区に発表が無ければ「発表なし」、内陸なら出さない */
-  const tsuArr = r => (r.arr <= sim.tsuAt + 60 ? 'ただちに津波来襲と予想' : '第1波 ' + hmStr(r.arr) + 'ごろ');
+  /* 到達の状態（Version 345）：0＝第1波はこれから（時刻を出す）、1＝「ただちに津波来襲と予測」（最初の発表の時点で到達が迫っている。10分間）、
+     2＝「津波到達中と推測」（到達予想時刻を過ぎた）、3＝「第１波の到達を確認」（予報区の観測点で第1波を観測したと発表した）。文は気象庁の電文と同じ */
+  function tsuArrSt(r) {
+    const s = sim,
+      O = s.tobsCo;
+    if (O && O.fr === undefined) O.fr = new Set(O.rows.filter(x => x.ft && x.ft !== '第1波識別不能').map(x => x.reg));
+    if (O && O.fr.has(r.name)) return 3;
+    /* その予報区に最初に発表した時刻から見る（後の地震・切り替えの発表で「ただちに」に戻らないように。Version 346） */
+    const t1 = s.tsuSeen.get(r.name);
+    if (t1 != null && r.arr <= t1 + 60 && r.arr > t1 - 600 && s.t < t1 + 600) return 1;
+    return s.t >= r.arr ? 2 : 0;
+  }
+  const TSU_ARR = ['', 'ただちに津波来襲と予測', '津波到達中と推測', '第1波の到達を確認'],
+    TSU_ARR_O = ['', '直ちに津波来襲と予測', '既に津波到達と推測', '津波到達を確認'],
+    TSU_ARR_S = ['', 'ただちに来襲', '到達中と推測', '到達を確認'];
+  const tsuArr = r => {
+    const k = tsuArrSt(r);
+    return k ? (sim.tsuOld ? TSU_ARR_O : TSU_ARR)[k] : '第1波 ' + hmStr(r.arr) + 'ごろ';
+  };
   const tsuChip = r =>
-    '<span class="chip" style="background:' + TSU_COL[r.cat] + ';color:' + (r.cat >= 3 ? '#fff' : '#111') + '">' + TSU_LAB[r.cat] + '</span>';
-  const TSU_LAB = ['', '津波予報', '津波注意報', '津波警報', '大津波警報'];
+    '<span class="chip" style="background:' + TSU_COL[r.cat] + ';color:' + (r.cat >= 3 ? '#fff' : '#111') + '">' + tsuNm(r.cat) + '</span>';
   function tsuMine() {
     if (!sim || !sim.tsuShown || !sim.tsunami) return;
     const c = siteCoast(SITE.lon, SITE.lat),
@@ -16590,6 +17151,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     });
     return { groups, keys: [...groups.keys()].sort((a, b) => b - a).slice(0, 4), maxC };
   }
+  /* 震度 c を観測した地域（大きい順に4つまで） */
+  function rows0(c) {
+    const g = AREAS.filter(a => cls(a.obsP) === c).sort((a, b) => b.obsP - a.obsP);
+    return g.slice(0, 4).map(a => a.name).join('、') + (g.length > 4 ? ' ほか' + (g.length - 4) + '地域' : '');
+  }
   /* 左上の震度の情報を開いて出し、8秒後に畳む */
   function infoOpen() {
     $('info').classList.remove('fold');
@@ -16597,6 +17163,37 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     infoFoldT = setTimeout(() => $('info').classList.add('fold'), 8000);
     $('info').hidden = false;
     showLegend(legMode());
+  }
+  /* 震源に関する情報：津波の無い地震はその時刻（e.srcT）、津波のある地震は津波の最初の発表と同時 */
+  function srcTick(t) {
+    const s = sim;
+    if (!s.infoShown) return;
+    for (const e of s.evs) {
+      if (e.srcDone || !e.infoDone) continue;
+      const w = cfg.tsu && tsuWill(e);
+      if (w ? !e.tsuDone : t < e.srcT) continue;
+      e.srcDone = true;
+      if (s.infoPh && s.infoPh.includes(e) && s.farShown == null) infoRender(t, s.infoPh, true);
+      if (w) continue;
+      const no = cfg.tsu && !e.tsSkip || (e.tsSkip && !s.tsunami);
+      if (no && !s.tsunami && s.evs.every(v => !v.infoDone || v.srcDone)) $('tsuRes').innerHTML = '<div class="empty">この地震による津波の心配はありません。</div>';
+      addLog(
+        '<div class="r"><div class="h">' +
+          qTag(e) +
+          '震源に関する情報　' +
+          clockStr(t) +
+          '</div>震源 ' +
+          epiName(e.q.lon, e.q.lat) +
+          '　深さ ' +
+          infoDepTx(e) +
+          '　' +
+          mTxI(e, t) +
+          (no ? '<br>この地震による津波の心配はありません' : '') +
+          '</div>'
+      );
+      notifyLog();
+      dirty = true;
+    }
   }
   function infoRender(t, phase, upd) {
     const s = sim;
@@ -16607,19 +17204,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       multi = EQS.length > 1;
     /* 長周期地震動階級は「長周期地震動に関する観測情報」の発表後だけ */
     ph.forEach(e => (lpMax = Math.max(lpMax, e.lpPub ? e.lpMx || 0 : 0)));
-    const noTsu = cfg.tsu && !s.tsunami && ph.every(e => e.tsunami && !tsuWill(e));
+    const src = ph.every(e => e.srcDone),
+      noTsu = cfg.tsu && src && !s.tsunami && ph.every(e => e.tsunami && !tsuWill(e));
     const meta =
       ph
         .slice(0, 3)
         .map(
           e =>
             (multi ? QNUM[e.k] + ' ' : '') +
-            '震源 ' +
-            epiName(e.q.lon, e.q.lat) +
-            '　深さ ' +
-            infoDepTx(e) +
-            '　' +
-            mTxI(e, t)
+            (e.srcDone
+              ? '震源 ' + epiName(e.q.lon, e.q.lat) + '　深さ ' + infoDepTx(e) + '　' + mTxI(e, t)
+              : '震源と規模' + (cfg.tsu && !s.tsunami ? '、津波の有無' : '') + 'は調査中です')
         )
         .join('<br>') +
       '<br>最大震度 ' +
@@ -16650,7 +17245,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           (miss.length > 5 ? '　ほか' + (miss.length - 5) + '市区町村' : '')
       ]);
     s.infoLate = () => {
-      $('infoTag').textContent = upd || !keys.length ? '震源・震度に関する情報' : '震度速報';
+      $('infoTag').textContent = src || !keys.length ? '震源・震度に関する情報' : '震度速報';
       $('infoMeta').innerHTML = meta;
       const L = $('infoList');
       L.innerHTML = keys.length ? '' : '<div class="names">震度3以上を観測した地域はありません</div>';
@@ -16776,18 +17371,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     s.infoKs = new Set(phase.map(e => e.k));
     obsUpdate(t, true);
     s.infoPh = phase;
+    /* 津波の発表が先に出ている地震と、震度3以上が無い地震（震度速報は出ない）は、最初から震源も出す */
+    if (!areaGroups().keys.length) phase.forEach(e => (e.srcDone = true));
+    else for (const e of phase) if (e.tsuDone && tsuWill(e)) e.srcDone = true;
     const { keys, maxC, ph, main, noTsu } = infoRender(t, phase, false);
     s.infoMaxC = maxC;
     infoOpen();
     if (s.tsuShown && s.tsunami && s.tsunami.gen && s.tsunami.regs[0].cat >= 1) {
-      /* 津波情報の発表中に出た震度速報（余震など）は、震度速報だけを単独で出さず「震度｜津波」の切替の震度側で出す
+      /* 津波情報の発表中に出た震度速報（余震など）は、震度速報だけを単独で出さず「EEW｜震度｜津波」の切替の震度側で出す
          （津波側を見ていても震度側へ切り替える）。INFO_TO_TSU 秒後に津波側へ戻す */
       ivView('int');
       s.ivAuto = true;
     } else if (s.tsunami && s.tsunami.gen) {
       $('tsu').hidden = false;
       $('info').classList.add('short');
-    }
+    } else if (ivHas(s, 'eew')) ivView('int', true); /* 津波情報の前でも、警報の対象地域を見られるように「EEW｜震度」を出す */
     {
       let x0 = main.lon,
         x1 = main.lon,
@@ -16821,9 +17419,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         '　' +
         clockStr(t) +
         '</div>' +
-        ph.map(e => qTag(e) + epiName(e.q.lon, e.q.lat) + '　' + mTxI(e, t)).join('、') +
-        '　最大震度' +
+        ph.map(e => qTag(e) + (e.srcDone ? epiName(e.q.lon, e.q.lat) + '　' + mTxI(e, t) : '')).join(ph.every(e => e.srcDone) ? '、' : '') +
+        (ph.every(e => e.srcDone) ? '　' : '') +
+        '最大震度' +
         CLS_LABEL[maxC] +
+        (keys.length && !ph.every(e => e.srcDone) ? '　' + rows0(keys[0]) : '') +
         '</div>'
     );
     notifyLog();
@@ -16831,7 +17431,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
 
   /* 津波警報・注意報（地震ごとに発生から約3分後。複数の地震は予報区ごとに高い方でまとめる）。upd＝巨大地震の数値への更新 */
-  /* upd：false＝第1報、true＝M8超の数値への更新、'M'＝Mの更新による見直し、'obs'＝観測による引き上げ・追加、'for'＝海外の観測による見直し（'M'・'obs'・'for' は変化があるときだけ発表） */
+  /* upd：'down'＝引き下げ・解除（tsuPlanMk）、'rec'＝実際の発表の記録の次の発表（tsRec）。
+     false＝第1報、true＝M8超の数値への更新、'M'＝Mの更新による見直し、'obs'＝観測による引き上げ・追加、'for'＝海外の観測による見直し（'M'・'obs'・'for' は変化があるときだけ発表） */
   function issueTsunami(t, e, upd) {
     const s = sim;
     if (upd === true) {
@@ -16855,35 +17456,50 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       e.tsFc = { gen: regs.length > 0, regs, raw: (nw && nw.raw) || (e.tsunami && e.tsunami.raw) };
     } else if (!upd) {
       e.tsuDone = true;
-      /* 「震度｜津波」の津波表示に切り替わる前に、波の広がりを先に計算しておく（毎コマの空き時間で） */
+      /* 「EEW｜震度｜津波」の津波表示に切り替わる前に、波の広がりを先に計算しておく（毎コマの空き時間で） */
       /* 水の動きの式で解いた波（swe）があるときは、日本から離れた縁の近くを描くのにだけ使うので、ほかの計算の後でよい（Version 324） */
-      if (e.tsunami && e.tsunami.gen && seaG) wvBuildReq(e, sim.swe ? 1e6 : t + 30);
+      if (e.tsunami && e.tsunami.gen && seaG) wvBuildReq(e, sim.swe || sim.swePend ? 1e6 : t + 30);
       /* 第1報は、その時点で分かっているMで予想する（実際のMとずれていれば、後の情報や観測で見直す） */
-      e.tsFc = tsuFc(e, infoM(e, t));
+      e.tsFc = e.tsRec ? tsuRecFc(e, 0) : tsuFc(e, infoM(e, t));
       if (e.tsFc && e.tsFc.gen && e.tsFc.regs.length) {
         const c = Math.max(...e.tsFc.regs.map(r => r.cat));
-        tlAdd('t' + e.k, t, 't', e.k, c >= 4 ? '大津波警報' : c === 3 ? '津波警報' : c === 2 ? '津波注意報' : '津波予報');
+        tlAdd('t' + e.k, t, 't', e.k, tsuNm(c));
+        /* 新しい地震の津波が加わったら、それまでの引き下げ・解除は取り消して考え直す */
+        s.tsuCap.clear();
+        s.tsuT0 = t;
       }
-    }
+    } else if (upd === 'rec') e.tsFc = tsuRecFc(e, ++e.tsRecI);
     const prev = s.tsunami,
-      ts = tsuAdjApply(mergeTsu(s.evs.filter(v => v.tsuDone).map(v => v.tsFc || v.tsunami)));
+      ts = tsuAdjApply(mergeTsu(s.evs.filter(v => v.tsuDone && !v.tsSkip).map(v => v.tsFc || v.tsunami)));
     if (!ts || !ts.gen) return;
-    /* 複数の地震・観測による引き上げを重ねた後にも、周辺の予報区の決まりを当てる */
-    tsuNeighbors(ts.regs, null);
+    /* 複数の地震・観測による引き上げを重ねた後にも、周辺の予報区の決まりを当てる（実際の発表の再生だけのときは、発表のまま） */
+    if (s.evs.some(v => v.tsuDone && !v.tsRec && !v.tsSkip)) tsuNeighbors(ts.regs, null);
+    tsuCapApply(ts);
     ts.regs.sort((a, b) => b.cat - a.cat || b.H - a.H);
-    const up = ts.regs.filter(r => {
-      const o = prev && prev.regs.find(x => x.name === r.name);
-      return !o || r.cat > o.cat;
-    });
+    const was = r => prev && prev.regs.find(x => x.name === r.name),
+      up = ts.regs.filter(r => {
+        const o = was(r);
+        return !o || r.cat > o.cat;
+      }),
+      dn = prev ? ts.regs.filter(r => (was(r) || r).cat > r.cat) : [],
+      hg = upd === 'rec' ? ts.regs.filter(r => was(r) && was(r).cat === r.cat && was(r).lab !== r.lab) : [];
+    if (upd === 'down' && !dn.length) return;
+    if (upd !== 'down') {
+      /* 引き上げ・追加があったら、引き下げ・解除の見込みを立て直す（少なくとも30分後から） */
+      s.tsuPlan = null;
+      s.tsuPlanT0 = prev ? t + 1800 : 0;
+    }
     /* 見直し・観測による発表は、追加か区分の引き上げがあるときだけ。
        若干の海面変動（津波予報）だけの追加でも、その地震の情報としてその場で発表する */
     if ((upd === 'M' || upd === 'obs' || upd === 'for') && prev && !up.length) return;
     s.tsunami = ts;
+    for (const r of ts.regs) if (r.cat >= 2 && !s.tsuSeen.has(r.name)) s.tsuSeen.set(r.name, t);
+    if (s.tsuT1 == null) s.tsuT1 = t;
     s.tsuShown = true;
     s.tsuAt = t;
     const top = ts.regs[0].cat;
     const h = $('tsuHead');
-    h.textContent = TSU_NAME[top].replace('（若干の海面変動）', '');
+    h.textContent = tsuNm(top);
     h.style.background = TSU_COL[top];
     h.style.color = top >= 3 ? '#fff' : '#111';
     const TL = $('tsuList');
@@ -16893,7 +17509,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (!g.length) continue;
       const row = document.createElement('div');
       const em = document.createElement('em');
-      em.textContent = ['', '', '注意報', '津波警報', '大津波警報'][k];
+      em.textContent = s.tsuOld ? ['', '', '注意報', '津波', '大津波'][k] : ['', '', '注意報', '津波警報', '大津波警報'][k];
       em.style.background = TSU_COL[k];
       em.style.color = k >= 3 ? '#fff' : '#111';
       const sp = document.createElement('span');
@@ -16906,21 +17522,25 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       TL.appendChild(row);
     }
     if (!TL.childElementCount)
-      TL.innerHTML = '<div><span>若干の海面変動が予想されます。被害の心配はありません。</span></div>';
+      TL.innerHTML = s.tsuCap.size || (upd === 'rec' && dn.length)
+        ? '<div><span>津波注意報はすべて解除されました。しばらくは若干の海面変動が続くおそれがあります。海での作業や釣り、海水浴は気をつけてください。</span></div>'
+        : '<div><span>若干の海面変動が予想されます。被害の心配はありません。</span></div>';
     {
       const parts = [];
       for (let k = 4; k >= 2; k--) {
         const n = ts.regs.filter(r => r.cat === k).length;
-        if (n) parts.push(['', '', '注意報', '津波警報', '大津波警報'][k] + ' ' + n);
+        if (n) parts.push((s.tsuOld ? ['', '', '注意報', '津波', '大津波'] : ['', '', '注意報', '津波警報', '大津波警報'])[k] + ' ' + n);
       }
       $('tsuSum').innerHTML = '';
       $('tsuSum').append(parts.length ? parts.join('／') + ' 区域' : '若干の海面変動');
     }
-    if (s.infoShown) {
+    /* EEW を選んでいる間は、津波情報が初めて出たときだけ津波へ切り替え、その後の更新では EEW のままにする
+       （巨大地震では続報の間に津波情報が何度も更新され、そのたびに対象地域が見えなくなるため。Version 343） */
+    if (s.infoShown && !(s.ivView === 'eew' && prev)) {
       $('tsu').hidden = false;
       $('info').classList.add('short');
       /* 切替後に津波情報が更新されたら、津波情報の表示に戻す。
-         震度速報の後に津波情報（若干の海面変動以上）が入ってきたときも、1つの地震でもすぐ「震度｜津波」の切替で津波側を出す */
+         震度速報の後に津波情報（若干の海面変動以上）が入ってきたときも、1つの地震でもすぐ「EEW｜震度｜津波」の切替で津波側を出す */
       if (s.ivView || top >= 1) {
         s.ivAuto = false;
         ivView('tsu');
@@ -16938,35 +17558,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           y1 = Math.max(y1, c.lat);
         }
       });
-      fitBox(x0, x1, y0, y1, 0.4);
+      if (upd !== 'down' || top >= 2) fitBox(x0, x1, y0, y1, 0.4);
     }
-    const R = $('tsuRes');
-    {
-      const G = [];
-      for (let k = 4; k >= 1; k--) {
-        const g = ts.regs.filter(r => r.cat === k);
-        if (g.length)
-          G.push({
-            k,
-            lab: TSU_LAB[k],
-            bg: TSU_COL[k],
-            fg: k >= 3 ? '#fff' : '#111',
-            n: g.length + '区域',
-            html: g.map(r => '<div><b>' + r.name + '</b>　' + r.lab + (k >= 2 ? '　' + tsuArr(r) : '') + '</div>').join('')
-          });
-      }
-      foldList(R, G);
-      tsuMine();
-    }
-    if (ts.regs.some(r => r.lab === '巨大' || r.lab === '高い'))
-      R.insertAdjacentHTML(
-        'beforeend',
-        '<p class="note">巨大地震のため、予想される津波の高さを「巨大」「高い」で発表しています。地震の規模が確定する約15分後に数値に更新します。</p>'
-      );
-    /* 地図の津波の波（wvBuild）は警報・予報（tsuDb）とは別の表示用の計算なので、値のずれで誤解しないよう注記 */
-    R.insertAdjacentHTML('beforeend', '<p class="note tsuWvN">地図上の津波の波の広がりは、到達の様子の目安（近似の描画）です。各地の予想の高さ・到達時刻は、この一覧の値をご覧ください。</p>');
+    tsuResDraw();
+    /* 引き下げ・解除の見出し：下がった予報区の元の区分のうち、いちばん高いもの */
+    const dnTop = dn.length ? Math.max(...dn.map(r => was(r).cat)) : 0,
+      few = L => L.slice(0, 12).map(r => r.name).join('、') + (L.length > 12 ? ' ほか' + (L.length - 12) + '区域' : ''),
+      by = (L, key) => {
+        const m = new Map();
+        for (const r of L) m.set(key(r), (m.get(key(r)) || []).concat(r));
+        return [...m].map(([k, g]) => k + '：' + few(g)).join('<br>');
+      };
     const head = !prev
-      ? TSU_NAME[top]
+      ? sim.tsuOld ? tsuNm(top) : TSU_NAME[top]
+      : upd === 'down' || (dn.length && !up.length)
+        ? dnTop === 2 && top < 2
+          ? '津波注意報をすべて解除'
+          : dnTop === 2
+            ? '津波注意報の一部を解除'
+            : tsuNm(dnTop) + 'を' + tsuNm(Math.min(dnTop - 1, 3)) + 'に切り替え'
+        : upd === 'rec'
+          ? up.length ? '津波警報・注意報の切り替え・追加' : '津波情報の更新（予想される高さ）'
       : upd === true
         ? '津波情報の更新（予想される高さを数値で発表）'
         : up.length && !up.some(r => r.cat >= 2)
@@ -16983,18 +17595,188 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         '　' +
         clockStr(t) +
         '</div>' +
-        (prev && !up.length && !upd
+        /* 最初の発表には震源と規模も付ける（震源に関する情報は津波の情報と一緒に出る） */
+        (!prev && !e.farQ ? '震源 ' + epiName(e.q.lon, e.q.lat) + '　深さ ' + infoDepTx(e) + '　' + mTxI(e, t) + '<br>' : '') +
+        (upd === 'down' || upd === 'rec'
+          ? [
+              by(up, r => tsuNm(r.cat) + '・' + r.lab),
+              by(hg, r => '高さの予想を' + r.lab + 'に'),
+              by(dn, r => (r.cat < 2 ? '解除' : tsuNm(was(r).cat) + '→' + tsuNm(r.cat))) +
+                (dn.length && top < 2 ? '<br>しばらくは若干の海面変動が続くおそれがあります（津波予報）。海での作業や釣り、海水浴は気をつけてください' : '')
+            ]
+              .filter(Boolean)
+              .join('<br>')
+          : prev && !up.length && !upd
           ? '発表中の津波警報・注意報に変更はありません'
           : (up.length ? up : ts.regs.filter(r => r.cat === top))
               .map(
-                r => r.name + '（' + ['', '予報', '注意報', '警報', '大津波警報'][r.cat] + '・' + r.lab + '）'
+                r => r.name + '（' + (s.tsuOld ? ['', '予報', '注意報', '津波', '大津波'] : ['', '予報', '注意報', '警報', '大津波警報'])[r.cat] + '・' + r.lab + '）'
               )
               .join('、')) +
         '</div>'
     );
     if (up.some(r => r.cat >= 3)) playEws(dnClock());
-    setStatus(top >= 2 ? 'tsu' : 'live', TSU_NAME[top].replace('（若干の海面変動）', '') + ' 発表中');
+    setStatus(top >= 2 ? 'tsu' : 'live', dn.length && top < 2 ? '津波注意報を解除' : tsuNm(top) + ' 発表中');
     notifyLog();
+    dirty = true;
+  }
+
+  /* ===== 津波警報・注意報の引き下げ・解除（Version 345） =====
+     気象庁は、津波が弱まってきたら 大津波警報→津波警報→津波注意報→解除 と段階的に切り替える。解除の基準に決まった数値は無く、
+     観測値の減り方とその後の見込みで判断する（気象庁「長時間継続する津波に関する情報提供のあり方」2024年）。
+     ここでは、最初の発表からの時間の目安を過去の例に合わせ、観測点の波が十分に弱まっていることも条件にする。
+       目安（分。H＝観測される最大の高さm）：注意報の解除 80＋200·H^0.9、警報→注意報 50＋100·H^0.7、大津波警報→警報 120＋100·H^0.8
+       例（発表から）：2021年3月 宮城県沖 解除79分（観測なし）、2019年6月 山形県沖 158分（0.11m）、2015年2月 三陸沖 131分（0.27m）、
+       2010年12月 父島近海 警報→注意報90分・解除292分（0.5m）、2016年11月 福島県沖 224分・408分（1.4m）、2003年 十勝沖 244分・814分（2.6m）、
+       2024年 能登 大津波警報→警報 258分。2011年は1日以上。→ 数mを超える津波は、再生の範囲（300分）では引き下げない
+     大津波警報・津波警報は全部の予報区をまとめて、注意報は1時間以内に続くものをまとめて切り替える。時刻は時計の10分の区切り。
+     解除した予報区は津波予報（若干の海面変動）になる。過去の地震で実際の発表を再生しているときは使わない */
+  function tsuPlanMk(t0) {
+    const s = sim,
+      evs = s.evs.filter(e => e.tsuDone && e.tobs),
+      T = tstnInit(),
+      ob = new Map(),
+      g = rng(runSeed + 60607);
+    g();
+    const f = [0, 1, 2].map(() => Math.exp(0.15 * Math.max(-2, Math.min(2, gauss(g)))));
+    let hev = 0;
+    T.co.forEach((st, i) => {
+      if (st.far || !st.reg) return;
+      for (const e of evs) {
+        const w = e.tobs.co[i];
+        if (!w || w.miss) continue;
+        let o = ob.get(st.reg);
+        if (!o) ob.set(st.reg, (o = { h: 0, L: [] }));
+        o.L.push(w);
+        o.h = Math.max(o.h, w.H);
+        hev = Math.max(hev, w.H);
+      }
+    });
+    const far = s.evs.some(e => e.farQ && e.tsuDone),
+      up10 = t => (Math.ceil((s.startClock + t * 1000) / 6e5) * 6e5 - s.startClock) / 1000,
+      base = r => (far ? Math.max(s.tsuT0, r.arr) : s.tsuT0),
+      LIM = { 4: 3, 3: 1, 2: 0.25 };
+    /* 予報区 r を区分 lv から1つ下げてよい時刻：tm 以後で、すべての観測点で最大波が過ぎ、今の波（×1.4＝予報区内の高い所）が次の区分の下限より小さい */
+    const ready = (r, lv, tm) => {
+      const o = ob.get(r.name);
+      for (let t = up10(Math.max(tm, t0)); t < SIM_MAX; t += 600)
+        if (!o || o.L.every(w => t >= w.t0 + (w.kMax + 1) * w.T && 1.4 * w.amp(Math.floor((t - w.t0) / w.T)) < LIM[lv])) return t;
+      return Infinity;
+    };
+    const regs = s.tsunami.regs.filter(r => r.cat >= 2),
+      plan = [],
+      all = (L, lv, tm) => Math.max(...L.map(r => ready(r, lv, tm(r))));
+    const L4 = regs.filter(r => r.cat === 4),
+      L3 = regs.filter(r => r.cat >= 3);
+    let d4 = 0,
+      d3 = 0;
+    if (L4.length) {
+      d4 = all(L4, 4, r => base(r) + 60 * f[0] * (120 + 100 * Math.pow(hev, 0.8)));
+      if (d4 < SIM_MAX) plan.push({ t: d4, cat: 3, names: L4.map(r => r.name) });
+    }
+    if (L3.length) {
+      d3 = all(L3, 3, r => Math.max(base(r) + 60 * f[1] * (50 + 100 * Math.pow(hev, 0.7)), d4 ? d4 + 9000 : 0));
+      if (d3 < SIM_MAX) plan.push({ t: d3, cat: 2, names: L3.map(r => r.name) });
+    }
+    let L2 = regs
+      .map(r => {
+        const o = ob.get(r.name),
+          H = ((o ? o.h : 0) + hev) / 2;
+        return [r.name, d3 === Infinity ? Infinity : ready(r, 2, Math.max(base(r) + 60 * f[2] * (80 + 200 * Math.pow(H, 0.9)), r.cat >= 3 ? d3 + 2700 : d3))];
+      })
+      .filter(x => x[1] < SIM_MAX)
+      .sort((a, b) => a[1] - b[1]);
+    while (L2.length) {
+      const a = L2[0][1],
+        G = L2.filter(x => x[1] <= a + 3600),
+        tb = G[G.length - 1][1];
+      plan.push({ t: tb, cat: 1, names: G.map(x => x[0]) });
+      /* 次の解除は1時間以上あける */
+      L2 = L2.slice(G.length).map(([n, x]) => [n, Math.max(x, tb + 3600)]);
+    }
+    return plan.sort((a, b) => a.t - b.t);
+  }
+  function tsuRelRun(t) {
+    const s = sim;
+    if (!s.tsunami || !s.tsunami.gen || s.tsunami.regs[0].cat < 2) return;
+    if (s.evs.some(e => e.tsuDone && e.tsRec)) return;
+    if (!s.tsuPlan) s.tsuPlan = tsuPlanMk(s.tsuPlanT0 || 0);
+    while (s.tsuPlan && s.tsuPlan.length && t >= s.tsuPlan[0].t) {
+      const p = s.tsuPlan.shift();
+      for (const n of p.names) s.tsuCap.set(n, p.cat);
+      const L = s.evs.filter(e => e.tsuDone && tsuWill(e));
+      issueTsunami(p.t, L[L.length - 1], 'down');
+    }
+  }
+  /* 引き下げ・解除を、まとめた予報に重ねる */
+  function tsuCapApply(ts) {
+    const C = sim.tsuCap;
+    if (!ts || !C || !C.size) return ts;
+    for (const r of ts.regs) {
+      const c = C.get(r.name);
+      if (c != null && c < r.cat) Object.assign(r, { cat: c, H: Math.min(r.H, [0, 0.1, 1, 3][c]), lab: tsuLabelJ(c, 0, false) });
+    }
+    return ts;
+  }
+  /* 実際の発表の記録の n 番目までを重ねた予報（tsFc と同じ形） */
+  function tsuRecFc(e, n) {
+    const by = new Map(),
+      A = new Map();
+    for (const T of [e.tsunami, e.tsDb]) if (T && T.regs) for (const r of T.regs) A.set(r.name, r.arr);
+    for (let i = 0; i <= n; i++) for (const [nm, v] of e.tsRec.steps[i][1]) by.set(nm, v);
+    const mx = Math.max(e.t0 + 3600, ...A.values()),
+      regs = [];
+    for (const [name, v] of by) {
+      const path = COAST.regPath.get(name);
+      if (path && v.cat >= 1) regs.push({ name, H: v.H, arr: A.has(name) ? A.get(name) : mx, cat: v.cat, lab: v.lab, path });
+    }
+    regs.sort((a, b) => b.cat - a.cat || b.H - a.H);
+    return { gen: regs.length > 0, regs, raw: e.tsunami && e.tsunami.raw };
+  }
+  /* 津波の一覧（操作卓）。発表のときと、到達の状態（tsuArr）が変わったときに作り直す */
+  function tsuResDraw() {
+    const ts = sim.tsunami,
+      R = $('tsuRes'),
+      G = [];
+    for (let k = 4; k >= 1; k--) {
+      const g = ts.regs.filter(r => r.cat === k);
+      if (g.length)
+        G.push({
+          k,
+          lab: tsuNm(k),
+          bg: TSU_COL[k],
+          fg: k >= 3 ? '#fff' : '#111',
+          n: g.length + '区域',
+          html: g.map(r => '<div><b>' + r.name + '</b>　' + r.lab + (k >= 2 ? '　' + tsuArr(r) : '') + '</div>').join('')
+        });
+    }
+    foldList(R, G);
+    tsuMine();
+    if (ts.regs.some(r => r.lab === '巨大' || r.lab === '高い'))
+      R.insertAdjacentHTML(
+        'beforeend',
+        '<p class="note">巨大地震のため、予想される津波の高さを「巨大」「高い」で発表しています。地震の規模が確定する約15分後に数値に更新します。</p>'
+      );
+    if (sim.evs.some(e => e.tsuDone && e.tsRec))
+      R.insertAdjacentHTML('beforeend', '<p class="note">発表の時刻・区域・区分・高さは、気象庁の実際の発表の再生です。到達の時刻と観測の値は計算です。</p>');
+    /* 地図の津波の波（wvBuild）は警報・予報（tsuDb）とは別の表示用の計算なので、値のずれで誤解しないよう注記 */
+    R.insertAdjacentHTML('beforeend', '<p class="note tsuWvN">地図上の津波の波の広がりは、到達の様子の目安（近似の描画）です。各地の予想の高さ・到達時刻は、この一覧の値をご覧ください。</p>');
+  }
+  /* 到達の状態が変わった予報区があれば、一覧と地図の文字を新しくする（10秒ごとの決まった時刻で調べる） */
+  function tsuArrTick(t) {
+    const s = sim;
+    if (seeking || !s.tsuShown || !s.tsunami || !s.tsunami.gen) return;
+    const n = Math.floor(t / TOBS_CHK);
+    if (s.arrN === n && s.arrFor === s.tsunami) return;
+    s.arrN = n;
+    let sig = '';
+    for (const r of s.tsunami.regs) if (r.cat >= 2) sig += tsuArrSt(r);
+    const ch = s.arrFor === s.tsunami && sig !== s.arrSig;
+    s.arrFor = s.tsunami;
+    s.arrSig = sig;
+    if (!ch) return;
+    tsuResDraw();
+    s.tlFor = null;
     dirty = true;
   }
 
@@ -17004,7 +17786,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        （阿部の式：近地の上限 log H＝0.5Mw−3.3、遠地 log H＝Mw−log Δ−5.80）。さらに予報区ごとに予想の誤差（対数正規、σ0.2）を掛ける。
      ・Mの更新（M7.5超の地震）で大きくなったら、30秒〜2分半後に予報を見直し、引き上げ・追加があれば「津波警報・注意報の切り替え・追加」を出す。
      ・観測：沿岸の観測点の最大波×1.4（予報区内の高い所への換算）、沖合の観測点は沿岸の推定値が、その予報区の今の区分を超えたら、1〜4分後に引き上げる・追加する。
-       判断にはばらつきがある（観測点ごとに、比べる値に0.8〜1.2倍を掛け、約15%は引き上げに使わない）。下げる（解除・引き下げ）は扱わない */
+       判断にはばらつきがある（観測点ごとに、比べる値に0.8〜1.2倍を掛け、約15%は引き上げに使わない）。引き下げ・解除は tsuPlanMk（Version 345） */
   /* ---- 津波予報データベース方式----
      気象庁は、あらかじめ多数の断層で計算した津波をデータベースに入れておき、地震のときは「推定した震源・深さ・M」で検索する。
      ・断層の位置：震央を囲む緯度・経度0.5度の格子の4点（海の点だけ）。4点の結果のうち予報区ごとに最も高い・早い値を採る（最大危険度法）
@@ -17227,6 +18009,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* その地震に津波の予報（注意報・若干の海面変動）を出すか。予報（データベース）か実際の津波のどちらかがあれば発表の流れに乗せる */
   function tsuWill(e) {
+    /* 実際の発表を再生する地震と、その同じシナリオのほかの地震 */
+    if (e.tsSkip) return false;
+    if (e.tsRec) return true;
     return !!((e.tsunami && e.tsunami.gen) || e.tsDbGen);
   }
   function tsuFc(e, M) {
@@ -17279,7 +18064,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       t = Math.floor(t0 / TOBS_CHK) * TOBS_CHK;
     if (s.tsuChk != null && t <= s.tsuChk) return;
     s.tsuChk = t;
-    const evs = s.evs.filter(e => e.tobs && e.tsuDone);
+    const evs = s.evs.filter(e => e.tobs && e.tsuDone && !e.tsRec);
     if (!evs.length) return;
     const T = tstnInit(),
       tau = t - TOBS_DELAY,
@@ -17287,7 +18072,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     s.tsuPend = s.tsuPend || new Map();
     s.tsuObsQ = s.tsuObsQ || [];
     const look = (list, i, st, off) => {
-      if (st.far || !st.reg) return;
+      if (st.far || !st.reg || s.tsuCap.has(st.reg)) return; /* 引き下げ・解除した予報区は、それまでの最大値で上げ直さない */
       let mx = 0,
         src = null;
       for (const e of evs) {
@@ -19579,7 +20364,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ft = first.unclear ? '第1波識別不能' : '第1波 ' + hmStr(first.t0) + ' ' + (first.sg > 0 ? '押し' : '引き');
       let txt,
         val = v.mx;
-      if ((c === 4 && v.mx <= 1) || (c === 3 && v.mx < 0.2)) {
+      /* 「観測中」は2013年3月7日の見直しから。それより前は小さい値もそのまま発表していた（Version 345） */
+      if (!sim.tsuOld && ((c === 4 && v.mx <= 1) || (c === 3 && v.mx < 0.2))) {
         txt = '観測中';
         val = null;
       } else if (v.mx < 0.1) {
@@ -19601,7 +20387,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     });
     T.off.forEach((st, i) => {
       const c = cat.get(st.reg) || 0;
-      if (!c && !st.far) return;
+      /* 「沖合の津波観測に関する情報」は2013年3月7日から */
+      if ((!c && !st.far) || sim.tsuOld) return;
       const { first, best, miss } = merge('off', i);
       if (!first || miss) return;
       const v = best.v,
@@ -19710,6 +20497,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     s.tobsChk = t;
     if (!s.tsunami || !s.tsunami.gen || s.tsunami.regs[0].cat < 2) return;
     if (!s.evs.some(e => e.tobs && e.tsuDone)) return;
+    /* 観測の情報は、最初の警報・注意報の発表から3分以上たってから */
+    if (t < s.tsuT1 + 180) return;
     const snap = tobsSnap(t - TOBS_DELAY);
     const doCo = snap.co.length && snap.kco !== (s.tobsCo && s.tobsCo.key) && (!s.tobsCo || t - s.tobsCo.t >= TOBS_GAP),
       doOff =
@@ -19837,7 +20626,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (const e of sim.evs)
       while (e.nextTick <= t) {
         eewTick(e, e.nextTick);
-        e.nextTick += 1;
+        e.nextTick = e.rec ? eewRecNext(e) : e.nextTick + 1;
       }
     if (!sim) return false;
     /* 揺れが収まった後（津波の観測を待つ間）は、震度の塗りを1回だけ描き直す */
@@ -19888,12 +20677,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         /* 警報は最低15秒（実時間）表示してから震度速報に切り替える */
         const hold = sim.evs.some(e => e.warnRT != null && t < e.warnRT + EEW_MIN_SHOW);
         const sWait = act.some(e => t < e.sFirstT);
-        if (!hold && !sWait && act.every(e => e.eewDone || (pend.includes(e) && t > e.infoT + 20))) {
+        if (!hold && !sWait && act.every(e => e.eewDone || (pend.includes(e) && t > e.infoT + (e.rec || e.finT > 110 ? 0 : 20)))) {
           pend.forEach(e => {
             /* 続報の途中で震度速報を出した地震（巨大地震）は、震度速報の後も緊急地震速報の続報（対象地域の追加）を続ける。
                画面は震度速報のまま、縦テロップ・室内の速報・ログ・警報音で伝え、最終報の後は「S波が対象地域のすべての市町村に届いてから30秒」で消える。
                震度速報以降の情報のM（infoM・Mの更新・津波）は、震度速報を出した時点の緊急地震速報のM（e.infoBaseM）から進める */
-            e.infoBaseM = eewLastM(e);
+            e.infoBaseM = eewLastM(e); /* 発表の記録にMの変遷がある地震（2011年の本震）は最初の値 */
             if (!e.reports.length) e.eewDone = true;
             tlAdd('i' + e.k, t, 'i', e.k);
             e.infoDone = true;
@@ -19923,16 +20712,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     if (!$('eewMini').hidden && !sim.evs.some(e => e.warn && e.reports.length && eewActive(e, t))) $('eewMini').hidden = true;
     if (cfg.style !== 'nhk' && miniOn() && !sim.evs.some(e => e.warn && e.reports.length && eewActive(e, t))) $('band').hidden = true;
+    eewSwEnd();
     if (!sim.fake)
       for (const e of sim.evs) {
         /* Mの更新：震度速報などの情報が出たあとに、段階ごとに表示を更新して記録に残す（出る前に過ぎた段階は表示せずに進める） */
         while (e.mwIdx < e.mwSteps.length && t >= e.mwSteps[e.mwIdx].t) {
           const si = e.mwIdx++,
-            st = { M: mwM(e, si), fin: e.mwSteps[si].fin },
+            st = { M: mwM(e, si), fin: e.mwSteps[si].fin, note: e.mwSteps[si].note },
             prev = e.mwShown != null ? e.mwShown : eewLastM(e);
           e.mwShown = st.M;
           /* 津波予報も新しいMで見直す（30秒〜2分半後。引き上げ・追加があるときだけ発表） */
-          if (e.tsuDone && !e.tsQual && e.tsuQ && st.M > prev) {
+          if (e.tsuDone && !e.tsQual && !e.tsRec && e.tsuQ && st.M > prev) {
             const rq = rng(e.tsSeed + si * 17);
             e.tsuQ.push({ t: e.mwSteps[si].t + 30 + 120 * rq(), M: st.M });
           }
@@ -19955,7 +20745,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
               nm +
               '　' +
               nx +
-              (fw ? '（モーメントマグニチュード）　これまでの値は気象庁マグニチュードの速報値でした。' : st.fin ? '　これまでの値は速報値でした。' : '（速報値を更新）') +
+              (st.note || (fw ? '（モーメントマグニチュード）　これまでの値は気象庁マグニチュードの速報値でした。' : st.fin ? '　これまでの値は速報値でした。' : '（速報値を更新）')) +
               '</div>'
           );
           notifyLog();
@@ -19989,7 +20779,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (!tsuWill(e)) continue;
         tsuPrefetch(e, t);
         if (!e.tsuDone) {
-          if (t >= e.tsT && tsuReady(e, infoM(e, t), t)) issueTsunami(t, e, false);
+          if (t >= e.tsT && (e.tsRec || tsuReady(e, infoM(e, t), t))) issueTsunami(e.tsRec ? e.tsT : t, e, false);
+        } else if (e.tsRec) {
+          const S = e.tsRec.steps;
+          while (e.tsRecI + 1 < S.length && t >= e.t0 + S[e.tsRecI + 1][0]) issueTsunami(e.t0 + S[e.tsRecI + 1][0], e, 'rec');
         } else if (e.tsT2 && !e.tsuUpd && t >= e.tsT2) {
           /* 数値への更新では最大級の見込みを使わない（issueTsunami が tsQual を外す） */
           if (e.farQ || jobWait(tsuPreAt(e, infoM(e, t), t))) issueTsunami(t, e, true);
@@ -20001,7 +20794,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       tsuObsCheck(t);
       tsuObsRun(t);
     }
-    if (!sim.fake && sim.tsuShown) tobsTick(t);
+    if (!sim.fake && sim.tsuShown) {
+      tsuRelRun(t);
+      tobsTick(t);
+      tsuArrTick(t);
+    }
+    if (!sim.fake) srcTick(t);
     if (!sim.fake) farTick(t);
     if (!sim.fake) ntqTick(t);
     if (!sim.fake) infoXTick(t);
@@ -20027,13 +20825,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
     if (!sim.warn && !sim.infoShown && !sim.canceled) {
-      if (tsuCat >= 2) setStatus('tsu', TSU_NAME[tsuCat] + ' 発表中');
+      if (tsuCat >= 2) setStatus('tsu', tsuNm(tsuCat) + ' 発表中');
       else setStatus('live', (sim.fake ? '誤報のテスト中 ' : '地震発生から ') + Math.floor(t) + '秒');
     }
     if ((sim.fake || (sim.infoShown && sim.evs.every(e => e.infoDone))) && t > sim.endT) {
       if (!sim.fake) lateFlush(t, true);
       sim.running = false;
       $('eewMini').hidden = true;
+      eewSwEnd();
       if (!sim.fake) paintHeat(null);
       else {
         $('telop').hidden = true;
@@ -20042,7 +20841,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       renderQList();
       if (!sim.tsuShown || sim.tsunami.regs[0].cat < 2) setStatus('idle', '終了・結果を表示中');
       /* 津波注意報以上が発表中のまま終わったときは、状態表示を津波にする */ else
-        setStatus('tsu', TSU_NAME[sim.tsunami.regs[0].cat] + ' 発表中');
+        setStatus('tsu', tsuNm(sim.tsunami.regs[0].cat) + ' 発表中');
     }
     setClock(clockStr(t));
     /* 地図の描き直しの要否は frame が決める（揺れの後は間引く）。シーク中だけここで立てる */
@@ -20255,10 +21054,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function seekTo(T, redo) {
     if (!sim || sim.fake || seeking) return;
     T = Math.max(0, Math.min(T, SIM_MAX));
-    const wasPaused = !!sim.paused;
+    const wasPaused = !!sim.paused,
+      back = redo || !sim.running || T < sim.t - 1e-6,
+      /* EEW を選んだまま時刻を戻したら、戻した先でも EEW のまま（対象地域の広がりを見比べられるように。Version 343） */
+      eewKeep = back && sim.ivView === 'eew';
     seeking = true;
     try {
-      if (redo || !sim.running || T < sim.t - 1e-6) start(false);
+      if (back) start(false);
       /* 終わりの時刻（endT）は津波の計算などが終わると延びるので、進めながらその時点の endT で止める */
       while (sim && sim.running && sim.t < Math.min(T, sim.endT) - 1e-9) {
         /* 揺れが収まった後（津波の観測を待つ間）は5秒ずつ進めて速くする */
@@ -20271,12 +21073,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         sim.lastHeat = -1;
         paintHeat(sim.t);
       }
+      if (eewKeep && sim && sim.infoShown && sim.ivView && ivHas(sim, 'eew')) {
+        sim.ivAuto = false;
+        ivView('eew');
+      }
     } finally {
       seeking = false;
       if (sim) {
         infoFlush();
         if (sim.resLate) renderRes();
         if (sim.tobsLate) tobsRender();
+        /* 到達の状態を、着いた時刻のものに */
+        if (sim.tsuShown && sim.tsunami && sim.tsunami.gen) {
+          tsuResDraw();
+          sim.tlFor = null;
+        }
       }
     }
     last = performance.now();
@@ -23750,7 +24561,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     });
     /* 見出し：この県で最も高い発表と、その予報区 */
     const top = L[0].cat,
-      lab = ['', '', '津波注意報', '津波警報', '大津波警報'][top],
+      lab = tsuNm(top),
       F = '"Zen Kaku Gothic New","BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif';
     c.font = 'bold 11px ' + F;
     c.textBaseline = 'middle';
@@ -27394,7 +28205,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function dnClock() {
     if (sim && sim.dnBase) return sim.dnBase + sim.t * 1000;
     if (sim && sim.running && sim.startClock) return sim.startClock + sim.t * 1000;
-    return scenNow() || Date.now();
+    return pastAt() || Date.now();
   }
   /* 太陽：日の出・日の入り（その日の時刻・時）と、高さ alt（度）・向き A（南から西回り、ラジアン）。大気差込み −0.833度、均時差は近似式 */
   function sunPos(ms, lon, lat) {
@@ -32501,7 +33312,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       return;
     }
     /* 波の計算（sweKick。ふつう数秒）の間は「計算中」とし、終わってから時刻を出す */
-    const m = sim.swe && !sim.swe.arr && !swe.off ? '計算中' : (v.q ? v.q + 'の地震' : '地震') + 'から' + (v.min < 1 ? '1分以内' : '約' + Math.round(v.min) + '分後'),
+    const m = (sim.swePend || (sim.swe && !sim.swe.arr)) && !swe.off ? '計算中' : (v.q ? v.q + 'の地震' : '地震') + 'から' + (v.min < 1 ? '1分以内' : '約' + Math.round(v.min) + '分後'),
       h = v.H < 0.2 ? '若干の海面変動' : '約' + (v.H < 10 ? v.H.toFixed(1) : Math.round(v.H)) + 'm';
     setTx('siteTsuTxt', v.reg + '　第1波 ' + m + '　高さ ' + h);
     if (row.hidden) row.hidden = false;
@@ -32549,7 +33360,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       L = sim.canceled ? null : tvTsuRegs(),
       top = L ? L[0].cat : 0;
     if (top > (sim.phTsu ? sim.phTsu.cat : 0)) sim.phTsu = { cat: top, t: sim.t };
-    const ts = sim.phTsu;
+    const ts = sim.tsuOld ? null : sim.phTsu; /* 2011年・2003年は、津波警報の緊急速報メールがまだ無い */
     if (ev && !(ts && ts.t >= ev.phAt)) {
       if (!ev.phName) {
         const r = ev.reports.find(q => q.warn) || ev.reports[ev.reports.length - 1];
@@ -33216,6 +34027,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     $('cLpw').value = cfg.lpw ? '1' : '0';
     $('cRt').value = cfg.rt;
     $('cTsu').value = cfg.tsu ? '1' : '0';
+    $('cPast').value = cfg.past;
     $('cExtra').value = cfg.extra || 0;
     $('cExtrao').textContent = cfg.extra
       ? '+' + (cfg.extra >= 60 ? cfg.extra / 60 + '分' : cfg.extra + '秒')
@@ -33254,7 +34066,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         cGrow: cfg.grow !== d.grow, cErr: cfg.err !== d.err, cPlum: cfg.plum !== d.plum, cWarn: cfg.warnTh !== d.warnTh,
         cLpw: cfg.lpw !== d.lpw, cArea: cfg.areaTh !== d.areaTh, cWarnT: cfg.warnT !== d.warnT, cDeep: cfg.deep !== d.deep, cMis: cfg.mis !== d.mis, cDlySea: cfg.dlySea !== d.dlySea,
         cStyle: cfg.style !== d.style, cMag: cfg.mag !== d.mag, cRt: cfg.rt !== d.rt, cZoom: cfg.zoom !== d.zoom, cWave: cfg.waves !== d.waves,
-        cWaveKeep: cfg.wavesKeep !== d.wavesKeep, cExtra: (cfg.extra || 0) !== (d.extra || 0), cTsu: cfg.tsu !== d.tsu
+        cWaveKeep: cfg.wavesKeep !== d.wavesKeep, cExtra: (cfg.extra || 0) !== (d.extra || 0), cTsu: cfg.tsu !== d.tsu, cPast: cfg.past !== d.past
       };
     for (const id in ch) {
       const o = $(id).closest('.opt');
@@ -33311,6 +34123,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   onCfg('cLpw', 'onchange', v => (cfg.lpw = v === '1'), true);
   onCfg('cRt', 'onchange', v => (cfg.rt = v));
   onCfg('cTsu', 'onchange', v => (cfg.tsu = v === '1'), true);
+  onCfg('cPast', 'onchange', v => (cfg.past = v));
   onCfg('cExtra', 'oninput', v => (cfg.extra = +v));
   $('cFake').onclick = () => start(true);
   onCfg('cStyle', 'onchange', v => (cfg.style = v));
@@ -33362,7 +34175,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cWarn: [() => (cfg.warnTh = CFG0.warnTh), false, () => optTxt('cWarn', CFG0.warnTh)],
     cLpw: [() => (cfg.lpw = CFG0.lpw), true, () => optTxt('cLpw', b01(CFG0.lpw))],
     cArea: [() => (cfg.areaTh = CFG0.areaTh), false, () => optTxt('cArea', CFG0.areaTh)],
-    cWarnT: [() => (cfg.warnT = CFG0.warnT), false, () => '当時の決まり：' + eewLimOf(P) + '秒'],
+    cWarnT: [() => (cfg.warnT = CFG0.warnT), false, () => (cfg.past === 'then' ? '当時の決まり：' : '今の決まり：') + eewLimOf(P) + '秒'],
     cDeep: [() => (cfg.deep = CFG0.deep), false, () => optTxt('cDeep', b01(CFG0.deep))],
     cMis: [() => (cfg.mis = CFG0.mis), false, () => optTxt('cMis', CFG0.mis)],
     cDlySea: [() => (cfg.dlySea = CFG0.dlySea), false, () => optTxt('cDlySea', CFG0.dlySea)],
@@ -33370,6 +34183,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cMag: [() => (cfg.mag = CFG0.mag), false, () => optTxt('cMag', CFG0.mag)],
     cRt: [() => (cfg.rt = CFG0.rt), false, () => optTxt('cRt', CFG0.rt)],
     cTsu: [() => (cfg.tsu = CFG0.tsu), true, () => optTxt('cTsu', b01(CFG0.tsu))],
+    cPast: [() => (cfg.past = CFG0.past), false, () => optTxt('cPast', CFG0.past)],
     cZoom: [() => (cfg.zoom = CFG0.zoom), false, () => optTxt('cZoom', b01(CFG0.zoom))],
     cWave: [() => (cfg.waves = CFG0.waves), false, () => optTxt('cWave', b01(CFG0.waves))],
     cWaveKeep: [() => (cfg.wavesKeep = CFG0.wavesKeep), false, () => optTxt('cWaveKeep', b01(CFG0.wavesKeep))],
@@ -33410,6 +34224,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cMag: '気象庁マグニチュード（M）は速報に使う値、モーメントマグニチュード（Mw）は断層の大きさとずれから求める値で、巨大地震でも頭打ちになりません。',
     cRt: '「これまでの最大震度」は各地の最大の揺れを残して塗ります。「いま揺れている強さ」はその時点の揺れで塗り、揺れが通り過ぎる様子が見えます。',
     cTsu: '津波警報・注意報と津波情報を発表するかどうかです。',
+    cPast: '過去の地震の緊急地震速報と津波情報の出し方です。「今の仕組みで発表」は、PLUM法や海底地震計、今の津波警報の運用で出します。「当時の発表を再生」は、気象庁の発表記録と当時の決まりで出し、当時警報が出なかった地震では出しません（緊急地震速報の設定を変えると、記録は使わず計算で出します）。',
     cDip: '断層面の傾きです。傾いた断層の上側（上盤）は揺れが強くなりやすく、津波を起こす海底の動き方も変わります。「ランダム」は地震の種類に合った範囲から選びます（過去の地震・想定はその地震の値）。',
     cRup: '断層が割れていく向きです。破壊が進んでいく先では揺れが強くなります（指向性）。',
     cBias: '全体の揺れの強さを震度で上げ下げします。',
@@ -33424,7 +34239,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     cWarn: '緊急地震速報（警報）を出す条件です。気象庁は最大予測震度5弱以上です。',
     cLpw: '長周期地震動階級3以上が予測される場合も警報を出すかどうかです（気象庁は2023年2月から）。',
     cArea: '警報の対象にする地域の範囲です。気象庁は予測震度4以上の地域です。',
-    cWarnT: '警報の対象地域を増やす続報を、地震の検知から何秒後まで出すかです。既定はその地震の当時の気象庁の決まり（2018年3月まで60秒、2019年7月まで90秒、今は180秒）です。短くしても、最初の警報は出ます。',
+    cWarnT: '警報の対象地域を増やす続報を、地震の検知から何秒後まで出すかです。既定は今の気象庁の決まりの180秒です。「過去の地震の発表」を「当時の発表を再生」にすると、当時の決まり（2018年3月まで60秒、2019年7月まで90秒）になります。短くしても、最初の警報は出ます。',
     cDeep: '深さ150kmより深い地震は、震源とMからの予測の精度が低いため、その予測を警報の判断に使いません（気象庁と同じ）。',
     cFake: '地震が起きていないのに速報が出て、あとから取り消される流れを試します。',
     cZoom: '緊急地震速報（警報）が出たとき、震源と対象地域へ地図を自動で寄せるかどうかです。',
@@ -33854,7 +34669,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     } catch (_) {}
     if (img && img.length > 100) {
       const tsuV = sim && sim.ivView === 'tsu';
-      h += '<h2>地図</h2><img class="rmap" alt="地図" src="' + img + '"><p class="rcap">作成した時点の地図（' + (tsuV ? '津波の表示' : sim ? '震度の塗り' : '想定震度') + '）。文字の帯・凡例は入りません。</p>';
+      h += '<h2>地図</h2><img class="rmap" alt="地図" src="' + img + '"><p class="rcap">作成した時点の地図（' + (tsuV ? '津波の表示' : sim && sim.ivView === 'eew' ? '緊急地震速報の対象地域' : sim ? '震度の塗り' : '想定震度') + '）。文字の帯・凡例は入りません。</p>';
     }
     const secs = [
       ['発表履歴（緊急地震速報・震度・長周期など）', 'log'],
@@ -34662,14 +35477,7 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
     (window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 1500))(() => {
       seaJobGet();
       /* 津波の波の計算の準備（海の格子ができてから。もう計算を始めていれば要らない） */
-      jobAdd('swePre', 2e12, function* () {
-        seaEnsure();
-        try {
-          if (!swe.w && !swe.off) yield* swePreG();
-          if (jobLate()) yield;
-          if (!swe.w && !swo.w) yield* swoPreG();
-        } catch (e) {} /* 失敗したら、計算を始めるときにもう一度試す（そこでだめなら使わない） */
-      });
+      swePreJob(2e12);
       /* 停電の区画も（地図の停電の表示と、室内の停電に使う） */
       jobAdd('outZ', 1e11, outZonesG);
     });
