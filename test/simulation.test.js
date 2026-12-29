@@ -308,8 +308,8 @@ test('Worker の一覧（Version 292）：WK_FN の関数と wkVals の定数だ
     re.lastIndex = m.index;
     return src.slice(st + 1, re.exec(src).index + 1);
   };
-  const decl = [...new Set(vals.concat('clamp01').map(pickC))].sort((a, b) => src.indexOf(a) - src.indexOf(b));
-  const ctx = vm.createContext({ Math, JSON, Map, Set, Float32Array, Int8Array, Int32Array, Uint8Array, Object, Array, Number, String, isFinite, Infinity, NaN });
+  const decl = [...new Set(vals.concat('clamp01', 'FLT_2024').map(pickC))].sort((a, b) => src.indexOf(a) - src.indexOf(b));
+  const ctx = vm.createContext({ atob, Math, JSON, Map, Set, Float32Array, Int8Array, Int32Array, Uint8Array, Object, Array, Number, String, isFinite, Infinity, NaN });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'data', 'map.js'), 'utf8').replace(/^\s*const B\b/m, 'var B'), ctx);
   const cells = [];
   for (let lat = 31; lat <= 43; lat += 0.5) for (let lon = 129; lon <= 145; lon += 0.5) cells.push([lon, lat]);
@@ -324,6 +324,8 @@ test('Worker の一覧（Version 292）：WK_FN の関数と wkVals の定数だ
     'const arcMemo = new Map(), swMemo = new Map(), ASP_OUT = [0, 0];\n' +
     fn.map(pick).join('\n') +
     '\n({ cellEvCore });';
+  ctx.jobLate = () => false;
+  ctx.JOB_DL = Infinity; /* Worker の中では区切らない（cellWkSrc の jobLate と同じ） */
   const { cellEvCore } = vm.runInContext(code, ctx, { filename: 'worker(一覧だけ)' });
   const qs = [
     { lon: 139.72, lat: 35.59, depth: 34, M: 7.3, mw: 7.3, strike: 0, type: 'intra', dip: 90, rup: 'bi', len: 28, fwr: 0.5, dt: 0, pre: 1 },
@@ -583,7 +585,7 @@ test('過去の地震・シナリオの名前は、1行の左（名前）と右�
 /* ---------- 5.3 津波の波（水の動きの式。Version 304） ---------- */
 /* 深さ1000mの四角い海（80×60格子、1格子0.1度）。wall の列（細かい格子の番号）を陸にする */
 function sweTank(wall, wasm) {
-  const S = load(['sweGrid', 'sweMem', 'sweArrOf', 'sweState', 'sweStep'], { WebAssembly });
+  const S = load(['sweGrid', 'sweMem', 'sweArrOf', 'sweState', 'sweRun', 'sweStep'], { WebAssembly });
   const W = 80,
     H = 60,
     K = 2,
@@ -684,11 +686,21 @@ test('第1波：最大の7%か3cm、海底が上下した所ではその25%（20
     X[k * 3 + 1] = -0.7 + (k < 20 ? Math.min(0.15, k * 0.015) : 0.15 + (k - 20) * 0.1);
     X[k * 3 + 2] = k * 0.0005;
   }
-  const { A, Z } = sweArr(X, 3, nk);
+  /* X は海岸の上下を引いた高さ、4つ目は海岸の上下（m）。点2は観測点として渡す */
+  for (let k = 0; k < nk; k++) X[k * 3 + 1] += 0.7;
+  const { A, Z, M, F, R, E, nE } = sweArr(X, 3, nk, [0, -0.7, 0], 0);
   assert.ok(A[0] >= 10 * 30 && A[0] <= 13 * 30, '普通の海岸 ' + A[0]);
   assert.ok(A[1] >= 20 * 30 && A[1] <= 22 * 30, '沈んだ海岸 ' + A[1]);
   assert.equal(A[2], -1);
   assert.equal(Z[0], 1);
+  /* いちばん高い海面・第1波の高さ・観測点の「それまでの最高」の並び・20分ごとの大きさ（Version 364） */
+  near(M[0], 3, 1e-5);
+  near(F[0], 3, 1e-5);
+  assert.deepEqual([R[0].k[0], R[0].k.length], [11, 30]);
+  near(R[0].v[29], 3, 1e-5);
+  assert.equal(nE, 2);
+  near(E[0], 2.9, 1e-5);
+  near(E[1], 3, 1e-5);
 });
 test('津波の波の Worker：SWE_FN の関数だけで動く', () => {
   const vm = require('node:vm'),
@@ -700,10 +712,10 @@ test('津波の波の Worker：SWE_FN の関数だけで動く', () => {
   const W = 60,
     H = 60,
     N = W * H;
-  ctx.onmessage({ data: { init: { W, H, d0: 0.1, lat0: 33, dep0: new Float32Array(N).fill(1000), face: new Uint8Array(N * 4).fill(255), sea0: new Uint8Array(N).fill(1), K: 2, LV: 0.02, wasm: sweWasm() } } });
+  ctx.onmessage({ data: { init: { W, H, d0: 0.1, lat0: 33, dep0: new Float32Array(N).fill(1000), face: new Uint8Array(N * 4).fill(255), sea0: new Uint8Array(N).fill(1), K: 2, LV: 0.02, wasm: sweWasm(), pt: { pi: Int32Array.from([60 * 120 + 60, 60 * 120 + 75, -1]), pb: Int8Array.from([-1, -1, -1]), i0: 2 } } } });
   assert.ok(out[0].ready && out[0].wasm);
   ctx.onmessage({
-    data: { id: 1, tMax: 1800, DT: 90, MX: 40, evs: [{ t0: 0, U: { r0: 28, c0: 28, w: 4, h: 4, a: new Float32Array(16).fill(1) } }], pts: Int32Array.from([60 * 120 + 60, 60 * 120 + 75, -1]) }
+    data: { id: 1, tMax: 1800, DT: 90, MX: 40, evs: [{ t0: 0, U: { r0: 28, c0: 28, w: 4, h: 4, a: new Float32Array(16).fill(1) }, q: { lon: 122, lat: 36, VR: 2.6 } }] }
   });
   assert.ok(!out.some(d => d.err), String((out.find(d => d.err) || {}).err));
   const q = out.filter(d => d.q).flatMap(d => d.q),
@@ -720,10 +732,50 @@ test('sweArr：最大が6cmに満たない波は、時刻だけで向きはは�
     X[k * 2] = Math.min(0.05, Math.max(0, k - 10) * 0.01);
     X[k * 2 + 1] = -Math.min(0.5, Math.max(0, k - 10) * 0.1);
   }
-  const { A, Z } = load(['sweArr']).sweArr(X, 2, nk);
+  const { A, Z } = load(['sweArr']).sweArr(X, 2, nk, [0, 0], 2);
   assert.ok(A[0] > 0);
   assert.equal(Z[0], 0);
   assert.equal(Z[1], -1);
+});
+test('sweArr：第1波の3cmは検潮所の高さで測る（水深80mの格子では1.5cm。沖合の観測点はその場の3cm）', () => {
+  const nk = 60,
+    X = new Float32Array(nk * 3);
+  /* 1分に2mmずつ上がる波。3点とも同じ */
+  for (let k = 0; k < nk; k++) for (let i = 0; i < 3; i++) X[k * 3 + i] = Math.max(0, k - 10) * 0.002;
+  const { A } = load(['sweArr']).sweArr(X, 3, nk, [0, 0, 0], 0, 2, [5, 80, 80]);
+  near(A[0], 30 * (10 + 15), 1);
+  near(A[1], 30 * (10 + 7.5), 1);
+  near(A[2], 30 * (10 + 15), 1);
+});
+test('sweArr：ゆっくり動くだけの海面（15分で3cm未満）は第1波と数えず、その後の速い変化を到達とする', () => {
+  const nk = 200,
+    X = new Float32Array(nk * 2);
+  for (let k = 0; k < nk; k++) {
+    /* 点0：60分かけて6cm下がり、100番目から1分に2cmずつ上がる。点1：同じ下がり方だけ */
+    const d = -0.06 * Math.min(1, k / 120);
+    X[k * 2] = d + Math.max(0, k - 100) * 0.01;
+    X[k * 2 + 1] = d;
+  }
+  const { A, Z } = load(['sweArr']).sweArr(X, 2, nk, [0, 0], 2);
+  assert.ok(A[0] > 100 * 30 && A[0] < 115 * 30, '到達 ' + A[0]);
+  assert.equal(Z[0], 1);
+  assert.equal(A[1], -1);
+});
+test('meshInv：面の点を使い回しても、毎回すべての点を調べたときと同じ位置になる', () => {
+  const { meshInv } = load(['meshInv']);
+  let n = 0;
+  const mk = () => ({
+    s0: -60, s1: 90, w0: -30, w1: 50,
+    at(s, w, o) {
+      n++;
+      o[0] = s;
+      o[1] = w * 0.9 + s * s * 0.002;
+      o[2] = 20 + w * 0.4 + Math.sin(s / 30) * 5;
+    }
+  });
+  const M = mk();
+  for (const [S, U, z] of [[0, 0, null], [40, 20, 30], [-55, -25, 8], [120, 70, 45], [10, -12, 15]]) assert.deepEqual(meshInv(M, S, U, z), meshInv(mk(), S, U, z));
+  assert.equal(n, 81 * 25 * 6);
 });
 test('公表されている断層の値：地震モーメントが論文の値と合う', () => {
   const { FLT_2011, FLT_2003 } = load(['FLT_2011', 'FLT_2003']);
@@ -734,26 +786,255 @@ test('公表されている断層の値：地震モーメントが論文の値�
   near(mo(FLT_2003, 6.5e10) / 1e21, 1.0, 0.05);
   for (const f of [...FLT_2011, ...FLT_2003]) assert.ok(f.length === 10 && f.every(Number.isFinite) && f[0] % 30 === 0, String(f));
 });
-test('sweFlt：小断層の海底の上下は okadaUz と同じで、時刻ごとに分かれる', () => {
-  const { sweFlt, okadaUz } = load(['sweFlt', 'okadaC', 'okadaUz']);
+test('sweFlt：小断層の海底の上下は okadaUz と同じで、時刻ごとに分かれる。遠くの表（U）と近くの表（N・箱の B）の合計で表す（Version 367）', () => {
+  const { sweFlt, okadaUz } = load(['sweFlt', 'sweHw', 'sweGrad', 'sweKaj', 'okadaC', 'okadaH', 'okadaUz']);
   const W = 60,
     H = 50,
-    g = { W, H, sea0: new Uint8Array(W * H).fill(1), K: 2, d: 0.05, lat0: 36 };
+    w = W * 2,
+    h = H * 2,
+    /* 水深0：海面の形へのならし（Kajiura）は効かない */
+    mk = (w, h) => ({ w, h, N: w * h, face: new Uint8Array(w * h).fill(1), dep: new Float32Array(w * h) }),
+    bx = { ...mk(4 * 10 + 8, 4 * 10 + 4), c0: 40, r0: 40, cw: 10, ch: 10, K: 4 },
+    g = { W, H, ...mk(w, h), sea0: new Uint8Array(W * H).fill(1), K: 2, d: 0.05, lat0: 36, box: [bx] };
   const f = [30, 121, 38, 5, 50, 40, 0, 15, 90, 2],
     R = sweFlt(g, [f, [0, 121, 38, 5, 50, 40, 0, 15, 90, 1]]);
   assert.deepEqual(Array.from(R, r => r.t), [0, 30]);
   const sd = Math.sin((15 * Math.PI) / 180),
-    cd = Math.cos((15 * Math.PI) / 180);
-  for (const [c, r] of [[22, 22], [18, 21], [30, 25]]) {
-    const U = R[1].U,
-      x = (119 + (c + 0.5) * 0.1 - 121) * 111.32 * Math.cos((38 * Math.PI) / 180),
-      y = (36 + (r + 0.5) * 0.1 - 38) * 110.57,
-      /* 走向0度：走向の向き＝北。okadaUz の原点は断層の下端の真上で、2つ目の座標は上端の側へ正 */
-      want = okadaUz(y, 40 * cd - x, 50, 40, sd, cd, 5 + 40 * sd, 0, 2),
-      v = U.a[(r - U.r0) * U.w + c - U.c0];
-    near(v, want, 1e-4, `${c},${r}`);
-    near(v, 2 * R[0].U.a[(r - R[0].U.r0) * R[0].U.w + c - R[0].U.c0], 1e-4);
+    cd = Math.cos((15 * Math.PI) / 180),
+    /* 走向0度：走向の向き＝北。okadaUz の原点は断層の下端の真上で、2つ目の座標は上端の側へ正 */
+    want = (lo, la) => {
+      const x = (lo - 121) * 111.32 * Math.cos((38 * Math.PI) / 180),
+        y = (la - 38) * 110.57;
+      return okadaUz(y, 40 * cd - x, 50, 40, sd, cd, 5 + 40 * sd, 0, 2);
+    },
+    at = (R, c, r) => {
+      const { U, N } = R,
+        i = c - U.c0,
+        j = r - U.r0;
+      let s = i >= 0 && j >= 0 && i < U.w && j < U.h ? U.a[j * U.w + i] : 0;
+      for (const n of [r * 2 * w + c * 2, r * 2 * w + c * 2 + 1, (r * 2 + 1) * w + c * 2, (r * 2 + 1) * w + c * 2 + 1]) s += N.a[n] / 4;
+      return s;
+    };
+  /* 断層の真上・20〜40km（混ざる所）・40kmより遠く */
+  for (const [c, r] of [[22, 22], [18, 21], [14, 22], [30, 25], [33, 25], [45, 30]]) {
+    const v = at(R[1], c, r);
+    near(v, want(119 + (c + 0.5) * 0.1, 36 + (r + 0.5) * 0.1), 0.012, `${c},${r}`);
+    near(v, 2 * at(R[0], c, r), 1e-4);
   }
+  /* 箱の中の点は、その格子の点の値そのもの（20kmより近い所） */
+  const st = 0.0125,
+    c = 12,
+    r = 10,
+    lo = 119 + 40 * 0.05 - 4 * st + (c + 0.5) * st,
+    la = 36 + 40 * 0.05 - 2 * st + (r + 0.5) * st;
+  near(R[1].B[0].a[r * bx.w + c], want(lo, la), 1e-4);
+});
+test('sweKaj：短い波を水深に合わせてならす。体積は変わらず、水深0では何もしない（Version 367）', () => {
+  const { sweKaj } = load(['sweKaj']);
+  const w = 41,
+    h = 41,
+    a = new Float32Array(w * h),
+    g = { w, h, face: new Uint8Array(w * h).fill(1), dep: new Float32Array(w * h) };
+  const A = () => ({ a, c0: 20, c1: 20, r0: 20, r1: 20 });
+  a[20 * w + 20] = 1;
+  sweKaj(g, A(), 1.4);
+  assert.equal(a[20 * w + 20], 1);
+  g.dep.fill(1500);
+  sweKaj(g, A(), 1.4);
+  let s = 0,
+    v = 0;
+  for (let r = 0; r < h; r++)
+    for (let c = 0; c < w; c++) {
+      s += a[r * w + c];
+      v += a[r * w + c] * ((c - 20) * 1.4) ** 2;
+    }
+  near(s, 1, 1e-5);
+  /* 広がりの2乗は水深の2乗だけ増える */
+  near(v, 1.5 ** 2, 0.01);
+  assert.ok(a.every(x => x >= 0));
+});
+test('海底地すべり：過去の2つの地震だけに当たり、動いた分だけ下がって上がる（体積の合計は0）（Version 367）', () => {
+  const { sweSld, sldDb, presetQ, PRESETS, SLD_1923 } = load(['PRESETS', 'presetQ', 'SLD_1923', 'sldDb', 'sweSld']);
+  assert.equal(sldDb(presetQ('関東大震災')), SLD_1923);
+  assert.equal(sldDb(presetQ('能登半島地震')).length, 2);
+  assert.equal(PRESETS.filter(p => sldDb(p.length ? presetQ(p[0]) : p)).length, 2);
+  assert.equal(sldDb({ lon: 139.2, lat: 35.1, M: 7.9 }), null);
+  const w = 120,
+    h = 100,
+    d = 0.0125,
+    g = { d, lat0: 35, w, h, face: new Uint8Array(w * h).fill(1) },
+    S = { e: new Float64Array(w * h), b: [], r0: 1e9, r1: -1, c0: 1e9, c1: -1 },
+    H = { ...SLD_1923[0], lon: 119.7, lat: 35.6 };
+  for (let t = 0; t < 200; t += 5) sweSld(g, S, H, t, t + 5);
+  let s = 0,
+    up = 0,
+    x = 0;
+  const kx = 111320 * Math.cos((35.6 * Math.PI) / 180),
+    A = d * kx * d * 110570;
+  S.e.forEach((v, n) => {
+    s += v;
+    up += Math.max(0, v);
+    x += v * ((n % w) + 0.5) * d;
+  });
+  assert.ok(up > 0.1);
+  near(s / up, 0, 0.02);
+  /* 東北東（75度）へ、体積×動いた距離だけ重心が動く */
+  near((x * A * kx) / (0.3508 * H.b * H.w * H.T * H.mx * Math.sin((75 * Math.PI) / 180)), 1, 0.05);
+  assert.ok(S.r1 > S.r0 && S.c1 > S.c0);
+});
+/* ---- Version 368：曲がった・折れた断層、細かいむら、水平の動き ---- */
+const F368 = ['slabZ', 'slabAz', 'SLAB', 'segMesh', 'fltMesh', 'meshPts', 'meshX', 'meshInv', 'geo', 'metrics', 'sRange', 'rupOf', 'qRnd', 'strRnd', 'fwrOf', 'fLen', 'faultLen', 'dipOf', 'DIP', 'DIP_RND', 'cornerF', 'vP', 'vS', 'vFar', 'VF_D', 'clamp01', 'DIR_A', 'D2R', 'VR', 'PRESETS', 'presetQ', 'FLT_2024', 'SEG_DB'],
+  load368 = (more, g) => load([...new Set([...F368, ...(more || [])])], { cfg: { seed: 5 }, atob, ...(g || {}) });
+test('プレートの面（slabZ・slabAz）：仙台の下は約70km、海溝の近くは浅く、走向は海溝とほぼ平行', () => {
+  const { slabZ, slabAz } = load368();
+  near(slabZ(0, 140.9, 38.3), 70, 4);
+  near(slabZ(0, 143.9, 38.1), 8, 2);
+  near(slabZ(1, 135.75, 33.45), 16, 3);
+  assert.ok(Number.isNaN(slabZ(0, 150, 30)));
+  const a = (slabAz(0, 142.3, 38.3) + 360) % 360;
+  assert.ok(a > 180 && a < 205, String(a));
+  assert.ok((slabAz(1, 135.8, 33.3) + 360) % 360 > 230);
+});
+test('fltMesh：平らなままの地震は null。プレート境界の大きな地震は面に沿い、震源を通る', () => {
+  const { geo, slabZ, presetQ } = load368();
+  const q = o => ({ lon: 142.6, lat: 38.5, depth: 28, M: 8, strike: 195, type: 'inter', pre: 0, ...o });
+  assert.equal(geo(q({ M: 6.4 })).ms, null);
+  assert.equal(geo(q({ dipU: 15 })).ms, null);
+  assert.equal(geo(q({ type: 'intra' })).ms, null);
+  assert.equal(geo(q({ depth: 60 })).ms, null, '面から離れた震源');
+  assert.equal(geo(q({ strike: 290 })).ms, null, '面と向きが違う');
+  for (const p of [q(), { ...presetQ('東日本'), pre: 1 }, { ...presetQ('南海トラフ'), pre: 1 }]) {
+    const g = geo(p),
+      M = g.ms,
+      o = [0, 0, 0];
+    assert.ok(M);
+    M.at(0, 0, o);
+    near(o[0], 0, 0.5);
+    near(o[1], 0, 0.5);
+    near(o[2], p.depth, 0.5);
+    /* 震源から離れた所は面の上（1.5km以内） */
+    let n = 0;
+    for (const s of [0.8 * M.s0, 0.8 * M.s1])
+      for (const w of [0.3 * M.w0, 0.4 * M.w1, 0.8 * M.w1]) {
+        if (Math.hypot(s, w) < 120) continue;
+        M.at(s, w, o);
+        const z = slabZ(M.slab, p.lon + (o[0] * g.ux + o[1] * g.uy) / g.kx, p.lat + (o[0] * g.uy - o[1] * g.ux) / 110.57);
+        /* 経度の縮め方を震源の緯度でそろえている分、遠くでは少しずれる */
+        near(o[2], z, 3, `${p.M} ${s.toFixed(0)},${w.toFixed(0)}`);
+        n++;
+      }
+    if (p.M > 8.5) assert.ok(n >= 3);
+  }
+});
+test('fltMesh：自分で置いた内陸の大きな地震は、震源のある区間は設定の向きのまま、先が折れる。規模を変えても区切りは動かない', () => {
+  const { geo } = load368();
+  const q = M => ({ lon: 138, lat: 36, depth: 12, M, strike: 30, type: 'crustal', pre: 0, rupU: 'bi' });
+  assert.equal(geo(q(6.4)).ms, null);
+  const A = geo(q(7.4)).ms,
+    B = geo(q(7.8)).ms,
+    a = [0, 0, 0],
+    b = [0, 0, 0];
+  assert.ok(A.T.length >= 3 && B.T.length > A.T.length);
+  A.at(3, 0, a);
+  assert.deepEqual(a.map(x => Math.round(x * 1e6) / 1e6), [3, 0, 12]);
+  let bent = 0;
+  for (let s = Math.ceil(A.s0); s <= A.s1; s += 4) {
+    A.at(s, 0, a);
+    B.at(s, 0, b);
+    for (let i = 0; i < 3; i++) near(a[i], b[i], 1e-6);
+    bent = Math.max(bent, Math.abs(a[1]));
+  }
+  assert.ok(bent > 0.5);
+  /* 一覧の地震は、調べた断層の並びがある熊本・能登だけ */
+  const { geo: G2, presetQ } = load368();
+  for (const [n, k] of [['熊本', 2], ['能登', 4]]) assert.equal(G2({ ...presetQ(n), pre: 1 }).ms.T.length, k);
+  assert.equal(G2({ ...presetQ('阪神'), pre: 1 }).ms, null);
+});
+test('fltMesh：熊本の布田川・日奈久の断層の角が、国土地理院の値の位置に来る', () => {
+  const { geo, presetQ } = load368();
+  const p = { ...presetQ('熊本'), pre: 1 },
+    g = geo(p),
+    M = g.ms,
+    o = M.at(M.s1, M.w0, [0, 0, 0]);
+  near(p.lon + (o[0] * g.ux + o[1] * g.uy) / g.kx, 130.996, 0.002);
+  near(p.lat + (o[0] * g.uy - o[1] * g.ux) / 110.57, 32.878, 0.002);
+  near(o[2], 0.6, 1e-6);
+  /* 北西へ傾く */
+  const d = M.at(M.s1, M.w1, [0, 0, 0]);
+  assert.ok(p.lat + (d[0] * g.uy - d[1] * g.ux) / 110.57 > 32.9 && d[2] > 10);
+});
+test('metrics：折れた断層の最短距離は、点を細かく調べた値と合う', () => {
+  const { geo, metrics } = load368();
+  const p = { lon: 138, lat: 36, depth: 12, M: 7.6, strike: 30, type: 'crustal', pre: 0, rupU: 'bi' },
+    M = geo(p).ms,
+    o = [0, 0, 0];
+  for (const [lo, la] of [[138.1, 36.1], [138.6, 36.5], [137.6, 35.6], [139.4, 36.2]]) {
+    const m = metrics(p, lo, la);
+    let b = 1e9;
+    for (let i = 0; i <= 400; i++)
+      for (let j = 0; j <= 60; j++) {
+        M.at(M.s0 + ((M.s1 - M.s0) * i) / 400, M.w0 + ((M.w1 - M.w0) * j) / 60, o);
+        b = Math.min(b, Math.hypot(o[0] - m.s, o[1] - m.u, Math.max(3, o[2])));
+      }
+    near(m.X, b, 0.35, `${lo},${la}`);
+  }
+});
+test('rupNz：平均0・標準偏差1くらいで、同じ場所は同じ値', () => {
+  const { rupNz } = load(['rupNz', 'vnoise', 'hash2', 'strRnd', 'DIP'], { cfg: { seed: 3 } });
+  const q = { lon: 140, lat: 36, depth: 10, type: 'crustal' };
+  let s = 0,
+    v = 0,
+    n = 0;
+  for (let k = 0; k < 12; k++) {
+    const f = rupNz(q, '|' + k);
+    for (let i = -20; i < 20; i++)
+      for (let j = -3; j < 3; j++) {
+        const x = f(i * 3.1, j * 3.3, 0);
+        s += x;
+        v += x * x;
+        n++;
+      }
+    assert.equal(rupNz(q, '|' + k)(5, 5, 0), f(5, 5, 0));
+  }
+  near(s / n, 0, 0.1);
+  near(v / n, 1, 0.2);
+});
+test('okadaH：上下は okadaC と同じ。水平は Okada（1985）の表2 case 2 の検算値と合う', () => {
+  const { okadaH, okadaC } = load(['okadaH', 'okadaC']);
+  const sd = Math.sin((70 * Math.PI) / 180),
+    cd = Math.cos((70 * Math.PI) / 180),
+    p = 3 * cd + 4 * sd,
+    q = 3 * sd - 4 * cd,
+    H = [0, 1, 2, 3].map(() => []),
+    C = [[2, p], [2, p - 2], [-1, p], [-1, p - 2]];
+  C.forEach((c, i) => okadaH(c[0], c[1], q, sd, cd, H[i], 0));
+  const u = k => (-1 / (2 * Math.PI)) * (H[0][k] - H[1][k] - H[2][k] + H[3][k]);
+  [-8.689e-3, -4.298e-3, -2.747e-3, -4.682e-3, -3.527e-2, -3.564e-2].forEach((w, k) => near(u(k), w, Math.abs(w) * 2e-3, String(k)));
+  const o = [];
+  okadaC(2, p, q, sd, cd, o, 0);
+  near(H[0][2], o[0], 1e-12);
+  near(H[0][5], o[1], 1e-12);
+});
+test('fltPan：地震モーメントが規模と合い、曲がった断層でも小断層がつながる', () => {
+  const { fltPan, tsuMu, presetQ } = load368(['fltPan', 'tsuMu', 'aspRects', 'aspRnd', 'aspDb', 'ASP_NANKAI_S', 'ASP_NANKAI_A', 'ASP_DB', 'ASP_SP', 'aspCover', 'rupNz', 'NZ_A', 'vnoise', 'hash2']);
+  for (const p of [
+    { ...presetQ('南海トラフ'), pre: 1 },
+    { ...presetQ('福島県沖'), pre: 1 },
+    { lon: 143.2, lat: 39, depth: 18, M: 8, strike: 195, type: 'inter', pre: 0 },
+    { lon: 138.8, lat: 39.5, depth: 12, M: 7.6, strike: 25, type: 'crustal', pre: 0 }
+  ]) {
+    const F = fltPan(p),
+      M0 = F.reduce((s, f) => s + f[4] * f[5] * 1e6 * f[9] * tsuMu(p), 0);
+    near((Math.log10(M0) - 9.1) / 1.5, p.mw != null ? p.mw : p.M, 1e-6);
+    for (const f of F) assert.ok(f.length === 11 && f.every(Number.isFinite) && f[3] >= 0.5 && f[7] > 0 && f[7] <= 90 && f[9] > 0 && f[4] > 3 && f[5] > 1, String(f));
+  }
+});
+test('津波の岩の硬さ（tsuMu）：深いほど硬い。Mw が分かっている地震はその値を使う（Version 367）', () => {
+  const { tsuMu } = load(['tsuMu']);
+  assert.equal(tsuMu({ type: 'crustal', depth: 10 }), 3e10);
+  assert.equal(tsuMu({ type: 'inter', depth: 20 }), 4e10);
+  assert.equal(tsuMu({ type: 'intra', depth: 57 }), 6.5e10);
+  near(tsuMu({ type: 'inter', depth: 35 }) / 1e10, 5.25, 1e-9);
 });
 test('海岸の区間への差し込み・海の水深・陸の形のデータが読める長さ', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
@@ -808,7 +1089,7 @@ test('stSettleT：この時刻より後は観測点の色が変わらない', ()
     for (const I of [-6, -3, 0, 3.2, 6.8])
       for (const dur of [2, 12, 60, 240]) {
         const sim = { evs: [{ t0: 30, stI: [I], stTP: [10], stTS: [18], stDur: [dur] }] },
-          { rtShake, stSettleT } = load(['rtShake', 'stSettleT'], { cfg: { rt }, sim, ST: [{}] }),
+          { rtShake, stSettleT } = load(['rtShake', 'stSettleT', 'SHK'], { cfg: { rt }, sim, ST: [{}], stUse: () => true, cellEv: null }),
           end = stSettleT(),
           at = t => colour(rtShake(I, 40, 48, dur, t, rt === 'max'));
         const from = Math.max(end, I <= -5 ? 60 : 0) + 0.01;
@@ -848,7 +1129,7 @@ test('setHalf：箱の大きさを変えると、点と辺も同じ比で変わ�
 
 /* ---- 外側の海の計算（Version 334）---- */
 test('外側の格子への受け渡し：中（0.05度）＋外（0.125度）の波が、全体を1つの格子で解いた波と合う', () => {
-  const S = load(['sweGrid', 'sweMem', 'sweArrOf', 'sweState', 'sweStep', 'sweBand', 'sweBandPrep', 'sweBandGet', 'sweOutAdv', 'sweOutPrep', 'sweOutState'], { WebAssembly }),
+  const S = load(['sweGrid', 'sweMem', 'sweArrOf', 'sweState', 'sweRun', 'sweStep', 'sweBand', 'sweBandPrep', 'sweBandGet', 'sweOutAdv', 'sweOutPrep', 'sweOutState'], { WebAssembly }),
     mk = (W, H, d0, lat0, K) => S.sweGrid({ W, H, d0, lat0, dep0: new Float32Array(W * H).fill(4000), face: new Uint8Array(W * H * K * K).fill(255), sea0: new Uint8Array(W * H).fill(1), K, LV: 0.02, wasm: sweWasm(), dtMul: 1 }),
     src = (d, o) => {
       const c0 = Math.floor((17 - o) / d),
@@ -903,7 +1184,7 @@ test('早送りの時計：計算が必要な時刻に間に合わないとき�
   job.fin = true;
   assert.equal(mk(sim)(0.1), 2, '計算が済んでいれば待たない');
   /* 1回の待ちは HOLD_MAX 秒まで。発表が過ぎて要らなくなった計算では待たない */
-  sim = { t: 100, held: 8.1, evs: [{ tsJob: { fin: false }, tsNeed: 101 }] };
+  sim = { t: 100, held: 60.1, evs: [{ tsJob: { fin: false }, tsNeed: 101 }] };
   assert.equal(mk(sim)(0.1), 2);
   sim = { t: 100, evs: [{ tsPre: [{ t: 99, j: { fin: false } }] }] };
   assert.equal(mk(sim)(0.1), 2);
@@ -913,50 +1194,28 @@ test('早送りの時計：計算が必要な時刻に間に合わないとき�
   assert.equal(mk(sim)(0.1), 2, '次のコマで待ちが頼まれなければ進む');
   /* 揺れを見る地点の波形 */
   sim = { t: 100, evs: [] };
-  const RM = { moJob: { fin: false }, moNeed: 101, playing: true, mode: 'sync' };
+  const RM = { moJob: { fin: false }, moNeed: 101, playing: true, mode: 'sync', visible: true };
   assert.ok(Math.abs(mk(sim, RM)(0.1) - 0.999) < 1e-6);
   RM.playing = false;
   assert.equal(mk(sim, RM)(0.1), 2, '室内の再生をしていなければ待たない');
+  Object.assign(RM, { playing: true, visible: false });
+  assert.equal(mk(sim, RM)(0.1), 2, '室内が見えていなければ待たず、見えたときに追いつく（Version 371）');
 });
 
 test('計算の待ち（jobWait）：済んだ・捨てられた・時刻の移動中・待ちすぎのときは待たない（Version 336）', () => {
   const j = { fin: false },
-    mk = (sim, jobQ, seeking) => load(['HOLD_MAX', 'jobWait'], { sim, jobQ, seeking }).jobWait;
+    mk = (sim, jobQ, seeking, RUN = null) => load(['HOLD_MAX', 'jobWait'], { sim, jobQ, seeking, RUN }).jobWait;
   const sim = {};
   assert.equal(mk(sim, [j], false)(j), false);
   assert.equal(sim.waitJ, j);
   assert.equal(mk({}, [j], true)(j), true);
+  assert.equal(mk({}, [j], true, { kind: 'seek' })(j), false, '区切りながらの移動（Version 366）では、再生中と同じく待つ');
   assert.equal(mk({}, [], false)(j), true);
-  assert.equal(mk({ held: 9 }, [j], false)(j), true);
+  assert.equal(mk({ held: 61 }, [j], false)(j), true);
   assert.equal(mk({}, [], false)({ fin: true }), true);
 });
 
-/* ---------- 緊急地震速報：巨大地震の推定Mと、P波による予測（Version 338） ---------- */
-const eewM = () =>
-  load(['VR', 'faultLen', 'fLen', 'fwrOf', 'rupOf', 'sRange', 'rupLenAt', 'M_SAT', 'mBiasOf', 'M_KNEE', 'mGrow', 'mRup', 'mReachT'], { cfg: { grow: 2 } });
-test('緊急地震速報のM：M9.0までの過小評価は従来どおりで、M10でもM9.0に届かない', () => {
-  const { mBiasOf } = eewM();
-  for (const M of [7.6, 8, 8.5, 9]) for (const u of [0, 0.5, 1]) assert.ok(Math.abs(mBiasOf(M, u) - (0.2 + 0.4 * u) * (M - 7.5)) < 1e-9);
-  for (let M = 9; M <= 10; M += 0.1) for (const u of [0, 0.5, 1]) assert.ok(M - mBiasOf(M, u) < 8.81, M + '/' + u);
-  assert.ok(10 - mBiasOf(10, 0.5) > 9 - mBiasOf(9, 0.5), '実際のMが大きいほど速報のMも大きい');
-});
-test('緊急地震速報のM：破壊の途中では最終の値に届かず、時間とともに増える', () => {
-  const { mGrow, mBiasOf, mReachT } = eewM();
-  for (const M of [9, 9.5, 10]) {
-    const q = { M, rup: 'bi' },
-      Mt = M - mBiasOf(M, 0.5),
-      dur = Math.pow(10, 0.5 * M - 1.85) / 2 / 2.6;
-    let p = -9;
-    for (let t = 1; t < 600; t++) {
-      const m = mGrow(q, t, Mt);
-      assert.ok(m >= p - 1e-9);
-      p = m;
-    }
-    assert.ok(mGrow(q, dur / 2, Mt) < Mt - 0.2, 'M' + M);
-    const r = mReachT(q, Mt);
-    assert.ok(r > dur * 0.8 && r < dur * 1.25 + 20, 'M' + M + ' ' + r);
-  }
-});
+/* ---------- 緊急地震速報：P波による予測（Version 338） ---------- */
 test('長い断層の端に近い地点のP波は弱く、近くの断層の揺れ（S波）が来た後は変わらない', () => {
   const { rtShake } = load(['PDLY_0', 'rtShake']);
   /* 震源から500km・近くの断層の破壊は192秒後 */
@@ -1478,7 +1737,7 @@ test('津波予報区の境：十勝は太平洋沿岸中部、積丹岬より�
 /* 引き下げ・解除の計画：hs＝予報区ごとの [名前, 区分, 観測の最大の高さ] */
 const plan345 = hs => {
   const co = hs.map(h => ({ reg: h[0] })),
-    w = hs.map(h => ({ H: h[2], t0: 1200, T: 1200, kMax: 1, amp: k => h[2] * Math.exp(-0.25 * Math.max(0, k - 1)) })),
+    w = hs.map(h => ({ H: h[2], calm: 2400, now: t => h[2] * Math.exp(-0.25 * Math.max(0, (t - 1200) / 1200 - 1)) })),
     sim = {
       evs: [{ tsuDone: true, tobs: { co: w } }],
       startClock: Date.parse('2026-01-01T10:03:00+09:00'),
@@ -1760,9 +2019,9 @@ test('詳細設定：4つの欄の項目と並び。どの項目も1つだけで
       return [...html.slice(i, html.indexOf('</details>', i)).matchAll(/<(?:select|input|div class="nets"|button) id="(\w+)"/g)].map(m => m[1]);
     },
     G = {
-      よく使う設定: ['cStyle', 'cRt', 'cTsu', 'cIv'],
-      揺れの計算: ['cDip', 'cRup', 'cBias', 'cArc', 'cSig', 'cSeed', 'cSeedRs'],
-      緊急地震速報: ['cPast', 'cNets', 'cDelay', 'cDlySea', 'cGrow', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cWarnT', 'cDeep', 'cMis', 'cFake'],
+      よく使う設定: ['cStyle', 'cRt', 'cTsu', 'cIv', 'cPf'],
+      揺れの計算: ['cDip', 'cRup', 'cSd', 'cBias', 'cArc', 'cSig', 'cSeed', 'cSeedRs'],
+      緊急地震速報: ['cPast', 'cNets', 'cDelay', 'cErr', 'cPlum', 'cWarn', 'cLpw', 'cArea', 'cWarnT', 'cDeep', 'cMis', 'cFake'],
       表示: ['cZoom', 'cWave', 'cWaveKeep', 'cMag', 'cExtra']
     };
   for (const k in G) {
@@ -1794,13 +2053,15 @@ test('一覧：起動時の地震は「首都直下」と、能登の本震は�
   for (const k in EEW_OLD_KEY) assert.ok(!Object.hasOwn(EEW_OLD_KEY, EEW_OLD_KEY[k]));
 });
 test('一覧：想定と、足した過去の地震のすべりのムラが当たり、1923年の小断層の規模は約M7.9', () => {
-  const { presetQ, aspDb, fltDb, FLT_1923 } = load(['PRESETS', 'presetQ', 'FLT_2011', 'FLT_2003', 'FLT_1923', 'ASP_NANKAI_S', 'ASP_DB', 'FLT_DB', 'aspDb', 'fltDb']);
+  const { presetQ, aspDb, fltDb, FLT_1923, FLT_2024 } = load(['PRESETS', 'presetQ', 'FLT_2011', 'FLT_2003', 'FLT_1923', 'FLT_2024', 'ASP_NANKAI_S', 'ASP_NANKAI_A', 'ASP_DB', 'FLT_DB', 'aspDb', 'fltDb']);
   const cnt = { 首都直下: 1, 南海トラフ: 12, 日本海溝: 3, 千島海溝: 9, '阪神・淡路': 3, 関東大震災: 2, 十勝沖: 2 };
   for (const k in cnt) assert.equal(aspDb(presetQ(k)).s.length, cnt[k], k);
   /* 千島海溝の震源は2003年の十勝沖と同じ場所だが、規模が違うので小断層は使わない */
   assert.equal(fltDb(presetQ('千島海溝')), null);
   assert.equal(fltDb(presetQ('関東大震災')), FLT_1923);
   assert.equal(FLT_1923.length, 32);
+  /* 2024年能登：地震の規模 Mw 7.5 と合う */
+  near((Math.log10(FLT_2024.reduce((a, r) => a + 3.43e10 * r[4] * r[5] * 1e6 * r[9], 0)) - 9.1) / 1.5, 7.5, 0.1);
   const m0 = FLT_1923.reduce((a, r) => a + 3e10 * r[4] * r[5] * 1e6 * r[9], 0),
     mw = (Math.log10(m0) - 9.1) / 1.5;
   assert.ok(mw > 7.7 && mw < 8.1, String(mw));
@@ -2140,4 +2401,857 @@ test('部屋の揺れ：上下に動くとき、外の地面も同じだけ動�
     assert.equal(room.position.y, Math.max(-0.3, Math.min(0.3, dz)));
     assert.ok(Math.abs(room.position.y - ground.position.y + GND_Y) < 1e-12);
   }
+});
+/* ---- Version 359：震源の真上で深さ0km ---- */
+test('室内の揺れの波形：震源が深さ0kmで地点の真上でも、無効な値にならず、震源だけが極端に強くならない', () => {
+  const A = { n: 2, eS: [-8, 8], eU: [0, 0], eZ: [34, 34], eT: [3, 3], es: 8, wI: [1, 1], a0: 100, R: [{ s0: 4, s1: 12, w0: 0, w1: 8 }] },
+    make = R => moMake({ I: 6.3, lp: 60, M: 7, A, m: { X: 3, R, s: 0, u: 0, tP: R / 6.3, tS: 3 / 3.6 } }).mo;
+  /* 最初の2.5秒（震源からの波）が、揺れ全体に占める割合 */
+  const share = mo => {
+    let a = 0,
+      b = 0;
+    for (let i = 0; i < mo.n; i++) {
+      const v = mo.ax[i] ** 2 + mo.ay[i] ** 2;
+      if (i * mo.DT < 2.5) a += v;
+      b += v;
+    }
+    return a / b;
+  };
+  const s3 = share(make(3));
+  for (const R of [0, 0.1, 0.5, 1]) {
+    const mo = make(R);
+    assert.ok(mo.pga > 100 && Number.isFinite(mo.pga), R + 'km pga ' + mo.pga);
+    for (const k of ['ax', 'ay', 'az', 'dx', 'dy', 'dz']) assert.ok(mo[k].every(Number.isFinite), R + 'km ' + k);
+    assert.ok(Math.abs(share(mo) - s3) < 0.15, R + 'km ' + share(mo) + ' / 3km ' + s3);
+  }
+});
+/* ---- Version 360：地震の起こる時刻・時刻の移動 ---- */
+test('地震の起こる時刻：朝・昼・夜は日本時間のその日の時刻、今の時刻のままなら0', () => {
+  const at = (iso, h) => {
+    const { todAt, TODS } = load(['TODS', 'todAt'], { tod: h });
+    assert.ok(TODS.includes(h));
+    return todAt(Date.parse(iso));
+  };
+  assert.equal(at('2026-12-28T01:56:00+09:00', 0), 0);
+  for (const h of [8, 12, 21])
+    for (const t of ['00:00:00', '01:56:00', '08:59:59', '09:00:00', '23:59:59'])
+      assert.equal(at('2026-12-28T' + t + '+09:00', h), Date.parse('2026-12-28T' + String(h).padStart(2, '0') + ':00:00+09:00'), h + '時 ' + t);
+});
+test('地震の起こる時刻：8時・12時は一年中・全国で昼、21時は夜（端末の時刻帯によらない）', () => {
+  const { sunPos } = load(['sunPos'], { D2R: Math.PI / 180, Date });
+  for (const day of ['2026-06-21', '2026-12-22', '2027-03-20'])
+    for (const [lon, lat] of [[145.5, 43.3], [139.7, 35.7], [130.4, 33.6], [127.7, 26.2]])
+      for (const [h, noon] of [['08', 1], ['12', 1], ['21', 0], ['02', 0]]) {
+        const p = sunPos(Date.parse(day + 'T' + h + ':00:00+09:00'), lon, lat);
+        assert.equal(p.h > p.r && p.h < p.s ? 1 : 0, noon, [day, h, lon, lat].join());
+        assert.equal(p.alt > -0.9 ? 1 : 0, noon, '高さ ' + [day, h, lon, lat].join());
+      }
+});
+test('津波の観測：「次に変わりうる時刻」より前は、観測値が変わらない', () => {
+  const { tWave, wvAt, wvNext, wvOver } = load(['tWave', 'wvAt', 'wvNext', 'wvOver'], {});
+  let s = 5;
+  const g = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let skip = 0;
+  for (let n = 0; n < 200; n++) {
+    const w = tWave(600 + 3000 * g(), 0.05 + 8 * g() ** 3, g() < 0.5 ? 1 : -1, 60 * (8 + 40 * g()), g, g() < 0.7, g());
+    for (let k = 0; k < 20; k++) {
+      const tau = w.t0 + w.T * (-0.5 + (w.kMax + 4) * g()),
+        v = wvAt(w, tau),
+        nx = wvNext(w, tau, v),
+        end = Math.min(nx, tau + 12 * w.T),
+        h = 0.05 + 3 * g(),
+        ov = wvOver(w, tau, h);
+      assert.ok(nx >= tau || !v);
+      if (nx > tau + 10) skip++;
+      for (let i = 0; i < 40; i++) {
+        const t = tau + (end - tau) * (i / 40);
+        assert.deepEqual(wvAt(w, t), v, 'n' + n + ' tau' + tau + ' t' + t);
+      }
+      /* 高さ h を超えるまで */
+      if (!v || v.mx <= h) {
+        const e2 = Math.min(ov, tau + 12 * w.T);
+        for (let i = 0; i < 40; i++) {
+          const x = wvAt(w, tau + (e2 - tau) * (i / 40));
+          assert.ok(!x || x.mx <= h + 1e-9, '高さ ' + h + ' 実際 ' + (x && x.mx));
+        }
+      }
+    }
+  }
+  assert.ok(skip > 500, '変わらない間が見つかった数 ' + skip);
+});
+test('緊急地震速報の予測の先読み：毎秒の処理と同じ時刻・同じ値を、1回ずつ置く', () => {
+  const runMemo = new Map(),
+    n = [],
+    { eewAheadG } = load(['eewAheadG'], { runMemo, jobLate: () => false, ewLOf: () => ({ t: 0, out: { length: 1e9 } }), estimate: (e, t) => ({ M: t }), predictAreas: (est, t, e) => (n.push(t), [est.M, t, e.k]) });
+  const e = { k: 1, firstDet: 12.345678, tauConv: 30, finT: 44.4, nextTick: 12.345678 + 3.21, eewDone: false };
+  runMemo.set('p1|' + (e.nextTick + 1), 'x');
+  for (const _ of eewAheadG(e)) assert.fail('区切りは時間切れのときだけ');
+  let t = e.nextTick;
+  const want = [];
+  while (t <= e.firstDet + 45.4) {
+    want.push(t);
+    t = t + 1;
+  }
+  assert.deepEqual([...runMemo.keys()].sort(), want.map(x => 'p1|' + x).sort());
+  assert.equal(runMemo.get('p1|' + want[1]), 'x');
+  assert.equal(n.length, want.length - 1);
+  assert.deepEqual([...runMemo.get('p1|' + want[2])], [want[2], want[2], 1]);
+});
+
+/* ===== 地震波の揺れの計算（Version 361） ===== */
+const GMF = ['slabZ', 'slabAz', 'SLAB', 'segMesh', 'fltMesh', 'meshPts', 'meshX', 'meshInv', 'FLT_2024', 'SEG_DB', 'rupNz', 'NZ_A', 'vnoise', 'hash2', 'clamp01', 'DIR_A', 'fLen', 'faultLen', 'DIP', 'DIP_RND', 'strRnd', 'qRnd', 'dipOf', 'rupOf', 'fwrOf', 'sRange', 'geo', 'metrics', 'vP', 'VF_D', 'vS', 'vFar', 'cornerF', 'VF', 'arcSide0', 'arcSide', 'MW_CR', 'mwRaw', 'ASP_SP', 'ASP_NANKAI_S', 'ASP_NANKAI_A', 'ASP_DB', 'aspDb', 'aspRnd', 'aspRects', 'aspCover', 'aspG', 'aspTerm', 'NL', 'siteLog', 'GM', 'gmBands', 'gmPeak', 'gmPhs', 'gmPath', 'gmSrc', 'gmRaw', 'gmNode', 'gmI', 'gmSite', 'VR'];
+const gmLoad = cfg => {
+  const T = load(GMF, { cfg, D2R: Math.PI / 180, ST: [], ASP_OUT: [0, 0], arcMemo: new Map(), atob });
+  T.at = (q, lon, lat, arv = 1) => T.gmI(q, T.gmSrc(q), T.metrics(q, lon, lat), lon, lat, arv);
+  return T;
+};
+const gmCfg = o => Object.assign({ nl: true, arc: true, sigma: 0, bias: 0, seed: 1 }, o);
+
+test('揺れの計算：近いほど・規模が大きいほど・地盤が軟らかいほど強く、どんな値でも無効にならない', () => {
+  const T = gmLoad(gmCfg());
+  for (const type of ['crustal', 'inter', 'intra'])
+    for (const depth of [0, 10, 60, 121, 700])
+      for (const M of [2, 4, 5.9, 6, 7.5, 9, 10]) {
+        const q = { lon: 139.7, lat: 35.7, depth, M, strike: 45, type, dt: 0, pre: 0 };
+        for (const [a, b] of [[139.7, 35.7], [141, 38.3], [127.7, 26.2], [153.98, 24.28]]) assert.ok(Number.isFinite(T.at(q, a, b, 1.4)), [type, depth, M, a].join(' '));
+      }
+  /* 傾斜角・破壊の向きを決めて比べる */
+  const Q = M => ({ lon: 139, lat: 36, depth: 10, M, strike: 45, type: 'crustal', dipU: 45, rupU: 'bi', dt: 0, pre: 0 });
+  let p = 9;
+  for (const x of [0.1, 0.3, 0.6, 1, 1.5, 2]) {
+    const v = T.at(Q(5.5), 139 + x, 36);
+    assert.ok(v < p);
+    p = v;
+  }
+  p = -9;
+  for (let M = 40; M <= 75; M++) {
+    const v = T.at(Q(M / 10), 139.4, 36.1);
+    assert.ok(v > p - 0.12, `M${M / 10}`);
+    p = v;
+  }
+  assert.ok(T.at(Q(6), 139.5, 36, 2) > T.at(Q(6), 139.5, 36, 1) + 0.15);
+});
+
+test('揺れの計算：節点の間の補間は、直接の計算と同じ（差は震度0.1未満）', () => {
+  const T = gmLoad(gmCfg());
+  const qs = [
+    { lon: 137.27, lat: 37.495, depth: 16, M: 7.6, mw: 7.5, strike: 47, type: 'crustal', dip: 37, len: 120, fwr: 0.42, pre: 1 },
+    { lon: 135.8, lat: 33.3, depth: 20, M: 9.1, mw: 9.1, strike: 242, type: 'inter', dip: null, rup: 'bi', len: 730, fwr: 0.55, pre: 1 },
+    { lon: 139.16, lat: 35.41, depth: 13, M: 5.3, strike: 45, type: 'crustal', pre: 0 }
+  ];
+  for (const q of qs)
+    for (const [a, b] of [[139.7, 35.7], [137.2, 36.7], [136.9, 35.2], [138.9, 36.4], [135.5, 34.7]]) {
+      const v = T.at(q, a, b, 1.3),
+        keep = [T.GM.xd, T.GM.xf];
+      T.GM.xd = T.GM.xf = 1e9;
+      const d = T.at(q, a, b, 1.3);
+      [T.GM.xd, T.GM.xf] = keep;
+      assert.ok(Math.abs(v - d) < 0.1, `M${q.M} ${a},${b} ${v} ${d}`);
+    }
+});
+
+test('揺れの計算：異常震域（深い地震は真上より太平洋側が強い。設定で切ると出ない）', () => {
+  const q = () => ({ lon: 137.423, lat: 33.84, depth: 362, M: 6.4, strike: 200, type: 'intra', pre: 0 });
+  const on = gmLoad(gmCfg()),
+    off = gmLoad(gmCfg({ arc: false }));
+  const d = T => T.at(q(), 140.47, 36.37) - T.at(q(), 136.5, 34.7);
+  assert.ok(d(on) > 0.7, `水戸−津 ${d(on)}`);
+  assert.ok(d(off) < 0.1);
+});
+
+test('揺れの計算：震源の強さ（応力降下量）2倍で震度が約0.4上がり、破壊が向かう側が強い', () => {
+  const T = gmLoad(gmCfg());
+  const Q = o => Object.assign({ lon: 139, lat: 36, depth: 12, M: 6.8, strike: 0, type: 'crustal', dip: 90, pre: 0 }, o);
+  for (const M of [5, 6.8, 8]) near(T.at(Q({ M, sdU: 2 }), 139.6, 36.2) - T.at(Q({ M }), 139.6, 36.2), 0.4, 0.1);
+  const a = T.at(Q({ rupU: 'fw' }), 139, 36.7),
+    b = T.at(Q({ rupU: 'bw' }), 139, 35.3);
+  /* 走向0°の「断層の向きへ」は北へ。北の地点は fw、南の地点は bw が近づく側 */
+  assert.ok(a > T.at(Q({ rupU: 'bw' }), 139, 36.7) && b > T.at(Q({ rupU: 'fw' }), 139, 35.3));
+});
+
+/* 気象庁「地震・火山月報（防災編）」の計測震度から、地震ごとに8地点を抜き出したもの：[経度, 緯度, 表層地盤増幅率, 実測の揺れやすさ, 計測震度] */
+test('揺れの計算：実際の計測震度に近い（7つの地震・56地点）', () => {
+  const T = gmLoad(gmCfg());
+  const D = [
+    ['能登 M7.6', {lon: 137.27, lat: 37.495, depth: 16, M: 7.6, type: 'crustal', strike: 47, mw: 7.5, pre: 1}, [[138.97, 37.87, 1.9, 0.37, 5.4], [137.8, 37.02, 1.13, -0.23, 4.5], [138.21, 36.4, 1.05, -0.25, 3.5], [139.74, 36.23, 1.67, -0.08, 3], [141.06, 38.51, 1.37, 0.27, 2.7], [140.58, 39.81, 0.73, 0.06, 2.4], [139.69, 35.49, 1.65, 0.21, 2.1], [140.63, 37.28, 0.65, 0.19, 1.5]]],
+    ['福島県沖 M7.4', {lon: 141.622, lat: 37.697, depth: 57, M: 7.4, type: 'intra', strike: 188, mw: null, pre: 1}, [[141.12, 38.77, 1.65, 0.43, 5.7], [141.01, 38.33, 1.08, -0.11, 5.1], [141.17, 39.7, 0.97, 0.6, 4.4], [139.7, 36.13, 2.72, -0.2, 3.9], [140.59, 39.07, 0.77, -0.41, 3.5], [140.5, 40.66, 1.77, 0.13, 3.2], [138.93, 36.12, 0.67, -0.23, 2.8], [139.09, 35.8, 0.63, -0.51, 2.1]]],
+    ['千葉県東方沖 M5.3', {lon: 140.55, lat: 35.435, depth: 31, M: 5.3, type: 'inter', strike: 200, mw: null, pre: 0}, [[139.68, 35.87, 1.8, 0.01, 3.5], [140.46, 35.64, 1.38, -0.4, 3.1], [140.1, 35.72, 1.48, 0.11, 2.7], [140.24, 36.39, 0.83, 0.95, 2.4], [139.66, 35.58, 1.83, 0.12, 2.2], [139.715, 35.53, 2.1, -0.41, 1.9], [139.72, 35.73, 1.4, -0.32, 1.6], [139.44, 35.55, 1.43, -0.04, 1.3]]],
+    ['豊後水道 M6.6', {lon: 132.408, lat: 33.2, depth: 39, M: 6.6, type: 'inter', strike: 240, mw: null, pre: 0}, [[132.65, 32.96, 0.62, 0.55, 4.8], [131.9, 32.96, 1.52, -0.15, 3.9], [132.54, 34.37, 1, 0.34, 3.3], [130.19, 32.51, 1.22, 0.86, 2.8], [130.71, 33.83, 1.52, 0.26, 2.5], [133.73, 34.12, 1.07, -0.06, 2.2], [130.35, 32.79, 1.05, -0.33, 1.9], [130.89, 33.85, 1.18, -0.51, 1.5]]],
+    ['日向灘 M6.6', {lon: 131.57, lat: 31.828, depth: 36, M: 6.6, type: 'inter', strike: 240, mw: null, pre: 0}, [[131.37, 31.53, 1.08, 0.79, 4.3], [131.1, 31.96, 1.33, 0.53, 3.8], [130.92, 32.26, 1.05, 0.22, 3.5], [130.78, 32.79, 1.43, -0.09, 3.1], [131.38, 32.66, 0.82, -0.23, 2.7], [130.35, 32.09, 1.15, 0.16, 2.4], [130.44, 33.35, 0.88, 0.21, 1.9], [130.28, 33.43, 0.92, 0.12, 1.5]]],
+    ['神奈川県西部 M5.3', {lon: 139.16, lat: 35.41, depth: 13, M: 5.3, type: 'crustal', strike: 45, mw: null, pre: 0}, [[139.15, 35.26, 1.43, 0.32, 4.3], [139.52, 35.41, 1.67, 0.41, 3.7], [139.4, 35.63, 1, 0.25, 3], [139.63, 35.76, 1.43, -0.11, 2.5], [139.57, 35.72, 1.43, -0.47, 2.2], [138.78, 34.85, 0.72, 0.23, 1.9], [138.37, 35.41, 0.7, -0.01, 1.6], [139.19, 36.12, 0.78, -0.61, 1.2]]],
+    ['東京都多摩東部 深さ121km M4.7', {lon: 139.577, lat: 35.682, depth: 121, M: 4.7, type: 'intra', strike: 200, mw: null, pre: 0}, [[139.57, 35.49, 1.03, 0.57, 2.7], [139.52, 35.49, 1.15, 0.32, 2.1], [139.73, 35.55, 1.73, -0.09, 1.8], [140.18, 35.91, 2.03, -0.24, 1.6], [139.98, 35.87, 1.57, -0.04, 1.4], [140.21, 36.03, 1.62, -0.26, 1.3], [139.74, 35.72, 1.45, -0.3, 1.1], [139.6, 36.13, 1.9, -0.05, 0.9]]]
+  ];
+  let s = 0,
+    m = 0,
+    n = 0;
+  for (const [name, q, o] of D) {
+    let a = 0;
+    for (const [lon, lat, arv, t, I] of o) {
+      const e = T.at(q, lon, lat, arv) + t - I;
+      s += e * e;
+      a += e / o.length;
+      n++;
+    }
+    m += a / D.length;
+    assert.ok(Math.abs(a) < 0.6, `${name} の差の平均 ${a.toFixed(2)}`);
+  }
+  assert.ok(Math.sqrt(s / n) < 0.6, `差の大きさ ${Math.sqrt(s / n).toFixed(2)}`);
+  assert.ok(Math.abs(m) < 0.25, `全体の差 ${m.toFixed(2)}`);
+});
+
+test('実測の揺れやすさ：埋め込みの並びが読め、値は±1.2以内', () => {
+  const b = Buffer.from(/const SITE_B64 =\s*'([A-Za-z0-9+/=]+)'/.exec(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8'))[1], 'base64');
+  let n = 0,
+    i = 0,
+    s = 0;
+  for (let p = 0; p < b.length; ) {
+    let d = 0,
+      k = 0,
+      c;
+    do {
+      c = b[p++];
+      d |= (c & 127) << k;
+      k += 7;
+    } while (c & 128);
+    i += d;
+    const v = b.readInt8(p++) / 100;
+    assert.ok((d > 0 || !n) && Math.abs(v) <= 1.2);
+    s += v * v;
+    n++;
+  }
+  assert.equal(n, 4112);
+  assert.ok(i < 1243 * 1509);
+  near(Math.sqrt(s / n), 0.33, 0.03);
+});
+
+test('能登半島地震（2024年）：研究で大きくすべった2か所（輪島の西・珠洲の北）が断層の中に入り、揺れの計算に使われる', () => {
+  const T = load([...new Set([...GMF, 'ASP_DB', 'aspDb', 'aspRnd', 'aspRects', 'ASP_SP', 'ASP_NANKAI_S', 'ASP_NANKAI_A'])], { cfg: gmCfg(), D2R: Math.PI / 180, ST: [], ASP_OUT: [0, 0], arcMemo: new Map() });
+  const q = { lon: 137.27, lat: 37.495, depth: 16, M: 7.6, mw: 7.5, strike: 47, type: 'crustal', dip: 37, len: 120, fwr: 0.42, pre: 1 },
+    g = T.geo(q),
+    at = p => T.aspRects(Object.assign({}, q, p), 's', { s0: g.sr[0], s1: g.sr[1], w0: -g.W2, w1: g.W2, sd: g.sd, cd: g.cd, az: (q.strike * Math.PI) / 180, kx: g.kx }),
+    R = at({});
+  assert.equal(R.length, 2);
+  near((R[0].s0 + R[0].s1) / 2, -37.4, 1); /* 輪島の西 */
+  near((R[1].s0 + R[1].s1) / 2, 10.3, 1); /* 珠洲の北 */
+  for (const r of R) assert.ok(r.w0 >= -g.W2 - 1e-9 && r.w1 <= g.W2 + 1e-9 && r.w1 - r.w0 > 10);
+});
+
+test('規模を上げたとき、点の震源から断層の面へ移る M5.3〜6 の前後で震度が下がらない（Version 362）', () => {
+  const T = gmLoad(gmCfg());
+  let n = 0;
+  for (const [type, depth, dip] of [['crustal', 10, 60], ['crustal', 25, 60], ['inter', 30, 20], ['intra', 80, 45], ['intra', 400, 45]])
+    for (const rup of ['bi', 'fw'])
+      for (const sdU of [null, 3])
+        for (const [dx, dy] of [[0, 0], [0.2, 0.1], [-0.3, 0.6], [1.5, -0.4], [-2.5, 2]]) {
+          let p = -9;
+          for (let i = 520; i <= 640; i += i > 594 && i < 604 ? 1 : 5) {
+            const q = { lon: 139.5, lat: 36.2, depth, M: i / 100, strike: 30, type, dip, rup, sdU, dt: 0, pre: 0 },
+              I = T.at(q, 139.5 + dx, 36.2 + dy, 1.4);
+            assert.ok(I > p - 0.015, `${type} ${depth}km ${rup} 強さ${sdU} (${dx}, ${dy}) M${i / 100}：${p.toFixed(3)}→${I.toFixed(3)}`);
+            p = I;
+            n++;
+          }
+        }
+  assert.ok(n > 3000);
+  /* M5.3 までは1点、M6 からは断層の面だけ */
+  const N = M => T.gmSrc({ lon: 139.5, lat: 36.2, depth: 10, M, strike: 30, type: 'crustal', dip: 60, rup: 'bi', dt: 0, pre: 0 });
+  const o = N(5.3);
+  assert.equal(o.near.n, 1);
+  assert.ok(o.far === o.near);
+  assert.ok(N(5.4).near.n > 1 && N(5.4).near.t[0] === 0 && N(6).near.t[0] > 0);
+});
+
+test('自分で置いた地震：Mを変えても断層の傾きと破壊の向きは変わらず、Mを0.1上げて震度が下がる所はほとんど無い（Version 363）', () => {
+  const T = gmLoad(gmCfg());
+  const at = o => Object.assign({ lon: 139.5, lat: 36.2, depth: 10, M: 6, strike: 30, type: 'crustal', dip: null, rup: null, dt: 0, pre: 0 }, o),
+    fault = o => T.dipOf(at(o)) + T.rupOf(at(o));
+  const kinds = new Set();
+  let n = 0,
+    bad = 0;
+  for (const [type, depth] of [['crustal', 10], ['inter', 30], ['intra', 80]])
+    for (const lon of [139.5, 140.13, 135.52, 131.07]) {
+      const base = fault({ type, depth, lon });
+      kinds.add(base);
+      /* 同じ地震の M だけを書き換えたときも（覚えた値を使う道） */
+      const q = at({ type, depth, lon });
+      for (let i = 20; i <= 100; i++) {
+        q.M = i / 10;
+        assert.equal(T.dipOf(q) + T.rupOf(q), base);
+        assert.equal(fault({ type, depth, lon, M: i / 10 }), base);
+      }
+      for (const [dx, dy] of [[0.3, 0.2], [-1, 0.5], [2, 1.5]]) {
+        let p = -9;
+        for (let i = 50; i <= 80; i++) {
+          const I = T.at(at({ type, depth, lon, M: i / 10 }), lon + dx, 36.2 + dy, 1.4);
+          n++;
+          if (I < p - 0.02) bad++;
+          p = I;
+        }
+      }
+    }
+  /* 震源・深さ・ばらつきの分布を変えると、これまでどおり変わる */
+  assert.ok(kinds.size > 6);
+  const S = new Set();
+  for (let d = 5; d < 15; d++) S.add(fault({ depth: d }));
+  assert.ok(S.size > 4);
+  assert.ok(bad / n < 0.03, `下がる割合 ${((100 * bad) / n).toFixed(1)}%`);
+});
+
+/* ---------- 津波の高さ・湾の細かい格子・破壊の時間差（Version 364） ---------- */
+/* 深さ1000mの海（0.05度、160×120）の中に、細かい格子（1辺4等分）の箱を置く */
+function boxTank(box, wasm) {
+  const S = load(['sweGrid', 'sweBox', 'sweBoxUp', 'sweBoxAdd', 'sweMem', 'sweArrOf', 'sweBoxSt', 'sweState', 'sweRun', 'sweStep', 'sweAdv', 'sweBoxOn'], { WebAssembly }),
+    W = 80,
+    H = 60,
+    B = { c0: 96, r0: 40, cw: 24, ch: 40, K: 4 },
+    n = B.cw * B.ch * 16,
+    g = S.sweGrid({ W, H, d0: 0.1, lat0: 33, dep0: new Float32Array(W * H).fill(1000), face: new Uint8Array(W * H * 4).fill(255), sea0: new Uint8Array(W * H).fill(1), K: 2, LV: 0.02, wasm, box: box ? [{ ...B, face: new Uint8Array(n).fill(255), dep: new Float32Array(n).fill(1000) }] : [] }),
+    s = S.sweState(g, { r0: 0, c0: 34, w: 4, h: H, a: new Float32Array(4 * H).fill(1) });
+  s.b = S.sweBoxSt(g, 0);
+  return { S, g, s, B };
+}
+const boxVol = g => (s, b) => {
+  /* 水の量：箱の中は細かい格子、外は粗い格子で数える */
+  let v = 0;
+  for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) if (g.ia[r * g.w + c]) v += (s.e[r * g.w + c] / g.ia[r * g.w + c]) * Math.cos(((g.lat0 + (r + 0.5) * g.d) * Math.PI) / 180);
+  if (!b || !b.on) return v;
+  const B = b.b,
+    ic = B.C ? B.C[4] : B.T[4];
+  for (let r = 2; r < B.h - 2; r++) for (let c = 4; c < B.w - 4; c++) if (ic[r * B.w + c]) v += (b.e[r * B.w + c] / ic[r * B.w + c] / B.m) * Math.cos(((g.lat0 + (B.r0 + (r - 1.5) / B.K) * g.d) * Math.PI) / 180);
+  return v;
+};
+test('湾の細かい格子：深さが同じなら、箱があっても無くても波は同じに通り抜ける', () => {
+  const a = boxTank(false),
+    b = boxTank(true),
+    P = [85, 95, 121, 135],
+    A = P.map(() => 0),
+    D = P.map(() => 0);
+  assert.equal(b.g.box.length, 1);
+  assert.ok(b.g.box[0].m >= 2, '細かい格子は1刻みを何回かに分ける');
+  for (let k = 0; k * a.g.dt < 2700; k++) {
+    a.S.sweAdv(a.g, a.s, 1);
+    b.S.sweAdv(b.g, b.s, 1);
+    P.forEach((c, i) => {
+      const x = a.s.e[60 * a.g.w + c],
+        y = b.s.e[60 * a.g.w + c];
+      A[i] = Math.max(A[i], Math.abs(x));
+      D[i] = Math.max(D[i], Math.abs(x - y));
+    });
+  }
+  assert.ok(b.s.b[0].on, '波が届くと箱の計算が始まる');
+  P.forEach((c, i) => assert.ok(A[i] > 0.2 && D[i] / A[i] < 0.12, `列${c}：波 ${A[i].toFixed(3)}、差 ${D[i].toFixed(3)}`));
+});
+test('湾の細かい格子：WebAssembly 版は JavaScript 版と同じ結果。細かい格子の平均が粗い格子に戻る', () => {
+  const a = boxTank(true),
+    b = boxTank(true, sweWasm());
+  assert.ok(!a.g.box[0].step && b.g.box[0].step);
+  for (let k = 0; k * a.g.dt < 1500; k++) {
+    a.S.sweAdv(a.g, a.s, 1);
+    b.S.sweAdv(b.g, b.s, 1);
+  }
+  let m = 0,
+    d = 0;
+  const x = a.s.b[0].e,
+    y = b.s.b[0].e;
+  for (let i = 0; i < x.length; i++) (m = Math.max(m, Math.abs(x[i]))), (d = Math.max(d, Math.abs(x[i] - y[i])));
+  assert.ok(m > 0.3 && d < 1e-5, `高さ ${m}、差 ${d}`);
+  const B = b.g.box[0];
+  b.S.sweBoxUp(B, y, b.s.e, 0, B.RC.length);
+  const n = (B.r0 + 20) * b.g.w + B.c0 + 12;
+  let s = 0;
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += y[(2 + 80 + j) * B.w + 4 + 48 + i] / 16;
+  near(b.s.e[n], s, 1e-5);
+});
+test('断層が割れる時間差：海底の上下を震源からの距離で30秒ごとに分け、合計は変わらない', () => {
+  const { sweCut, sweRupT } = load(['sweCut', 'sweRupT']),
+    q = { lon: 142, lat: 38, VR: 2.6 };
+  assert.equal(sweRupT(q, 142, 38), 0);
+  assert.equal(sweRupT(q, 142, 39), 30 * Math.round(110.57 / 2.6 / 30));
+  const g = { d: 0.05, K: 2, lat0: 20 },
+    U = { c0: 200, r0: 160, w: 60, h: 40, a: Float32Array.from({ length: 2400 }, (_, i) => (i % 7 ? 0.1 * (i % 13) - 0.4 : 0)) },
+    L = sweCut(g, U, q),
+    s = new Float32Array(2400);
+  assert.ok(L.length > 3 && L.every((x, i) => x.t % 30 === 0 && (!i || x.t > L[i - 1].t)));
+  for (const x of L) for (let i = 0; i < 2400; i++) s[i] += x.U.a[i];
+  assert.deepEqual(s, U.a);
+});
+test('海岸の高さ：グリーンの法則で水深1mまで直し、水深の0.78倍で砕ける。観測施設（水深5m）は海岸より低い', () => {
+  const { sweShore, sweGauge } = load(['sweShore', 'sweGauge']);
+  near(sweShore(0.2, 81), 0.6, 1e-6);
+  near(sweShore(0.78, 1), 0.78, 1e-9);
+  near(sweShore(0.7801, 1), 0.7801, 1e-3); /* 砕け始めの前後でつながる */
+  assert.ok(sweShore(5, 20) < 5 * 20 ** 0.25 && sweShore(5, 20) > sweShore(4, 20));
+  near(sweGauge(0.2, 80), 0.4, 1e-6);
+  assert.equal(sweGauge(0.3, 3), 0.3);
+  for (const a of [0.05, 0.5, 2, 8]) for (const d of [10, 40, 200]) assert.ok(sweGauge(a, d) <= sweShore(a, d) + 1e-9);
+});
+test('沖合の観測からの見直し：波が3か所に届くまでは求めず、届いた数が増えるほど誤差が小さい', () => {
+  /* 観測点 i は 300+60i 秒から上がり始め、120秒後に最大の H になる */
+  const mk = n => Array.from({ length: n }, (_, i) => ({ t0: 300 + 60 * i, H: 1 })),
+    wvAt = (w, t) => (t < w.t0 ? null : { mx: Math.min(1, (t - w.t0) / 120) * w.H }),
+    F = load(['TF_T0', 'tsuFishSt', 'tsuFishK'], { wvAt });
+  const S = F.tsuFishSt({ tobs: { off: [...mk(24).reverse(), null, { t0: 0, H: 0.01 }, { t0: 0, H: 1, miss: true }] } });
+  assert.equal(S.length, 24, '欠測と、ごく小さい波の観測点は使わない');
+  assert.equal(S[0].t0, 300, '波が早く届く順');
+  assert.equal(F.tsuFishSt({ tobs: { off: mk(2) } }).length, 0, '3か所に足りない海域では使わない');
+  assert.equal(F.tsuFishK(S, 400).k, 0);
+  const a = F.tsuFishK(S, 520),
+    b = F.tsuFishK(S, 560),
+    c = F.tsuFishK(S, 2400);
+  assert.ok(a.k < b.k && b.k < 1 && c.k === 1, `${a.k} ${b.k} ${c.k}`);
+  assert.ok(a.sg > c.sg && c.sg >= 0.149 && a.sg <= 0.35);
+});
+test('巨大地震のM：約15分後（津波の数値への更新の30秒前）に実際のMになる', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const { MW_STEPS } = load(['MW_STEPS']);
+  assert.ok(MW_STEPS.every(x => x[0] < 780 - 180 + 1));
+  assert.ok(html.includes('t0 + (e.tsOff2 || MW_FIN2) - 30'));
+});
+test('予報の高さの表：66の予報区・M7.3〜9.1の倍率が読め、場所・Mの間はなめらかにつながる', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8'),
+    regs = Array.from({ length: 66 }, (_, i) => String.fromCharCode(0x4e00 + i)),
+    COAST = { regPath: new Map(regs.map(n => [n, 1])) },
+    /* tdbIx は let なので、宣言から tdbK の終わりまでを取り出す */
+    i = src.indexOf("  const TDB = '"),
+    j = src.indexOf('  function* tsuDbG(e, M, qual)'),
+    { tdbK, ix } = new Function('COAST', src.slice(i, j) + 'return { tdbK, ix: () => tdbIx };')(COAST);
+  const K = tdbK(142.9, 38.1, 9.0);
+  assert.equal(K.size, 66);
+  const G = ix().G;
+  assert.ok(G[0] && G[1], '表の大きさが予報区の数と合う');
+  assert.ok(G[0].at.size > 350 && G[1].at.size > 90);
+  for (const M of [6, 7.3, 8, 8.5, 8.8, 9.1, 9.5]) for (const [lo, la] of [[142.9, 38.1], [135.8, 33.3], [139, 40], [125, 25], [148.9, 45.9]]) for (const v of tdbK(lo, la, M).values()) assert.ok(v > 0.015 && v < 10.1, String(v));
+  /* 少しずらしても急に変わらない */
+  for (const [a, b] of [[tdbK(142.99, 38, 8.2), tdbK(143.01, 38, 8.2)], [tdbK(143, 38, 8.499), tdbK(143, 38, 8.501)], [tdbK(143, 38, 7.29), tdbK(143, 38, 7.31)]])
+    for (const n of regs) assert.ok(Math.abs(Math.log(a.get(n) / b.get(n))) < 0.08, n);
+  assert.equal(tdbK(170, 10, 8).size, 0, '遠い海では使わない');
+});
+test('地震で上下した海岸の高さ：沈んだ分は大きくせずに足し、隆起した海岸は波が越えたときだけ数える', () => {
+  const { sweShore, sweCoast } = load(['sweShore', 'sweCoast']);
+  /* 上下が無ければ、グリーンの法則だけ */
+  near(sweCoast(0.6, 0, 0, 40), sweShore(0.6, 40), 1e-9);
+  /* 0.7m沈んだ海岸：海面が沈んだ分まで戻るだけなら0.7m。波はそれを超えた分だけ大きくする */
+  near(sweCoast(0.7, 0, -0.7, 40), 0.7, 1e-6);
+  near(sweCoast(1.7, 0, -0.7, 40), 0.7 + sweShore(1, 40), 1e-6);
+  /* 1.5m隆起した海岸：引いた後の波が低ければ0、隆起した海岸を越えれば、もとの海面からの高さ */
+  assert.equal(sweCoast(0, 0.3, 1.5, 40), 0);
+  near(sweCoast(0, 1.2, 1.5, 40), sweShore(1.2, 40), 1e-9);
+  assert.ok(sweShore(1.2, 40) > 1.6);
+  near(sweCoast(0.5, 0, 1.5, 40), sweShore(0.5, 40) + 1.5, 1e-9);
+});
+
+/* ---- Version 366：画面を止めずに進める長い処理と、計算の細かさ ---- */
+test('区切りながら進めるジョブ（jobStep）：途中で区切っても結果は同じで、終わるまで一覧に残る', () => {
+  const jobQ = [];
+  const { jobStep } = load(['jobStep'], { jobQ });
+  let got = null;
+  const j = {
+    g: null,
+    fin: false,
+    mk: function* () {
+      let s = 0;
+      for (let i = 0; i < 5; i++) {
+        s += i;
+        yield;
+      }
+      return s;
+    },
+    done: v => (got = v)
+  };
+  jobQ.push(j);
+  const g = jobStep(j);
+  for (let i = 0; i < 5; i++) {
+    assert.equal(g.next().done, false);
+    assert.equal(jobQ.length, 1);
+    assert.equal(got, null);
+  }
+  assert.equal(g.next().done, true);
+  assert.deepEqual([got, j.fin, jobQ.length], [10, true, 0]);
+  assert.equal(jobStep(j).next().done, true, '済んだジョブは待たない');
+});
+test('計算の細かさ：速さ・CPU の数・メモリーで段階を選び、コマ落ちが続いたら1段下げて知らせる', () => {
+  const mk = (ms, n, g, low, set = 'auto') => {
+    const pf = { set, ms, down: 0, told: false, n: 0, t: 0 },
+      notes = [];
+    const f = load(['PF_LATE', 'pfWatch', 'pfAuto', 'pfLv'], {
+      pf, PF_NM: ['軽い', '標準', '細かい'], PF_MS: [900, 330], PF_ID: ['lo', 'std', 'hi'], MAP_LOWP: low, navigator: { hardwareConcurrency: n, deviceMemory: g }, document: { hidden: false },
+      pfApply() {}, pfNote: (t, b) => { notes.push([t, b]); pf.told = true; }
+    });
+    return Object.assign({ pf, notes }, f);
+  };
+  assert.equal(mk(0, 8, 8, false).pfLv(), 1, 'まだ測っていない間は標準');
+  assert.equal(mk(250, 8, 8, false).pfLv(), 2);
+  assert.equal(mk(250, 8, 8, true).pfLv(), 1, 'スマホは標準まで');
+  assert.equal(mk(1500, 8, 8, true).pfLv(), 0);
+  assert.equal(mk(400, 2, undefined, true).pfLv(), 0);
+  assert.equal(mk(400, 8, 2, true).pfLv(), 0);
+  const a = mk(500, 8, 4, true);
+  for (let i = 0; i < 400; i++) a.pfWatch(16.7);
+  assert.equal(a.notes.length, 0, '毎秒60回なら何もしない');
+  for (let i = 0; i < 90; i++) a.pfWatch(120);
+  assert.equal(a.pfLv(), 0);
+  assert.equal(a.notes.length, 1);
+  assert.match(a.notes[0][0], /軽い/);
+  const b = mk(500, 8, 4, true, 'hi');
+  for (let i = 0; i < 60; i++) b.pfWatch(120);
+  assert.equal(b.pfLv(), 2, '人が選んだ段階は勝手に変えない');
+  assert.deepEqual([b.notes.length, b.notes[0][1]], [1, true], '「軽くする」のボタンを付けて知らせる');
+});
+
+/* ---- Version 369：「いま揺れている強さ」の時間変化 ---- */
+const shkRun = (q, pts) => {
+  const T = load([...new Set([...GMF, 'ASP_DB', 'aspDb', 'aspRnd', 'aspRects', 'ASP_SP', 'ASP_NANKAI_S', 'ASP_NANKAI_A', 'SHK', 'shkNode', 'g0Q', 'shkNow', 'rtShake', 'PDLY_0', 'LPK', 'BL_SHAPE', 'basinW', 'MO_BD', 'durOf'])], {
+      cfg: gmCfg(), D2R: Math.PI / 180, ST: [], ASP_OUT: [0, 0], arcMemo: new Map(), atob,
+      basinLog: (lon, lat) => (Math.abs(lon - 139.8) < 0.6 && Math.abs(lat - 35.8) < 0.5 ? 0.33 : 0) /* 関東平野だけの簡単な形 */
+    }),
+    o = T.gmSrc(q),
+    W = { m: {}, P: new Float64Array(642), H: new Float64Array(430), C: new Float64Array(430), E: new Float64Array(256) },
+    V = new Uint8Array(256);
+  return pts.map(([lon, lat]) => {
+    T.shkNode(q, o, lon, lat, V, 0, W);
+    return { m: Object.assign({}, W.m), V: V.slice(), T };
+  });
+};
+const shkAt = (r, I, u) => {
+  const S = { b: [0], u: [0], v: [0] },
+    at = new Int32Array(200);
+  return r.T.shkNow(r.V, at, S, 0, I, r.m.tP, r.m.tS, 30, r.m.tS + u, 0);
+};
+test('いま揺れている強さ：最大は最終の震度と同じで、「これまでの最大震度」を超えない', () => {
+  for (const q of [
+    { lon: 142.86, lat: 38.1, depth: 24, M: 9, mw: 9, strike: 200, type: 'inter', pre: '東日本大震災' },
+    { lon: 139.8, lat: 36, depth: 45, M: 5.5, strike: 20, dip: 45, type: 'intra' },
+    { lon: 130.76, lat: 32.75, depth: 12, M: 7.3, strike: 226, dip: 65, type: 'crustal' }
+  ])
+    for (const r of shkRun(q, [[139.75, 35.68], [140.9, 38.26], [130.7, 32.8], [138, 36.2]])) {
+      let mx = -9;
+      for (let u = 0; u < 700; u += 0.5) {
+        const v = shkAt(r, 5, u);
+        assert.ok(v <= r.T.rtShake(5, r.m.tP, r.m.tS, 30, r.m.tS + u, true, 0) + 1e-9);
+        if (v > mx) mx = v;
+      }
+      assert.ok(Math.abs(mx - 5) < 0.05, '最大は最終の震度: ' + mx);
+      assert.ok(shkAt(r, 5, 690) === -9, '最後は揺れが無くなる');
+    }
+});
+test('いま揺れている強さ：2011年の宮城県では、約45秒おいて強い揺れが2回来る', () => {
+  const [r] = shkRun({ lon: 142.86, lat: 38.1, depth: 24, M: 9, mw: 9, strike: 200, type: 'inter', pre: '東日本大震災' }, [[141.3, 38.43]]);
+  const L = [];
+  for (let u = 0; u < 128; u++) L.push(shkAt(r, 6, u + 0.5));
+  /* 0.5階級以上へこんでから、また最大の0.4階級以内まで強くなる所を数える */
+  let n = 0, lo = 9, up = [];
+  for (let u = 4; u < 128; u++) {
+    if (L[u] < lo) lo = L[u];
+    if (lo < 5.5 && L[u] > 5.6) { n++; up.push(u); lo = 9; }
+  }
+  assert.ok(n >= 1, '2つ目の山がある');
+  assert.ok(up[0] > 30 && up[0] < 65, '2つ目の山は30〜65秒後: ' + up);
+});
+test('いま揺れている強さ：平野の中は、同じくらい離れた山地より長く揺れる', () => {
+  const q = { lon: 142.4, lat: 36.2, depth: 30, M: 7.6, mw: 7.6, strike: 200, dip: 20, type: 'inter' },
+    [a, b] = shkRun(q, [[139.85, 35.85], [140.5, 37.9]]),
+    len = r => { let n = 0; for (let u = 0; u < 640; u++) if (shkAt(r, 4.5, u + 0.5) >= 2.5) n++; return n; };
+  assert.ok(len(a) > len(b) * 1.15, `平野 ${len(a)}秒・山地 ${len(b)}秒`);
+});
+
+/* ---- Version 369：拡大したときの500mの地盤 ---- */
+test('500mの地盤（data/arv500.js）：陸のマスと同じ数で、並びも値も約2kmの格子と合う', () => {
+  const zlib = require('node:zlib'),
+    fs = require('node:fs'),
+    path = require('node:path'),
+    vm = require('node:vm'),
+    dir = path.join(__dirname, '..', 'data'),
+    c = vm.createContext({ window: {} });
+  vm.runInContext(fs.readFileSync(path.join(dir, 'map.js'), 'utf8').replace(/^\s*const B\b/m, 'var B'), c);
+  vm.runInContext(fs.readFileSync(path.join(dir, 'arv500.js'), 'utf8'), c);
+  const a = zlib.gunzipSync(Buffer.from(c.window.ARV5, 'base64')),
+    { pngGray8G, jobDrain } = load(['pngGray8G', 'inflateG', 'jobDrain'], { atob, JOB_DL: Infinity, jobLate: () => false }),
+    g = jobDrain(pngGray8G(c.B.grid.png)),
+    px = g.px || g;
+  let n = 0, bad = 0, cmp = 0;
+  for (let i = 0; i < px.length; i++) {
+    if (!px[i]) continue;
+    let s = 0, m = 0;
+    for (let k = 0; k < 16; k++) {
+      const v = a[n * 16 + k];
+      if (v) { s += (v - 1) * 0.02; m++; }
+    }
+    n++;
+    if (m < 16) continue; /* 海岸のマスは、値のある所だけの平均なので比べない */
+    cmp++;
+    if (Math.abs(Math.log((0.5 * Math.exp(s / 16)) / (px[i] / 60 + 0.4))) > 0.04) bad++;
+  }
+  assert.equal(a.length, n * 16);
+  assert.ok(cmp > 80000);
+  assert.ok(bad / cmp < 0.002, `合わないマス ${bad}/${cmp}`);
+});
+test('500mの地盤：地盤の値だけを替えた震度の差は、直接計算した差と同じ', () => {
+  const T = gmLoad(gmCfg()),
+    q = { lon: 139.8, lat: 35.7, depth: 40, M: 7.3, strike: 200, type: 'intra', dt: 0, pre: 0 };
+  for (const [lon, lat] of [[139.7, 35.7], [140.3, 36.1], [138.2, 36.6]]) {
+    const o = T.gmSrc(q),
+      m = T.metrics(q, lon, lat),
+      a = T.gmI(q, o, m, lon, lat, 1.2);
+    const d = T.gmSite(o.k0, o.k1, o.k2, 2.3) - a;
+    assert.ok(Math.abs(T.gmI(q, o, m, lon, lat, 2.3) - a - d) < 1e-9);
+    assert.ok(d > 0.1, '軟らかいほど強い');
+  }
+});
+
+/* ---------- 緊急地震速報：観測点の揺れからの推定（Version 373・374） ---------- */
+/* 20km間隔の仮の観測網（陸 type 1、東側の海 type 2）と、点の震源で、震源とMの推定（ewObs → ewLoc → ewMag）を動かす */
+const EW_NAMES = ['clamp01', 'faultLen', 'VF_D', 'vFar', 'vP', 'vS', 'kmDist', 'hash2', 'vnoise', 'rng', 'EW', 'ewG', 'ewHash', 'ewObs', 'ewMj', 'ewAmp', 'ewAt', 'ewVal', 'ewMP', 'ewMA', 'ewMU', 'ewMed', 'EW_PUB', 'ewT0', 'ewTp', 'ewWav', 'ewSrc', 'ewNew', 'ewInit', 'ewLoc', 'ewMag', 'ewStM', 'ewVel', 'ewNearM', 'EW_EX', 'EW_DK', 'ewLOf', 'ewStep', 'ewEstG', 'ewEst'];
+function ewNet(opt) {
+  const o = Object.assign({ err: 15, delay: 3, seed: 5 }, opt),
+    ST = [];
+  for (let y = 33; y < 40; y += 0.18) for (let x = 135; x < 143; x += 0.22) ST.push({ lon: x, lat: y, type: x > 141 ? 2 : 6, sea: x > 141, acc: true, code: 'T' + ST.length, arv: 1 });
+  const runMemo = new Map(),
+    g = {
+      cfg: { err: o.err, delay: o.delay, nl: true },
+      ST, runMemo, runSeed: o.seed, ewXt: null, D2R: Math.PI / 180, stSrc: () => true,
+      /* 地震の起きやすさ：深さ50kmより浅い所で起きやすい */
+      ewSeis: (lon, lat, z) => (z < 50 ? 0.5 : z < 150 ? 0.1 : 0.01),
+      noiseK: () => 7,
+      GM: { vr: 2.8 },
+      gmSrc: q => q.src
+    };
+  let T = null;
+  g.metrics = (q, lon, lat) => {
+    const s = (lon - q.lon) * 111.32 * Math.cos((q.lat * Math.PI) / 180),
+      u = (lat - q.lat) * 110.57,
+      R = Math.sqrt(s * s + u * u + q.depth * q.depth);
+    return { s, u, R, tP: R / T.vP(R, q.depth) };
+  };
+  T = load(EW_NAMES, g);
+  const mk = (q, parts) => {
+      const L = parts || [[0, 0, 0, 1, 1]];
+      q.src = { far: { n: L.length, s: L.map(p => p[0]), u: L.map(p => p[1]), z: L.map(() => q.depth), e2: L.map(() => 1), t: L.map(p => p[2]), T: L.map(p => p[3]), m: L.map(p => p[4]) } };
+      const e = { k: 0, q, t0: 10, era: { sea: true } };
+      e.stTP = ST.map(s => g.metrics(q, s.lon, s.lat).tP);
+      const at = e.stTP.map(t => (t < o.far || !o.far ? 10 + t + 0.6 : Infinity));
+      e.at = at;
+      e.pk = T.ewObs(e, at);
+      e.firstDet = e.pk[0].a;
+      return e;
+    },
+    err = (e, r) => T.kmDist(r[0], r[1], e.q.lon, e.q.lat);
+  return { T, ST, mk, err, runMemo, g };
+}
+test('速報のMの式：気象庁の式（P波・全相・海底の上下動）を逆に解いた振幅から、同じMが出る', () => {
+  const { T } = ewNet();
+  for (const M of [4, 6, 7.5])
+    for (const R of [20, 80, 250])
+      for (const D of [10, 60, 300]) {
+        const d = Math.min(D, 100);
+        near(T.ewMP(0.72 * M - 1.2 * log10(R) - 5e-4 * R + 5e-3 * d - 0.46, R, D), M, 1e-9, 'P');
+        near(T.ewMA(0.87 * M - log10(R) - 1.9e-3 * R + 5e-3 * d - 0.98, R, D), M, 1e-9, '全相');
+        near(T.ewMU(0.9 * M - 0.83 * log10(R) - 1.7e-3 * R + 2.6e-3 * d - 1.68, R, D), M, 1e-9, '海底');
+      }
+});
+test('速報の震源とM：点の震源なら、検知から約15秒で震央20km・M0.5以内に求まる（陸・海・深い地震）', () => {
+  let n = 0,
+    de = 0;
+  for (const [lon, lat, depth, M] of [[138.1, 36.2, 10, 5.5], [137, 35, 12, 6.4], [141.8, 37.5, 30, 6.2], [139.5, 36.5, 90, 6.5]])
+    for (const seed of [1, 2, 3]) {
+      const N = ewNet({ seed }),
+        e = N.mk({ lon, lat, depth, M }),
+        r = N.T.ewEst(e, e.firstDet + 3 + 13),
+        d = N.err(e, r);
+      assert.ok(d < 20, `震央の差 ${d.toFixed(1)}km（${lon} ${lat} D${depth} 種${seed}）`);
+      assert.ok(Math.abs(r[3].M - M) < 0.5, `M${M} に対して ${r[3].M}（種${seed}）`);
+      assert.ok(Math.abs(r[2] - depth) < 35, `深さ ${r[2].toFixed(0)}km（実際 ${depth}km）`);
+      de += d;
+      n++;
+    }
+  assert.ok(de / n > 0.3, '誤差が全く無いのは、答えを使っているとき');
+});
+test('速報の震源とM：同じ地震・同じ種なら同じ値。先まで進めてから前の時刻を見ても、その時刻までの値のまま', () => {
+  const a = ewNet(),
+    b = ewNet(),
+    q = { lon: 138.1, lat: 36.2, depth: 10, M: 6 },
+    ea = a.mk(Object.assign({}, q)),
+    eb = b.mk(Object.assign({}, q)),
+    t = a.T.ewT0(ea.firstDet) + 2,
+    first = JSON.stringify(a.T.ewEst(ea, t + 4));
+  b.T.ewEst(eb, t + 40);
+  assert.equal(JSON.stringify(b.T.ewEst(eb, t + 4)), first);
+  assert.equal(b.runMemo.get('w0').out.length, 43, '検知の1秒後から毎秒、1回ずつ');
+  /* 24点より後に届いた観測点を「まだ揺れていない」と数えると、震源が深い所へ飛ぶ */
+  assert.ok(b.T.ewEst(eb, t + 40)[2] < 40);
+});
+test('速報のM：断層が割れている間は小さく、割れ終わると気象庁マグニチュードに近づく。M9.0は8.1〜8.7で頭打ち', () => {
+  const parts = [];
+  for (let i = 0; i < 20; i++) parts.push([i * 20 - 200, 0, Math.abs(i * 20 - 190) / 2.8, 4, 0.05]);
+  for (const seed of [1, 2, 3]) {
+    const N = ewNet({ seed }),
+      e = N.mk({ lon: 139, lat: 36, depth: 20, M: 9 }, parts),
+      M = t => N.T.ewEst(e, e.firstDet + 3 + t)[3].M;
+    const a = M(5),
+      b = M(30),
+      c = M(110);
+    assert.ok(a < c - 0.4, `5秒後 ${a}、最後 ${c}`);
+    assert.ok(b <= c + 0.35);
+    assert.ok(c > 8 && c < 8.85, 'M' + c);
+  }
+  const N = ewNet(),
+    far = { n: 1, t: [0], m: [1] };
+  near(N.T.ewMj({ M: 6.5 }, Object.assign({}, far)), 6.5, 1e-12);
+  near(N.T.ewMj({ M: 8 }, Object.assign({}, far)), 8, 1e-12);
+  near(N.T.ewMj({ M: 9 }, Object.assign({}, far)), 8.4, 1e-12);
+});
+test('速報のM：海底の地震計は3点そろうまでMを出さない', () => {
+  const N = ewNet(),
+    e = N.mk({ lon: 142.3, lat: 36.5, depth: 10, M: 6.5 });
+  /* 海底の2点だけが捉えた場合 */
+  e.pk = e.pk.filter(p => N.ST[p.i].type === 2).slice(0, 2);
+  assert.equal(N.T.ewEst(e, e.firstDet + 12)[3].n, 0);
+});
+test('速報：処理は、検知から3.7秒後（3秒＋発表までの0.7秒）に重なる。設定の秒数を変えてもずれない', () => {
+  for (const delay of [1, 2.5, 3, 8]) {
+    const { ewT0 } = load(['EW_PUB', 'ewT0'], { cfg: { delay } }),
+      x = delay + 0.7 - ewT0(0);
+    near(x, Math.round(x), 1e-9);
+    assert.ok(ewT0(0) > 0.7 - 1e-9 && ewT0(0) <= 1.7 + 1e-9);
+  }
+});
+test('速報の波形の読み取り（ewWav）：距離は平均で10^0.4倍に読み、ばらつきは10^0.3倍。方向は震源の方を向く', () => {
+  let sx = 0,
+    sxx = 0,
+    ok = 0,
+    n = 0;
+  for (const seed of [1, 2, 3]) {
+    const N = ewNet({ seed }),
+      e = N.mk({ lon: 138, lat: 36, depth: 10, M: 5.5 });
+    N.ST.forEach((s, i) => {
+      if (s.sea) return;
+      const dx = (138 - s.lon) * 111.32 * Math.cos((36 * Math.PI) / 180),
+        dy = (36 - s.lat) * 110.57,
+        D = Math.hypot(dx, dy);
+      if (D < 10 || D > 100) return;
+      const [l, az] = N.T.ewWav(e, i),
+        d = l - log10(D),
+        a = Math.abs(((az - Math.atan2(dy, dx) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+      sx += d;
+      sxx += d * d;
+      if (a < Math.PI / 12) ok++;
+      n++;
+    });
+  }
+  const m = sx / n;
+  assert.ok(Math.abs(m - 0.4) < 0.08, `距離の平均のずれ ${m.toFixed(2)}（公表値 0.4）`);
+  assert.ok(Math.abs(Math.sqrt(sxx / n - m * m) - 0.3) < 0.08, '距離のばらつき（公表値 0.3）');
+  assert.ok(ok / n > 0.45 && ok / n < 0.75, `方向が15度以内 ${ok}/${n}（公表の図では約6割）`);
+});
+test('速報の予測震度（eewI）：気象庁の式（Mw＝M−0.171、司・翠川1999、2.68＋1.72×logPGV、距離は3km以上）', () => {
+  const { eewIc, eewI } = load(['eewIc', 'eewI']);
+  for (const [M, D, R, arv] of [[5.5, 10, 30, 1], [7, 30, 80, 1.6], [6.2, 10, 10, 2], [8, 20, 150, 0.8]]) {
+    const w = M - 0.171,
+      X = Math.max(3, R - 10 ** (0.5 * w - 1.85) / 2),
+      v = 0.58 * w + 0.0038 * D - 1.29 - log10(X + 0.0028 * 10 ** (0.5 * w)) - 0.002 * X + 0.117 + log10(arv);
+    near(eewI(eewIc(M, D), R, arv), 2.68 + 1.72 * v, 1e-9, `M${M}`);
+  }
+});
+test('続報を出す条件（eewChg）：震央・深さ・M・最大震度・地域の震度の変わり方（内陸と海域で違う）', () => {
+  const mk = land => load(['cls', 'eewChg'], { eewLd: ['', 0], onMapLand: () => land, TH: [], CLS_TH: [] }).eewChg;
+  const last = { lat: 36, lon: 139, depth: 10, M: 5.5, maxP: 4, maxLp: 0, hyp: false, lv: false, nDet: 9, pc: [4, 2], pl: [0, 0] },
+    est = { lat: 36, lon: 139, depth: 10, M: 5.5, nDet: 9, nh: 0 },
+    pr = [{ v: 3.8, lp: 0 }, { v: 1.8, lp: 0 }],
+    f = (land, x, maxP = 4, maxLp = 0, p = pr) => mk(land)(last, Object.assign({}, est, x), maxP, maxLp, p);
+  assert.equal(f(true, {}), false);
+  assert.equal(f(true, { lat: 36.1 }), false);
+  assert.equal(f(true, { lat: 36.2 }), true);
+  assert.equal(f(false, { lat: 36.2 }), false);
+  assert.equal(f(false, { lon: 139.4 }), true);
+  assert.equal(f(true, { depth: 30 }), true);
+  assert.equal(f(false, { depth: 30 }), false);
+  assert.equal(f(true, { M: 5.9 }), false);
+  assert.equal(f(true, { M: 6 }), true);
+  assert.equal(f(true, { M: 4.6 }), false);
+  assert.equal(f(true, { M: 4.5 }), true);
+  assert.equal(f(true, {}, 4.5), true);
+  assert.equal(f(true, {}, 4, 1), true);
+  assert.equal(f(true, {}, 4, 0, [{ v: 4.6, lp: 0 }, { v: 1.8, lp: 0 }]), true, '地域の震度が4から5弱へ');
+  assert.equal(f(true, {}, 4, 0, [{ v: 3.8, lp: 0 }, { v: 2.8, lp: 0 }]), false, '震度3までの変化では出さない');
+});
+test('緊急地震速報に使う観測点：種類ごとの役割。K-NET は設定で選んだときだけ、途中で変えても次の地震から', () => {
+  const T = [6, 7, 8, 1, 1, 0, 2, 5],
+    /* net：0 K-NET、1 Hi-net・KiK-net、2 S-net、5 気象庁（海底）、6 気象庁（陸） */
+    ST = T.map((type, i) => ({ type, net: type === 8 ? 1 : type === 7 ? 6 : type, sea: type > 1 && type < 6, acc: i !== 4 && type < 7 })),
+    f = (net, run) => {
+      const m = load(['stUse', 'stSrc', 'stPlum'], { ST, cfg: { net }, netRun: run || null });
+      return ['stSrc', 'stPlum'].map(k => T.map((_, i) => (m[k](i) ? 1 : 0)).join('')).join(' ');
+    },
+    std = load(['CFG0'], { CFG_VER: 1 }).CFG0.net;
+  assert.equal(std[0], false, '既定では K-NET を使わない');
+  assert.equal(std.length, 7);
+  assert.ok(std.slice(1).every(x => x));
+  assert.equal(f(std), '10111011 11000000');
+  const on = [...std];
+  on[0] = true;
+  assert.equal(f(on), '10111111 11000100', 'K-NET は震源・MにもPLUM法にも加わる');
+  assert.equal(f(on, std), '10111011 11000000', '地震の発生中は、始めたときの設定のまま');
+});
+test('観測点の一覧（data/map.js）：種類ごとの数と、KiK-net の深い所の15点', () => {
+  const B = require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'data', 'map.js'), 'utf8') + ';B', { window: {} }),
+    { ST_KIK } = load(['ST_KIK']),
+    n = Array(9).fill(0),
+    code = new Set();
+  for (const s of B.stations) {
+    n[s[4]]++;
+    code.add(s[0]);
+  }
+  assert.deepEqual(n, [1039, 696, 150, 51, 36, 13, 238, 443, 85], '種類ごとの数');
+  assert.equal(ST_KIK.length, 15);
+  for (const c of [...ST_KIK, 'SITH10', 'SZOH22']) assert.ok(code.has(c), c);
+  assert.equal(B.seis.split('|').length, 14, '深さ50kmごと');
+});
+test('レベル法・最終報の時刻：Mに応じた時間（eewEndM）は発表記録の範囲に入る', () => {
+  const { eewEndM } = load(['EEW_END_I', 'eewEndM']);
+  near(eewEndM(4), 44, 1e-9);
+  assert.ok(eewEndM(3) >= 28 && eewEndM(3) <= 40);
+  assert.ok(eewEndM(5) >= 48 && eewEndM(5) <= 66);
+  assert.ok(eewEndM(9) < 130);
+});
+test('発表の書き方：1〜2点と震度3以下は「程度以上」、3点以上は「○から○程度」、1点だけは「なし」', () => {
+  const { repMx, repM } = load(['repMx', 'repM'], { CLS_LABEL: ['0', '1', '2', '3', '4', '5弱', '5強', '6弱', '6強', '7'], mTxE: (e, M) => 'M' + M.toFixed(1) });
+  assert.equal(repMx({ kind: 3, minC: 5, maxC: 6 }), '5弱から5強程度');
+  assert.equal(repMx({ kind: 3, minC: 6, maxC: 6 }), '5強程度');
+  assert.equal(repMx({ kind: 3, minC: 3, maxC: 4 }), '3から4程度');
+  assert.equal(repMx({ kind: 3, minC: 3, maxC: 3 }), '3程度以上');
+  assert.equal(repMx({ kind: 2, minC: 4, maxC: 5 }), '5弱程度以上');
+  assert.equal(repMx({ kind: 1, minC: 5, maxC: 5 }), '5弱程度以上');
+  assert.equal(repMx({ kind: 2, minC: 4, maxC: 4, one: true }), 'なし');
+  assert.equal(repMx({ kind: 2, maxC: 0, rec: true }), 'なし');
+  assert.equal(repM(null, { kind: 2, M: 5 }), 'M5.0程度以上');
+  assert.equal(repM(null, { kind: 3, M: 5 }), 'M5.0');
+});
+test('揺れの始まり（rtRise）：届いてすぐは、そこまでに壊れた分のMの揺れ。時間とともに増え、壊れ終わると rtShake と同じ', () => {
+  const ST = [{ lon: 0, lat: 0 }],
+    { rtRise, rtShake } = load(['rtShake', 'rtRise'], { ST, metrics: () => ({ X: 10 }), PDLY_0: 10, PDLY_K: 0.045, PDLY_MAX: 4 }),
+    mk = M => ({ q: { M }, t0: 0, stI: [6], stTP: [3], stTS: [5.2], stDur: [20] });
+  assert.equal(rtRise(mk(7), 0, 2), -9);
+  assert.ok(rtRise(mk(7), 0, 4) < rtRise(mk(5), 0, 4) - 0.8, '大きい地震ほど、始まりは最後の強さより弱い');
+  let v = -9;
+  for (let t = 3; t < 60; t += 0.5) {
+    const x = rtRise(mk(7), 0, t);
+    assert.ok(x >= v - 1e-9 && x <= rtShake(6, 3, 5.2, 20, t, true, 0) + 1e-9, `${t}秒`);
+    v = x;
+  }
+  near(v, rtShake(6, 3, 5.2, 20, 60, true, 0), 1e-9);
+});
+test('続けて起きた地震（ewSame）：時刻と振幅が、先の地震の推定に合う点だけ同じ地震とみなす', () => {
+  const ST = [{ lon: 138, lat: 36, type: 6 }, { lon: 139.8, lat: 36, type: 6 }],
+    m = load(['clamp01', 'VF_D', 'vP', 'kmDist', 'EW', 'EW_PUB', 'ewT0', 'ewMP', 'ewMU', 'ewSame'], {
+      ST, D2R: Math.PI / 180, cfg: { delay: 3 },
+      ewEst: () => [137.9, 36, 10, { M: 6 }, 100],
+      ewAmp: (e, i) => e.a[i], ewAt: a => a
+    }),
+    R = [Math.hypot(m.kmDist(137.9, 36, 138, 36), 10), Math.hypot(m.kmDist(137.9, 36, 139.8, 36), 10)],
+    amp = R.map(r => 0.72 * 6 - 1.2 * log10(r) - 5e-4 * r + 0.05 - 0.46),
+    A = { firstDet: 102, pk: [{ i: 0, a: 102 }] },
+    f = (i, dt, dM) => m.ewSame(A, { a: amp.map(x => x + 0.72 * dM) }, { i, p: 100 + R[i] / m.vP(R[i], 10) + dt, a: 100 + R[i] / m.vP(R[i], 10) + dt + 0.5 });
+  assert.equal(f(1, 0, 0), true);
+  assert.equal(f(1, 10, 0), true, '遠い点は、時刻のずれの重みが小さい');
+  assert.equal(f(0, 10, 0), false, '近い点は、10秒ずれたら別の地震');
+  assert.equal(f(1, 0, 1.5), false, 'Mが1.5違えば別の地震');
 });
