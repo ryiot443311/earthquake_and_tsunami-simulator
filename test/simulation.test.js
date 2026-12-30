@@ -227,6 +227,31 @@ test('okadaUz：Okada（1985）の表2 case 2 の検算値と合う', () => {
   near(T.okadaUz(2, 3, 3, 2, sd, cd, 4, 1, 0), -2.747e-3, 5e-7, '横ずれ');
   near(T.okadaUz(2, 3, 3, 2, sd, cd, 4, 0, 1), -3.564e-2, 5e-6, '縦ずれ');
 });
+test('海底の上下：傾きがちょうど90度の断層でも、89.99度とほとんど同じ（Version 377）', () => {
+  const { okadaH, okadaUz } = load(['okadaC', 'okadaH', 'okadaUz']),
+    g = load(['rng']).rng(3),
+    H = (x, y, L, W, sd, cd, d, U1, U2) => {
+      const p = y * cd + d * sd,
+        q = y * sd - d * cd,
+        o = [];
+      [[x, p], [x, p - W], [x - L, p], [x - L, p - W]].forEach((c, i) => okadaH(c[0], c[1], q, sd, cd, o, 6 * i));
+      return [0, 1, 2].map(k => (-1 / (2 * Math.PI)) * [0, 1, 2, 3].reduce((s, i) => s + (i === 0 || i === 3 ? 1 : -1) * (U1 * o[6 * i + k] + U2 * o[6 * i + 3 + k]), 0));
+    },
+    a = (89.99 * Math.PI) / 180;
+  for (let i = 0; i < 400; i++) {
+    const x = 160 * g() - 40,
+      y = 120 * g() - 60,
+      L = 20 + 60 * g(),
+      W = 5 + 20 * g(),
+      d = W + 1 + 20 * g(),
+      U = i & 1 ? [1, 0] : [0, 1],
+      A = H(x, y, L, W, 1, Math.cos(Math.PI / 2), d, ...U),
+      B = H(x, y, L, W, Math.sin(a), Math.cos(a), d, ...U);
+    A.forEach((v, k) => near(v, B[k], 2e-3, '向き' + k));
+    near(okadaUz(x, y, L, W, 1, 0, d, ...U), A[2], 1e-9);
+    assert.ok(Math.abs(A[2]) < 1.1);
+  }
+});
 test('okadaUz：すべりに比例し、横ずれと縦ずれは足し合わせ', () => {
   const dl = (30 * Math.PI) / 180,
     sd = Math.sin(dl),
@@ -715,7 +740,7 @@ test('津波の波の Worker：SWE_FN の関数だけで動く', () => {
   ctx.onmessage({ data: { init: { W, H, d0: 0.1, lat0: 33, dep0: new Float32Array(N).fill(1000), face: new Uint8Array(N * 4).fill(255), sea0: new Uint8Array(N).fill(1), K: 2, LV: 0.02, wasm: sweWasm(), pt: { pi: Int32Array.from([60 * 120 + 60, 60 * 120 + 75, -1]), pb: Int8Array.from([-1, -1, -1]), i0: 2 } } } });
   assert.ok(out[0].ready && out[0].wasm);
   ctx.onmessage({
-    data: { id: 1, tMax: 1800, DT: 90, MX: 40, evs: [{ t0: 0, U: { r0: 28, c0: 28, w: 4, h: 4, a: new Float32Array(16).fill(1) }, q: { lon: 122, lat: 36, VR: 2.6 } }] }
+    data: { id: 1, tMax: 1800, DT: 90, MX: 40, L2: 0.02, T2: 900, evs: [{ t0: 0, U: { r0: 28, c0: 28, w: 4, h: 4, a: new Float32Array(16).fill(1) }, q: { lon: 122, lat: 36, VR: 2.6 } }] }
   });
   assert.ok(!out.some(d => d.err), String((out.find(d => d.err) || {}).err));
   const q = out.filter(d => d.q).flatMap(d => d.q),
@@ -724,6 +749,21 @@ test('津波の波の Worker：SWE_FN の関数だけで動く', () => {
   assert.ok(q[0].some(v => v > 0), '初めの形');
   assert.ok(arr.A[1] > 0 && arr.A[1] < 1200, '到達 ' + arr.A[1]);
   assert.equal(arr.A[2], -1);
+  /* 続き（Version 377）：頼んだ時刻まで、90秒ごと（T2 より先は1つおき）の詰めた形を返す。頼むたびに続きから */
+  out.length = 0;
+  ctx.onmessage({ data: { more: 1, to: 2700 } });
+  ctx.onmessage({ data: { more: 1, to: 3600 } });
+  ctx.onmessage({ data: { more: 2, to: 9000 } });
+  assert.ok(!out.some(d => d.err));
+  const lq = out.filter(d => d.lq).flatMap(d => d.lq),
+    { sweDec } = load(['sweDec']),
+    T = Int8Array.from({ length: 256 }, (_, i) => i - 128);
+  assert.equal(out[out.length - 1].t, 3600);
+  assert.deepEqual(lq.map(a => (a ? 1 : 0)), Array.from({ length: 20 }, (_, i) => ((i + 1) * 90 > 900 && (i + 1) & 1 ? 0 : 1)));
+  const z = sweDec(lq[0], q[20].length, T);
+  assert.equal(z.length, N);
+  /* 細かさ（L2＝LV と同じ値にした）が同じなので、続きの最初の形は前の最後の形とあまり変わらない */
+  assert.ok(z.reduce((s, v, i) => s + Math.abs(v - q[20][i]), 0) < 0.8 * (z.reduce((s, v) => s + Math.abs(v), 0) + q[20].reduce((s, v) => s + Math.abs(v), 0)));
 });
 test('sweArr：最大が6cmに満たない波は、時刻だけで向きははっきりしない（0）', () => {
   const nk = 60,
@@ -1173,7 +1213,7 @@ test('外側の格子への受け渡し：中（0.05度）＋外（0.125度）�
 });
 
 test('早送りの時計：計算が必要な時刻に間に合わないときだけ、その直前で待つ（Version 335・336）', () => {
-  const mk = (sim, RM = {}) => load(['HOLD_MAX', 'simStep'], { sim, speed: 20, RM }).simStep,
+  const mk = (sim, RM = {}, speed = 20, show = true) => load(['HOLD_MAX', 'sweGap', 'simStep'], { sim, speed, RM, SWE_DT: 90, swe: { off: false }, wvShow: () => show }).simStep,
     job = { fin: false };
   let sim = { t: 100, evs: [{ tsJob: job, tsNeed: 101 }] };
   assert.ok(Math.abs(mk(sim)(0.1) - 0.999) < 1e-6);
@@ -1200,6 +1240,19 @@ test('早送りの時計：計算が必要な時刻に間に合わないとき�
   assert.equal(mk(sim, RM)(0.1), 2, '室内の再生をしていなければ待たない');
   Object.assign(RM, { playing: true, visible: false });
   assert.equal(mk(sim, RM)(0.1), 2, '室内が見えていなければ待たず、見えたときに追いつく（Version 371）');
+  /* 揺れている間は ×64 まで。300分より先の波の計算が少し遅れているときだけ、その3分前で待つ（Version 377） */
+  sim = { t: 100, shakeEnd: 500, evs: [] };
+  near(mk(sim, {}, 1024)(0.1), 6.4, 1e-9);
+  sim.t = 501;
+  near(mk(sim, {}, 1024)(0.1), 102.4, 1e-9);
+  sim = { t: 20000, shakeEnd: 500, evs: [], swe: { tN: 20200, to: 30000 } };
+  near(mk(sim, {}, 1024)(0.1), 19.999, 1e-6);
+  near(mk(sim, {}, 1024, false)(0.1), 102.4, 1e-9, '波を出していなければ待たない');
+  sim.t = 90000;
+  near(mk(sim, {}, 1024)(0.1), 102.4, 1e-9, 'ずっと先へ移動した後は待たない');
+  sim.t = 20000;
+  sim.swe.tN = 30000;
+  near(mk(sim, {}, 1024)(0.1), 102.4, 1e-9);
 });
 
 test('計算の待ち（jobWait）：済んだ・捨てられた・時刻の移動中・待ちすぎのときは待たない（Version 336）', () => {
@@ -1706,21 +1759,30 @@ test('津波の発表記録：時刻・区分・高さが実際の発表どお�
     n = (r, i, c) => [...r.steps[i][1].values()].filter(v => v.cat === c).length;
   /* 2011年：14:49 大津波3・津波5・注意報15 → 15:14 → 15:30 → 16:08 → 18:47 */
   const a = R(2);
-  assert.ok(a.old && at(a, '192,1692,2652,4932,14472'));
+  assert.ok(a.old && at(a, '192,1692,2652,4932,14472,24552,29232,45252,83052,106452,146652,184332'));
   assert.deepEqual([4, 3, 2].map(c => n(a, 0, c)), [3, 5, 15]);
   assert.equal(a.steps[0][1].get('宮城県').lab, '6m');
   assert.equal(a.steps[1][1].get('宮城県').lab, '10m以上');
   assert.deepEqual([...a.steps[4][1].keys()], ['福岡県瀬戸内海沿岸']);
   /* 能登：16:12 警報 → 16:22 石川県能登に大津波警報 → 20:30 警報へ */
   const b = R(3);
-  assert.ok(!b.old && at(b, '128,728,15608'));
+  assert.ok(!b.old && at(b, '128,728,15608,32708,37208,55208,64208'));
   assert.deepEqual(['0', '1', '2'].map(i => b.steps[i][1].get('石川県能登').cat), [3, 4, 3]);
   /* 熊本：1:27 有明・八代海に注意報 → 2:14 解除 */
   const c = R(4);
   assert.ok(at(c, '145,2965') && c.steps[0][1].get('有明・八代海').cat === 2 && c.steps[1][1].get('有明・八代海').cat === 1);
   /* 十勝沖：4:56 → 9:00 注意報へ。福島県沖：2区域に注意報 */
-  assert.ok(at(R(5), '383,15023') && R(5).steps[1][1].get('北海道太平洋沿岸東部').cat === 2);
-  assert.ok(at(R(6), '170') && n(R(6), 0, 2) === 2);
+  assert.ok(at(R(5), '383,15023,49223') && R(5).steps[1][1].get('北海道太平洋沿岸東部').cat === 2);
+  assert.ok(at(R(6), '170,19438') && n(R(6), 0, 2) === 2);
+  /* 2011年：12日 13:50 大津波4・津波11 → 20:20 津波4 → 13日 7:30 注意報15 だけ → 17:58 すべて解除（Version 377） */
+  const st = (r, i) => {
+    const s = new Map();
+    for (let k = 0; k <= i; k++) for (const [nm, v] of r.steps[k][1]) s.set(nm, v.cat);
+    return [4, 3, 2].map(c => [...s.values()].filter(v => v === c).length);
+  };
+  assert.deepEqual([7, 8, 9, 10, 11].map(i => st(a, i)), [[18, 21, 27], [4, 11, 26], [0, 4, 21], [0, 0, 15], [0, 0, 0]]);
+  /* どの地震も、最後の発表で警報・注意報がすべて解除される */
+  for (const i of [2, 3, 4, 5, 6]) assert.deepEqual(st(R(i), R(i).steps.length - 1), [0, 0, 0], NM345[i]);
   for (const i of [0, 1, 7, 8]) assert.equal(R(i), null);
   m.cfg.tsu = false;
   assert.equal(R(2), null);
@@ -1734,20 +1796,20 @@ test('津波予報区の境：十勝は太平洋沿岸中部、積丹岬より�
   assert.equal(r(140.99, 43.2, '後志地方北部'), '北海道日本海沿岸北部');
   assert.equal(r(140.45, 43.0, '後志地方西部'), '北海道日本海沿岸南部');
 });
-/* 引き下げ・解除の計画：hs＝予報区ごとの [名前, 区分, 観測の最大の高さ] */
-const plan345 = hs => {
+/* 引き下げ・解除の計画：hs＝予報区ごとの [名前, 区分, 観測の最大の高さ, 300分に残っている波]。波は300分まで一定の割合で弱まり、その先は時間の −1.09 乗（tobsRec と同じ） */
+const plan345 = (hs, o) => {
   const co = hs.map(h => ({ reg: h[0] })),
-    w = hs.map(h => ({ H: h[2], calm: 2400, now: t => h[2] * Math.exp(-0.25 * Math.max(0, (t - 1200) / 1200 - 1)) })),
+    w = hs.map(h => ({ H: h[2], t0: 1200, calm: 2400, now: t => (t < 18000 ? h[2] * Math.pow((h[3] ?? 0.02 * h[2]) / h[2], t / 18000) : (h[3] ?? 0.02 * h[2]) * Math.pow(t / 18000, -1.09)) })),
     sim = {
       evs: [{ tsuDone: true, tobs: { co: w } }],
       startClock: Date.parse('2026-01-01T10:03:00+09:00'),
       tsuT0: 180,
       tsunami: { regs: hs.map(h => ({ name: h[0], cat: h[1], arr: 1200 })) }
     },
-    { tsuPlanMk } = load(['rng', 'gauss', 'tsuPlanMk'], { sim, runSeed: 12345, SIM_MAX: 18000, tstnInit: () => ({ co }) });
-  return tsuPlanMk(0).map(p => Object.assign(p, { min: (p.t - 180) / 60, clk: sim.startClock + p.t * 1000 }));
+    { tsuPlanMk } = load(['rng', 'gauss', 'TSU_LV', 'tsuPlanMk'], { sim, runSeed: 12345, SIM_CAP: 432000, tstnInit: () => ({ co }) });
+  return tsuPlanMk(0, o && o(sim)).map(p => Object.assign(p, { min: (p.t - 180) / 60, clk: sim.startClock + p.t * 1000 }));
 };
-test('津波の引き下げ・解除：小さい津波の注意報は2時間前後で解除、大きい津波は再生の範囲では下げない', () => {
+test('津波の引き下げ・解除：小さい津波の注意報は2時間前後で解除、警報は注意報を経てから', () => {
   const a = plan345([['岩手県', 2, 0.2], ['宮城県', 2, 0.1]]);
   assert.equal(a.length, 1);
   assert.equal(a[0].cat, 1);
@@ -1760,7 +1822,100 @@ test('津波の引き下げ・解除：小さい津波の注意報は2時間前�
   assert.deepEqual([b[0].cat, [...b[0].names]], [2, ['岩手県']]);
   assert.ok(b[0].min >= 80 && b[0].min <= 240);
   for (const p of b.slice(1)) assert.ok(p.cat === 1 && p.t >= b[0].t);
-  assert.equal(plan345([['岩手県', 4, 12], ['宮城県', 4, 15]]).length, 0);
+});
+test('津波の引き下げ・解除：大きい津波も最後まで計画する。2011年くらい（最大17m、300分に7m）なら丸2日前後（実際は51時間）、残る波が大きいほど遅い（Version 377）', () => {
+  const p = plan345([['岩手県', 4, 12, 5], ['宮城県', 4, 17, 7], ['静岡県', 3, 1.5, 0.8], ['沖縄本島地方', 2, 0.5, 0.2]]),
+    end = L => L[L.length - 1].min / 60,
+    k = c => p.find(x => x.cat === c).min / 60;
+  assert.deepEqual([...new Set([...p].map(x => x.cat))], [3, 2, 1]);
+  assert.ok(k(3) > 10 && k(3) < k(2) && k(2) < k(1), [k(3), k(2), k(1)].join());
+  assert.ok(end(p) > 40 && end(p) < 60, '解除まで ' + end(p) + '時間');
+  /* すべての予報区が、最後には解除される */
+  assert.deepEqual([...p].filter(x => x.cat === 1).flatMap(x => [...x.names]).sort(), ['岩手県', '宮城県', '静岡県', '沖縄本島地方'].sort());
+  assert.ok(end(plan345([['宮城県', 4, 17, 4]])) < end(plan345([['宮城県', 4, 17, 8]])));
+  /* どんなに残っても、おおよそ120時間まで */
+  assert.ok(end(plan345([['宮城県', 4, 60, 40]])) < 125);
+});
+test('津波の引き下げ・解除：発表の前の見込み（F）は、発表の後と同じ計画になる（Version 377）', () => {
+  const hs = [['岩手県', 3, 2.4, 1.2], ['宮城県', 2, 0.6, 0.3]];
+  const f = L => L.map(p => p.t + ':' + p.cat).join();
+  assert.equal(f(plan345(hs, s => ({ T0: 180, regs: s.tsunami.regs, evs: s.evs }))), f(plan345(hs)));
+});
+test('再生の長さ：解除が300分より後なら解除の5分後まで、早ければ300分。津波情報を出さない・注意報が無いときも300分（Version 377）', () => {
+  const mk = (o, cfg, plan) => {
+    const sim = Object.assign({ evs: [], endT: 18000, t: 0 }, o),
+      m = load(['TSU_TAIL', 'tsuEndUpd'], { sim, cfg: Object.assign({ tsu: true }, cfg), SIM_MAX: 18000, swe: { off: false }, tsuWill: e => !!e.will, tsuPlanMk: (t, F) => (F && !F.regs.some(r => r.cat > 1) ? [] : plan || []) });
+    m.tsuEndUpd();
+    return sim.endT;
+  };
+  const T = { gen: 1, regs: [{ name: '岩手県', cat: 3 }] },
+    done = { tsuDone: true, will: 1, tobs: {} },
+    yet = { will: 1, tobs: {}, tsT: 180, tsDb: T, tsunami: null };
+  assert.equal(mk({ evs: [done], tsunami: T }, {}, [{ t: 40000 }, { t: 60000 }]), 60300);
+  assert.equal(mk({ evs: [done], tsunami: T }, {}, [{ t: 9000 }]), 18000);
+  assert.equal(mk({ evs: [done], tsunami: T }, { tsu: false }, [{ t: 60000 }]), 18000);
+  /* 発表の前でも、波の計算が済んでいれば見込みで決まる。計算を待つ間は変えない */
+  assert.equal(mk({ evs: [yet] }, {}, [{ t: 60000 }]), 60300);
+  assert.equal(mk({ evs: [yet], swe: { arr: null } }, {}, [{ t: 60000 }]), 18000);
+  assert.equal(mk({ evs: [{ will: 0 }] }, {}, [{ t: 60000 }]), 18000);
+  assert.equal(mk({ evs: [Object.assign({}, yet, { tsDb: { regs: [{ name: '岩手県', cat: 1 }] } })] }, {}, [{ t: 60000 }]), 18000);
+  /* すべて解除した後は、その5分後のまま */
+  assert.equal(mk({ evs: [done], tsunami: { gen: 1, regs: [{ name: '岩手県', cat: 1 }] }, tsuRel: 50000 }), 50300);
+  /* 実際の発表の再生：2011年は 13日17:58（184332秒）の5分後 */
+  assert.equal(mk({ evs: [{ t0: 0, tsRec: { steps: [[192], [184332]] } }] }), 184632);
+});
+test('時刻の移動の刻み：揺れの間0.25秒、その後5秒。300分より先は次の発表まで（Version 377）', () => {
+  const sim = {
+      shakeEnd: 600,
+      evs: [{ tsuDone: true, tobs: {} }],
+      tsunami: { gen: 1, regs: [{ cat: 3 }] },
+      tsuPlan: [{ t: 40000 }],
+      tsuObsQ: [],
+      tobsCo: { t: 18100 },
+      tobsOff: null
+    },
+    { simNext } = load(['simNext'], { sim, cfg: { tsu: true }, SIM_MAX: 18000, TOBS_DELAY: 120, TOBS_GAP: 300, tsuWill: () => true });
+  sim.tobsNx = { ts: sim.tsunami, C: Infinity, O: Infinity };
+  assert.deepEqual([simNext(10), simNext(601), simNext(605), simNext(18100)], [10.25, 605, 610, 18105]);
+  assert.equal(simNext(19000), 40000);
+  /* 観測の情報が変わる時刻（2分後に出す。前の発表から5分以上） */
+  sim.tobsNx.C = 25003;
+  assert.equal(simNext(19000), 25125);
+  sim.tobsCo.t = 25000;
+  assert.equal(simNext(25100), 25300);
+  /* 見込みがまだ無い・観測の内容を作り直すときは5秒ずつ */
+  sim.tsuPlan = null;
+  assert.equal(simNext(19000), 19005);
+  sim.tsuPlan = [{ t: 40000 }];
+  sim.tobsNx.ts = null;
+  assert.equal(simNext(19000), 19005);
+  /* 解除の後は最後まで */
+  sim.tsunami.regs[0].cat = 1;
+  assert.ok(simNext(41000) > 1e8);
+});
+test('時刻の文字：300分より長いときは 時:分:秒、日付が変わった後は日も出す（Version 377）', () => {
+  const sim = { endT: 18000, startClock: new Date(2011, 2, 11, 14, 46, 18).getTime() },
+    m = load(['fmtT', 'fmtAll', 'dayStr', 'clockStr', 'hmMemo', 'hmStr'], { sim, SIM_MAX: 18000, Date, Map });
+  assert.deepEqual([m.fmtT(75), m.fmtT(18000), m.fmtAll(18000)], ['1:15', '300:00', '300:00']);
+  assert.deepEqual([m.clockStr(0), m.hmStr(3600)], ['14時46分18秒', '15時46分']);
+  assert.deepEqual([m.clockStr(86400 * 2 + 11520), m.hmStr(86400 * 2 + 11520)], ['13日17時58分18秒', '13日17時58分']);
+  sim.endT = 184632;
+  assert.deepEqual([m.fmtT(75), m.fmtT(184632), m.fmtAll(184632)], ['0:01:15', '51:17:12', '52時間']);
+});
+test('海面の形を詰める・戻す：元と同じ値に戻り、静かな海はとても小さい（Version 377）', () => {
+  const { sweEnc, sweDec } = load(['sweEnc', 'sweDec']),
+    T = Int8Array.from({ length: 256 }, (_, i) => i - 128),
+    g = load(['rng']).rng(5);
+  for (const n of [1, 63, 64, 65, 1000, 20001])
+    for (const a of [0, 0.4, 3, 40, 127]) {
+      const q = Int8Array.from({ length: n }, (_, i) => Math.round(a * Math.sin(i / 9) * (g() < 0.01 ? -1 : 1) * (i % 700 < 500 ? 1 : 0))),
+        z = sweEnc(q);
+      assert.ok(sweDec(z, n, T).every((v, i) => v === q[i]), n + '個、大きさ ' + a);
+      if (n > 20000) assert.ok(z.length < (a ? 0.95 * n : 200), '大きさ ' + z.length);
+    }
+  /* 端から端へ飛ぶ値 */
+  const q = Int8Array.from({ length: 200 }, (_, i) => (i & 1 ? 127 : -127));
+  assert.ok(sweDec(sweEnc(q), 200, T).every((v, i) => v === q[i]));
 });
 test('津波の到達の状態：来襲・到達中と推測・確認を、観測と予想の時刻で分ける', () => {
   const sim = { tsuSeen: new Map([['岩手県', 180], ['石川県能登', 180]]), t: 200, tobsCo: null },
@@ -2479,22 +2634,23 @@ test('津波の観測：「次に変わりうる時刻」より前は、観測�
   }
   assert.ok(skip > 500, '変わらない間が見つかった数 ' + skip);
 });
-test('緊急地震速報の予測の先読み：毎秒の処理と同じ時刻・同じ値を、1回ずつ置く', () => {
+test('緊急地震速報の予測の先読み：再生中の処理（0.5秒ごと）と同じ時刻・同じ値を、1回ずつ置く', () => {
   const runMemo = new Map(),
     n = [],
-    { eewAheadG } = load(['eewAheadG'], { runMemo, jobLate: () => false, ewLOf: () => ({ t: 0, out: { length: 1e9 } }), estimate: (e, t) => ({ M: t }), predictAreas: (est, t, e) => (n.push(t), [est.M, t, e.k]) });
+    { eewAheadG, ewNext } = load(['eewAheadG', 'EW_PUB', 'ewT0', 'EW_FT', 'ewN', 'ewNext'], { cfg: { delay: 3 }, runMemo, jobLate: () => false, ewLOf: () => ({ t: 0, out: { length: 1e9 } }), estimate: (e, t) => ({ M: t }), predictAreas: (est, t, e) => (n.push(t), [est.M, t, e.k]) });
   const e = { k: 1, firstDet: 12.345678, tauConv: 30, finT: 44.4, nextTick: 12.345678 + 3.21, eewDone: false };
-  runMemo.set('p1|' + (e.nextTick + 1), 'x');
+  runMemo.set('p1|' + (e.nextTick + 0.5), 'x');
   for (const _ of eewAheadG(e)) assert.fail('区切りは時間切れのときだけ');
   let t = e.nextTick;
   const want = [];
   while (t <= e.firstDet + 45.4) {
     want.push(t);
-    t = t + 1;
+    t = ewNext(e, t);
   }
   assert.deepEqual([...runMemo.keys()].sort(), want.map(x => 'p1|' + x).sort());
   assert.equal(runMemo.get('p1|' + want[1]), 'x');
   assert.equal(n.length, want.length - 1);
+  assert.ok(n.length > 80);
   assert.deepEqual([...runMemo.get('p1|' + want[2])], [want[2], want[2], 1]);
 });
 
@@ -3000,7 +3156,7 @@ test('500mの地盤：地盤の値だけを替えた震度の差は、直接計�
 
 /* ---------- 緊急地震速報：観測点の揺れからの推定（Version 373・374） ---------- */
 /* 20km間隔の仮の観測網（陸 type 1、東側の海 type 2）と、点の震源で、震源とMの推定（ewObs → ewLoc → ewMag）を動かす */
-const EW_NAMES = ['clamp01', 'faultLen', 'VF_D', 'vFar', 'vP', 'vS', 'kmDist', 'hash2', 'vnoise', 'rng', 'EW', 'ewG', 'ewHash', 'ewObs', 'ewMj', 'ewAmp', 'ewAt', 'ewVal', 'ewMP', 'ewMA', 'ewMU', 'ewMed', 'EW_PUB', 'ewT0', 'ewTp', 'ewWav', 'ewSrc', 'ewNew', 'ewInit', 'ewLoc', 'ewMag', 'ewStM', 'ewVel', 'ewNearM', 'EW_EX', 'EW_DK', 'ewLOf', 'ewStep', 'ewEstG', 'ewEst'];
+const EW_NAMES = ['clamp01', 'faultLen', 'VF_D', 'vFar', 'vP', 'vS', 'kmDist', 'hash2', 'vnoise', 'rng', 'EW', 'ewG', 'ewHash', 'ewObs', 'ewMj', 'ewAmp', 'ewAt', 'ewVal', 'ewMP', 'ewMA', 'ewMU', 'ewMed', 'EW_PUB', 'ewT0', 'ewTp', 'ewWav', 'ewSrc', 'ewNew', 'ewInit', 'ewLoc', 'ewMag', 'ewStM', 'ewVel', 'ewNearM', 'EW_EX', 'EW_DK', 'ewLOf', 'ewStep', 'ewEstG', 'ewEst', 'ewG2', 'ewEx', 'EW_LG', 'ewLg', 'EW_WD', 'EW_WA', 'EW_FT', 'ewN', 'ewX', 'ewNext'];
 function ewNet(opt) {
   const o = Object.assign({ err: 15, delay: 3, seed: 5 }, opt),
     ST = [];
@@ -3075,7 +3231,7 @@ test('速報の震源とM：同じ地震・同じ種なら同じ値。先まで�
     first = JSON.stringify(a.T.ewEst(ea, t + 4));
   b.T.ewEst(eb, t + 40);
   assert.equal(JSON.stringify(b.T.ewEst(eb, t + 4)), first);
-  assert.equal(b.runMemo.get('w0').out.length, 43, '検知の1秒後から毎秒、1回ずつ');
+  assert.equal(b.runMemo.get('w0').out.length, 85, '処理を始めてから0.5秒ごとに、1回ずつ');
   /* 24点より後に届いた観測点を「まだ揺れていない」と数えると、震源が深い所へ飛ぶ */
   assert.ok(b.T.ewEst(eb, t + 40)[2] < 40);
 });
@@ -3114,6 +3270,72 @@ test('速報：処理は、検知から3.7秒後（3秒＋発表までの0.7秒�
     assert.ok(ewT0(0) > 0.7 - 1e-9 && ewT0(0) <= 1.7 + 1e-9);
   }
 });
+test('速報：処理の間隔は、始めてから64秒までは0.5秒、その後は1秒。何回目かと時刻が1対1に合う（Version 375）', () => {
+  for (const delay of [1, 2.5, 3, 8]) {
+    const T = load(['EW_PUB', 'ewT0', 'EW_FT', 'ewN', 'ewX', 'ewNext'], { cfg: { delay } }),
+      e = { firstDet: 1234.56789 },
+      t0 = T.ewT0(e.firstDet);
+    let t = t0;
+    for (let k = 0; k < 400; k++) {
+      assert.equal(T.ewN(t - t0), k);
+      near(T.ewX(k), t - t0, 1e-9);
+      const n = T.ewNext(e, t);
+      near(n - t, k < 2 * T.EW_FT ? 0.5 : 1, 1e-9);
+      t = n;
+    }
+  }
+});
+test('速報の震源：点がそろった後も少しずつ動き続け、離れない。64秒の後は動かない（Version 375）', () => {
+  let mv = 0;
+  for (const seed of [1, 2, 3]) {
+    const N = ewNet({ seed }),
+      e = N.mk({ lon: 138.1, lat: 36.2, depth: 10, M: 6.5 }),
+      t0 = N.T.ewT0(e.firstDet),
+      at = x => N.T.ewEst(e, t0 + x);
+    const K = new Set();
+    for (let x = 10; x <= 60; x += 0.5) {
+      const r = at(x);
+      K.add(r.slice(0, 3).join());
+      assert.ok(N.err(e, r) < 20, `${x}秒後の震央の差 ${N.err(e, r).toFixed(1)}km（種${seed}）`);
+    }
+    /* 震源は1秒ごと。間の回は M だけ */
+    assert.deepEqual(at(20.5).slice(0, 3), at(20).slice(0, 3));
+    mv += K.size;
+    assert.deepEqual(at(64).slice(0, 3), at(100).slice(0, 3));
+  }
+  assert.ok(mv / 3 > 25, `10〜60秒に置き直した震源の数 ${mv / 3}`);
+});
+test('速報の震源：検知が32点より少なく、新しい検知も無いときは、数回で止まる（離島などで大きく動かない。Version 375）', () => {
+  for (const seed of [1, 2, 3])
+    for (const n of [1, 3, 6, 20]) {
+      const N = ewNet({ seed }),
+        e = N.mk({ lon: 138.1, lat: 36.2, depth: 10, M: 5 });
+      e.pk = e.pk.slice(0, n);
+      const t = Math.max(N.T.ewT0(e.firstDet), e.pk[n - 1].a) + 8,
+        a = N.T.ewEst(e, t);
+      for (let x = 1; x < 60; x += 4) assert.deepEqual(N.T.ewEst(e, t + x).slice(0, 3), a.slice(0, 3), `${n}点 種${seed}`);
+    }
+});
+test('速報の計算の表：指数・常用対数・波形の距離と方向の合い具合は、式と1万分の1以内で同じ。正規分布の乱数は平均0・標準偏差1（Version 375）', () => {
+  const T = ewNet().T;
+  for (let x = 0; x < 20; x += 0.0137) near(T.ewEx(x), Math.exp(-x), 1e-4);
+  for (let r = 1; r < 2500; r += 0.37) near(T.ewLg(r), log10(r), 1e-4);
+  for (let i = 1; i < 1024; i++) {
+    near(T.EW_WD[i], Math.exp(-(log10(i / 64) ** 2) / 0.18), 1e-9);
+    near(T.EW_WA[i], Math.exp(-0.5 * (Math.acos(i / 512 - 1) / (Math.PI / 9)) ** 2), 1e-4);
+  }
+  assert.equal(T.EW_WA[1024], 1);
+  const g = T.ewG2(T.rng(7));
+  let s = 0,
+    q = 0;
+  for (let i = 0; i < 20000; i++) {
+    const v = g();
+    s += v;
+    q += v * v;
+  }
+  near(s / 20000, 0, 0.03);
+  near(Math.sqrt(q / 20000), 1, 0.03);
+});
 test('速報の波形の読み取り（ewWav）：距離は平均で10^0.4倍に読み、ばらつきは10^0.3倍。方向は震源の方を向く', () => {
   let sx = 0,
     sxx = 0,
@@ -3144,11 +3366,11 @@ test('速報の波形の読み取り（ewWav）：距離は平均で10^0.4倍に
 });
 test('速報の予測震度（eewI）：気象庁の式（Mw＝M−0.171、司・翠川1999、2.68＋1.72×logPGV、距離は3km以上）', () => {
   const { eewIc, eewI } = load(['eewIc', 'eewI']);
-  for (const [M, D, R, arv] of [[5.5, 10, 30, 1], [7, 30, 80, 1.6], [6.2, 10, 10, 2], [8, 20, 150, 0.8]]) {
+  for (const [M, D, R, g] of [[5.5, 10, 30, 0], [7, 30, 80, 0.2], [6.2, 10, 10, 0.3], [8, 20, 150, -0.1]]) {
     const w = M - 0.171,
       X = Math.max(3, R - 10 ** (0.5 * w - 1.85) / 2),
-      v = 0.58 * w + 0.0038 * D - 1.29 - log10(X + 0.0028 * 10 ** (0.5 * w)) - 0.002 * X + 0.117 + log10(arv);
-    near(eewI(eewIc(M, D), R, arv), 2.68 + 1.72 * v, 1e-9, `M${M}`);
+      v = 0.58 * w + 0.0038 * D - 1.29 - log10(X + 0.0028 * 10 ** (0.5 * w)) - 0.002 * X + g;
+    near(eewI(eewIc(M, D), R, g), 2.68 + 1.72 * v, 1e-9, `M${M}`);
   }
 });
 test('続報を出す条件（eewChg）：震央・深さ・M・最大震度・地域の震度の変わり方（内陸と海域で違う）', () => {
@@ -3254,4 +3476,258 @@ test('続けて起きた地震（ewSame）：時刻と振幅が、先の地震�
   assert.equal(f(1, 10, 0), true, '遠い点は、時刻のずれの重みが小さい');
   assert.equal(f(0, 10, 0), false, '近い点は、10秒ずれたら別の地震');
   assert.equal(f(1, 0, 1.5), false, 'Mが1.5違えば別の地震');
+});
+/* 予測震度の点・PLUM法を、本物の観測点・地域のデータで動かす（Version 376） */
+let ep376 = null;
+function eewArea376() {
+  if (ep376) return ep376;
+  const vm = require('node:vm'),
+    B = vm.runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'data', 'map.js'), 'utf8') + ';B', { window: {} }),
+    AREAS = B.areas.map(a => ({ name: a[1], cities: [] })),
+    ST = B.stations.map(s => ({ code: s[0], lon: s[2], lat: s[3], type: s[4], arv: s[5] })),
+    G = { AREAS, ST, CITIES: [], D2R: Math.PI / 180, atob, cfg: { deep: true, lpw: false, plum: true }, jobLate: () => false, faultLen: () => 0, plumT: null, epT: null, stNear: () => ST.keys() };
+  const near2 = new Map();
+  ST.forEach((s, i) => {
+    if (s.type && s.type < 6) return;
+    const k = Math.floor(s.lon * 2) + ',' + Math.floor(s.lat * 2);
+    if (!near2.has(k)) near2.set(k, []);
+    near2.get(k).push(i);
+  });
+  G.stNear = (lon, lat) => {
+    const r = [];
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) r.push(...(near2.get(Math.floor(lon * 2) + x + ',' + (Math.floor(lat * 2) + y)) || []));
+    return r;
+  };
+  const T = load(['kmDist', 'cls', 'EP_N', 'EP_P', 'EP_O', 'eewPts', 'eewIc', 'eewI', 'predictSrc', 'plumSt', 'plumStG'], G);
+  return (ep376 = { B, AREAS, ST, T });
+}
+test('速報の予測の点（eewPts）：気象庁の震度観測点 4368か所。すべての地域にあり、増幅度と地域の差が範囲に入る（Version 376）', () => {
+  const { AREAS, B, T } = eewArea376(),
+    P = T.eewPts();
+  assert.equal(P.g.length, 4368);
+  assert.equal(P.jma.reduce((a, b) => a + b, 0), 671, '気象庁の点');
+  assert.equal(P.at.length, AREAS.length + 1);
+  assert.equal(P.at[AREAS.length], 4368);
+  assert.equal(P.of.length, AREAS.length);
+  AREAS.forEach((a, i) => {
+    assert.ok(P.at[i + 1] > P.at[i], a.name);
+    assert.ok(P.of[i] > -0.6 && P.of[i] < 1, a.name + P.of[i]);
+    const m = [B.areas[i][2], B.areas[i][3]];
+    for (let k = P.at[i]; k < P.at[i + 1]; k++) assert.ok(Math.hypot((P.lon[k] - m[0]) * 91, (P.lat[k] - m[1]) * 111) < 230, `${a.name} ${P.lon[k]} ${P.lat[k]}`);
+  });
+  for (const g of P.g) assert.ok(g > -0.6 && g < 0.9, String(g));
+});
+test('速報の予測震度：発表された震源とMを入れると、発表された地域の震度の階級と7割以上合い、大きすぎる・小さすぎるの片寄りが無い（2021年千葉県北西部、2022年日向灘。Version 376）', () => {
+  const { AREAS, T } = eewArea376(),
+    /* 気象庁の発表の記録（最後の報）：震源・M と、階級ごとの地域の番号 */
+    REC = [
+      [35.6, 140.1, 60, 6.5, { 6: [70], 5: [60, 61, 66, 67, 69, 71, 72, 73, 81], 4: [57, 62, 63, 64, 65, 68, 74, 76, 77, 82, 84, 93, 94, 96, 101, 102] }],
+      [32.7, 132.1, 40, 6.8, { 6: [160, 166, 167, 168, 169], 5: [139, 140, 143, 161, 165], 4: [127, 130, 131, 132, 133, 136, 137, 138, 141, 142, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 162, 163, 164, 170, 171, 172, 173] }]
+    ];
+  let n = 0,
+    ok = 0,
+    up = 0,
+    dn = 0;
+  REC.forEach(([lat, lon, depth, M, C]) => {
+    const pr = T.predictSrc({ lat, lon, depth, M }, { era: {} });
+    AREAS.forEach((a, i) => {
+      const r = +(Object.keys(C).find(c => C[c].includes(i)) || 3),
+        c = Math.max(3, T.cls(pr[i].v));
+      assert.ok(pr[i].l <= pr[i].v + 1e-9, '点とみなした震度は、断層の長さを考えた震度以下');
+      if (r < 4 && c < 4) return;
+      n++;
+      ok += r === c;
+      up += c > r;
+      dn += c < r;
+    });
+  });
+  assert.ok(ok / n > 0.75, `${ok}/${n}`);
+  assert.ok(Math.abs(up - dn) / n < 0.2, `大 ${up} 小 ${dn} / ${n}`);
+});
+test('PLUM法の表（plumSt）：気象庁の観測点は、自分のいる地域に自分の震度以上を予測し、30kmより遠い地域には予測しない（Version 376）', () => {
+  const { AREAS, ST, T } = eewArea376(),
+    P = T.eewPts(),
+    M = new Map(T.plumSt());
+  let n = 0,
+    own = 0;
+  ST.forEach((s, i) => {
+    if (s.type !== 6 && s.type !== 7) return;
+    n++;
+    const L = M.get(i);
+    if (!L) return;
+    const D = new Map();
+    for (let j = 0; j < L.length; j += 2) {
+      D.set(L[j], L[j + 1]);
+      assert.ok(Math.abs(L[j + 1]) < 2.6, `${s.code} ${L[j + 1]}`);
+    }
+    AREAS.forEach((a, k) => {
+      let near = 1e9;
+      for (let p = P.at[k]; p < P.at[k + 1]; p++) near = Math.min(near, T.kmDist(P.lon[p], P.lat[p], s.lon, s.lat));
+      if (near > 30.001) assert.ok(!D.has(k), s.code + a.name);
+      else assert.ok(D.has(k), s.code + a.name);
+      if (near < 1 && D.get(k) >= -1e-9) own++;
+    });
+  });
+  assert.equal(n, 681);
+  assert.ok(own / n > 0.95, `自分のいる地域に、自分の震度以上 ${own}/${n}`);
+});
+
+/* ---------- テロップの小地図（実際の放送に合わせた範囲と、府県予報区ごとの色） ---------- */
+let inset376 = null;
+function insetT() {
+  if (inset376) return inset376;
+  const c = require('node:vm').createContext({ window: {} });
+  require('node:vm').runInContext(
+    require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'data', 'map.js'), 'utf8').replace(/^\s*const (B|PREF)\b/gm, 'var $1'),
+    c
+  );
+  class Path2D {
+    constructor() {
+      this.r = [];
+    }
+    moveTo(x, y) {
+      this.r.push([[x, y]]);
+    }
+    lineTo(x, y) {
+      this.r[this.r.length - 1].push([x, y]);
+    }
+    closePath() {}
+  }
+  const T = load(['INSET_M', 'INSET_HK', 'INSET_LAKE', 'insetReg', 'insetShp', 'insetHk', 'insetView', 'regionOf'], {
+    PREF: c.PREF,
+    D2R: Math.PI / 180,
+    coastIns: new Map(),
+    insetShpC: null,
+    Path2D,
+    prefShort: {}
+  });
+  const AREAS = c.B.areas.map(a => ({ code: a[0], name: a[1], lon: a[2], lat: a[3], pref: a[4] }));
+  AREAS.forEach(a => (a.reg = T.regionOf(a)[0]));
+  return (inset376 = { T, AREAS, M: T.insetShp().M, lake: T.insetShp().lake });
+}
+/* 点が形の中にあるか（輪ごとに数える） */
+const inRings = (rs, x, y) =>
+  rs.some(g => {
+    let k = false;
+    for (let i = 0, j = g.length - 1; i < g.length; j = i++)
+      if (g[i][1] > y !== g[j][1] > y && x < ((g[j][0] - g[i][0]) * (y - g[i][1])) / (g[j][1] - g[i][1]) + g[i][0]) k = !k;
+    return k;
+  });
+test('テロップの小地図の範囲：実際の放送を測った10例と、中心は0.25度・広さは4%以内で合う', () => {
+  const { T } = insetT(),
+    P = (...a) => a.map(n => 'p' + n),
+    HK = ['h-c', 'h-s', 'h-n', 'h-e'];
+  /* [名前, 幅, 高さ, 府県予報区, 震央, 測った中心, 測った横の度数] */
+  for (const [n, w, h, regs, ep, c, W] of [
+    ['2026-07-28 熊本', 107, 130, P(40, 41, 42, 43, 44, 45, 46), [130.7, 32.6], [130.35, 32.12], 5.05],
+    ['2026-05-02 奈良', 97, 117, P(29, 24, 26, 27, 28, 30), [135.6, 34.1], [135.59, 34.59], 3.61],
+    ['2024-02-26 愛媛', 145, 176, P(38), [132.5, 33.6], [132.86, 33.61], 3.58],
+    ['2023-06-11 苫小牧沖', 119, 146, [...HK, 'p2'], [141.8, 42.6], [144.13, 42.88], 11.02],
+    ['2023-05-11 千葉', 146, 176, P(12, 13), [140.2, 35.2], [139.91, 35.51], 3.61],
+    ['2022-08-11 道北', 129, 151, ['h-n'], [142.1, 44.9], [142.07, 44.0], 3.68],
+    ['2022-03-23 石川', 111, 134, P(17), [137.3, 37.5], [136.83, 36.78], 3.53],
+    ['2020-01-03 茨城', 104, 127, P(8, 12, 11), [141.1, 35.8], [139.85, 35.94], 3.57],
+    ['2013-08-08 奈良（誤報）', 130, 154, [...P(8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44), 't-i'], [135.7, 34.4], [135.44, 35.35], 12.97],
+    ['2011-03-11 宮城', 77, 95, P(4, 3, 7, 5, 6), [142.7, 38.2], [140.88, 38.64], 4.18]
+  ]) {
+    const v = T.insetView(w, h, regs, { lon: ep[0], lat: ep[1] }, w * 0.172);
+    near(v.cx, c[0], 0.25, n + ' 中心の経度');
+    near(-v.cy, c[1], 0.25, n + ' 中心の緯度');
+    near(w / v.sc / W, 1, 0.04, n + ' 広さ');
+  }
+});
+test('テロップの小地図の形：府県予報区56すべてにあり、どの地域の代表点も自分の府県予報区の中（北海道は4つに分かれる）', () => {
+  const { AREAS, M } = insetT(),
+    regs = new Set(AREAS.map(a => a.reg));
+  assert.equal(M.size, 56);
+  assert.deepEqual([...M.keys()].sort(), [...regs].sort());
+  let far = 0;
+  for (const a of AREAS) {
+    const o = M.get(a.reg);
+    assert.ok(o.r[0] < o.r[1] && o.r[2] < o.r[3], a.reg + ' の箱');
+    if (inRings(o.p.r, a.lon, -a.lat)) continue;
+    /* 代表点は、島と島の間や、簡略化した形の少し外にあることがある */
+    far++;
+    let d = 1e9;
+    for (const g of o.p.r) for (const c of g) d = Math.min(d, Math.hypot(c[0] - a.lon, c[1] + a.lat));
+    assert.ok(d < 0.25, `${a.name} が ${a.reg} の形から ${d.toFixed(2)}度`);
+    for (const [k, q] of M) if (k !== a.reg) assert.ok(!inRings(q.p.r, a.lon, -a.lat), `${a.name} が ${k} の中`);
+  }
+  assert.ok(far <= 20, '外れた地域 ' + far);
+});
+test('テロップの小地図の範囲：対象の府県予報区と×が必ず枠の中。地域が増えたら、せまくはならない', () => {
+  const { AREAS, M, T } = insetT(),
+    keys = [...M.keys()];
+  let s = 7;
+  const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const chk = (w, h, regs, ep, name) => {
+    const n = Math.max(8, w * 0.172),
+      v = T.insetView(w, h, regs, { lon: ep[0], lat: ep[1] }, n),
+      x = X => (X - v.cx) * v.sc + w / 2,
+      y = Y => (Y - v.cy) * v.sc + h / 2;
+    assert.ok(w / v.sc >= 3.58 - 1e-9 && h / v.sc >= 4.34 - 1e-9, name + ' 最小の範囲');
+    for (const r of regs) {
+      const b = M.get(r).r;
+      assert.ok(x(b[0]) >= 0 && x(b[1]) <= w && y(b[2]) >= 0 && y(b[3]) <= h, `${name} ${r}`);
+    }
+    const e = n * 0.45 - 1e-6;
+    assert.ok(x(ep[0]) >= e && x(ep[0]) <= w - e && y(-ep[1]) >= e && y(-ep[1]) <= h - e, name + ' ×');
+    return v.sc;
+  };
+  /* 横テロップ（縦長の枠）と縦テロップ（横長・正方形の枠） */
+  for (const [w, h] of [[90, 109.5], [155, 189], [48.7, 32.8], [62, 65]]) {
+    for (const a of AREAS) chk(w, h, [a.reg], [a.lon + 0.4, a.lat - 0.3], a.name);
+    for (let i = 0; i < 200; i++) {
+      const a = AREAS[Math.floor(rnd() * AREAS.length)],
+        ep = [a.lon + 4 * rnd() - 2, a.lat + 4 * rnd() - 2],
+        regs = [a.reg];
+      let sc = chk(w, h, regs, ep, 'n1');
+      for (let k = 0; k < 6; k++) {
+        const r = keys[Math.floor(rnd() * keys.length)];
+        if (regs.includes(r)) continue;
+        regs.push(r);
+        const q = chk(w, h, regs, ep, 'n' + regs.length);
+        /* ×を枠に入れるための縮小の分（1%未満）だけは、逆になることがある */
+        assert.ok(q <= sc * 1.15, `${regs} ${q} ${sc}`);
+        sc = q;
+      }
+    }
+    chk(w, h, keys, [143, 38.3], '全国');
+  }
+});
+
+test('海の格子の準備が済む前に時刻を動かしても、移動が終わる（移動の間は、待つ側がその準備を進める）', () => {
+  for (const RUN of [{}, null]) {
+    const jobQ = [],
+      G = { jobQ, RUN, JOB_DL: 1, seaReady: false };
+    const sea = {
+      key: 'sea',
+      fin: false,
+      g: null,
+      mk: function* () {
+        for (let i = 0; i < 5; i++) yield;
+        G.ctx.seaReady = true;
+      }
+    };
+    jobQ.push(sea);
+    G.seaJobGet = () => sea;
+    G.seaEnsure = () => assert.equal(sea.fin, true, '準備が済んでから先へ進む');
+    const { seaEnsureG } = load(['jobStep', 'seaEnsureG'], G);
+    G.ctx = seaEnsureG.constructor.constructor('return this')();
+    const g = seaEnsureG();
+    let n = 0,
+      r = g.next();
+    while (!r.done && n++ < 50) {
+      /* ふだんは、毎コマの jobTick がほかのジョブも進める。移動の間は進めない */
+      if (!RUN && sea.g === null) sea.g = sea.mk();
+      if (!RUN && !sea.fin && sea.g.next().done) {
+        sea.fin = true;
+        jobQ.length = 0;
+      }
+      r = g.next();
+    }
+    assert.equal(r.done, true, RUN ? '移動の間も終わる' : 'ふだんも終わる');
+    assert.equal(sea.fin, true);
+    assert.equal(jobQ.length, 0);
+  }
 });

@@ -615,7 +615,7 @@ header.top h1 {
   width: 26.8%;
   height: 100%;
   display: block;
-  background: #2b3768;
+  background: #4f588f;
 }
 .telop .tbody {
   grid-column: 2;
@@ -627,7 +627,7 @@ header.top h1 {
   overflow: hidden;
 }
 .telop .thead {
-  background: linear-gradient(180deg, #e67a94 0%, #ec5579 22%, #d6466a 55%, #b83b58 100%);
+  background: linear-gradient(180deg, #f76a86 0%, #f2637b 25%, #b64d61 100%);
   color: #fff;
   font-weight: 700;
   font-size: calc(4.7cqw * var(--tk, 1));
@@ -933,7 +933,7 @@ header.top h1 {
   min-height: 0;
 }
 .vtel .vfoot {
-  background: #2b3768;
+  background: #4f588f;
   border-top: 0.3cqw solid #fff;
   display: grid;
   place-items: center;
@@ -2362,11 +2362,11 @@ details.grp .grpb h2 { margin-top: 4px; }
 .spdmenu {
   position: fixed;
   z-index: 60;
-  /* 7つを1行に並べる（スマホでも折り返さない） */
+  /* 9つを5つずつ2行に並べる（「×1024」がはみ出さない幅） */
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
-  width: min(420px, calc(100vw - 16px));
+  width: min(330px, calc(100vw - 16px));
   box-sizing: border-box;
   padding: 7px;
   background: var(--panel);
@@ -2380,10 +2380,13 @@ details.grp .grpb h2 { margin-top: 4px; }
 .spdmenu button {
   min-width: 0;
   min-height: 42px;
-  padding: 6px 2px;
+  padding: 6px 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   background: var(--panel2);
+}
+.spdmenu button[data-v] {
+  font-size: min(0.9rem, 4.2vw);
 }
 .spdmenu button[aria-checked="true"] {
   background: var(--warn);
@@ -2853,8 +2856,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
 <h3>同梱しているデータ</h3><ul>
 <li>表層地盤の増幅率：防災科学技術研究所 J-SHIS 地震ハザードステーションの250mメッシュのデータを加工して作成（元データそのものではありません）。日本全体は約2km、拡大したときは500mのマスの平均。元の文献：若松・松岡（2020、日本地震工学会誌 No.40）、Senna ほか（2013、J. Disaster Res. 8(5)）、Senna ほか（2019、7th ICEGE）、藤本・翠川（2006、日本地震工学会論文集 6(1)）</li>
 <li>地震の観測点の位置：気象庁「地震月報（カタログ編）」の観測点一覧と震度観測点一覧、防災科学技術研究所の観測点一覧（Hi-net・KiK-net・K-NET・S-net・DONET・N-net）</li>
+<li>緊急地震速報の予測震度を計算する点：気象庁「震度観測点」の一覧（4368か所）。点ごとの揺れやすさは、気象庁「地震月報（カタログ編）」の震度データ（2004〜2024年）から岩切（2010）・Iwakiri ほか（2011、Earth, Planets and Space）のやり方で計算。記録が足りない1271か所は J-SHIS の増幅率を加工。地域ごとの差は、緊急地震速報の発表の記録から推定</li>
 <li>地震の起きやすさ（緊急地震速報の震源の推定）：気象庁「地震月報（カタログ編）」の震源（1997年10月〜2012年12月）を、0.5度・深さ50kmごとに数えて加工</li>
 <li>震央地名の境界：0Quake/JMA_Region（CC0、出典：気象庁）を加工</li>
+<li>緊急地震速報の小地図：北海道の中の区分は気象庁「予報区等GISデータ」、湖の形は J-SHIS の微地形区分を加工</li>
 <li>津波観測点：気象庁防災情報XMLのコード表、ingen084/jma-code-dictionary（MIT License）、0Quake/Zero-Quake</li>
 <li>日本の周りの陸（地図と津波の計算）：Natural Earth（パブリックドメイン）を加工</li>
 <li>海の深さ（津波の到達時刻と波の広がり）：NOAA ETOPO1（パブリックドメイン）を加工（AWS Terrain Tiles の標高タイルから作成。日本から離れた海は10分格子の版から作成）</li>
@@ -10433,9 +10438,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     };
   /* 震度の番号（CLS）→ 計測震度の代表の値 */
   const EEW_REC_V = [0, 1, 2, 3, 4, 4.7, 5.2, 5.7, 6.2, 6.7];
-  /* 2011年の本震：地震情報のMの変遷（気象庁技術報告133号 5章）。14:49 7.9 → 16:00 8.4 → 17:30 8.8（13日12:55の9.0は再生の範囲の外） */
+  /* 2011年の本震：地震情報のMの変遷（気象庁技術報告133号 5章）。14:49 7.9 → 16:00 8.4 → 17:30 8.8 → 13日12:55 9.0（津波情報を出さない設定では、再生は300分までなので出てこない） */
   const EEW_REC_MW = {
-    tohoku: [7.9, [[4422, 8.4, '（速報値を更新）'], [9822, 8.8, '（モーメントマグニチュード）　実際には2日後の3月13日に、さらにMw9.0へ更新されました。']]]
+    tohoku: [7.9, [[4422, 8.4, '（速報値を更新）'], [9822, 8.8, '（モーメントマグニチュード）　実際には2日後の3月13日に、さらにMw9.0へ更新されました。'], [166122, 9, '（モーメントマグニチュード）']]]
   };
   /* 緊急地震速報の設定が既定のときだけ記録を使う。設定を変えたら、その設定で計算した速報にする */
   const EEW_REC_CFG = ['net', 'delay', 'err', 'plum', 'warnTh', 'areaTh', 'warnT', 'deep', 'lpw'];
@@ -10510,19 +10515,32 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* ---- 過去の地震の津波警報・注意報：実際の発表（Version 345） ----
      発表の時刻・予報区・区分・予想される高さを、発表どおりに再生する（切り替え・引き下げも）。到達予想時刻と観測の値は計算のもの。
      時刻は発生からの秒（発表は分までしか公表されていないので、その分の30秒とした。2022年は「発生後2分50秒程度」）。
-     出典：2011年＝気象庁「平成23年3月 地震・火山月報（防災編）」表1-2、2024年＝同 令和6年1月 特集1 表1-4、
-     2003年＝内閣府「平成15年(2003年)十勝沖地震について」、2016年＝気象庁「平成28年4月16日の熊本県熊本地方の地震で発表した津波注意報について」、
+     解除まですべて入れる（Version 377。以前は300分まで）。
+     出典：2011年＝気象庁「平成23年3月 地震・火山月報（防災編）」表1-2 と「平成23年(2011年)東北地方太平洋沖地震で発表した津波警報・注意報について」、2024年＝同 令和6年1月 特集1 表1-4、
+     2003年＝内閣府「平成15年(2003年)十勝沖地震について」、解除の時刻（18:30）は気象庁「長時間継続する津波に関する情報提供のあり方」表1（一部だけの解除があったかは載っていない）、2016年＝気象庁「平成28年4月16日の熊本県熊本地方の地震で発表した津波注意報について」、
      2022年＝同「令和4年3月16日の福島県沖の地震で発表した津波注意報について」。
      区分：4＝大津波警報、3＝津波警報、2＝津波注意報、1＝津波予報（若干の海面変動）。
      old：2013年3月7日の見直しより前（区分の名前は「津波警報（大津波）」「津波警報（津波）」、高さは0.5・1・2・3・4・6・8・10m以上の8段階） */
   const TSU_REC_DB = {
     /* 高さ(m)の表。列は at の時刻、「.」＝前と同じ、「-」＝まだ発表なし */
-    tohoku: { old: 1, at: [192, 1692, 2652, 4932, 14472], tab: '北海道太平洋沿岸東部 .5 1 3 6 .|北海道太平洋沿岸中部 1 2 6 8 .|北海道太平洋沿岸西部 .5 1 4 6 .|北海道日本海沿岸南部 - .5 1 . .|オホーツク海沿岸 - - .5 . .|青森県日本海沿岸 .5 1 2 3 .|青森県太平洋沿岸 1 3 8 10 .|陸奥湾 - .5 1 . .|岩手県 3 6 10 . .|宮城県 6 10 . . .|秋田県 - - - .5 .|山形県 - - - .5 .|福島県 3 6 10 . .|茨城県 2 4 10 . .|千葉県九十九里・外房 2 3 10 . .|千葉県内房 .5 1 2 4 .|東京湾内湾 - .5 1 2 .|伊豆諸島 1 2 4 6 .|小笠原諸島 .5 1 2 4 .|相模湾・三浦半島 .5 . 2 3 .|新潟県上中下越 - - - .5 .|佐渡 - - - .5 .|富山県 - - - .5 .|石川県能登 - - - .5 .|静岡県 .5 . 2 3 .|愛知県外海 .5 . 1 2 .|伊勢・三河湾 - .5 1 . .|三重県南部 .5 . 2 . .|大阪府 - - .5 . .|兵庫県瀬戸内海沿岸 - - .5 . .|淡路島南部 - .5 1 . .|和歌山県 .5 . 2 3 .|岡山県 - - .5 . .|広島県 - - - .5 .|徳島県 .5 . 2 3 .|香川県 - - .5 . .|愛媛県宇和海沿岸 - .5 1 . .|愛媛県瀬戸内海沿岸 - - .5 . .|高知県 .5 . 2 . .|山口県瀬戸内海沿岸 - - - .5 .|福岡県瀬戸内海沿岸 - - - - .5|有明・八代海 - - .5 . .|長崎県西方 - - .5 . .|熊本県天草灘沿岸 - - .5 . .|大分県瀬戸内海沿岸 - .5 . 1 .|大分県豊後水道沿岸 - .5 1 . .|宮崎県 .5 . 1 2 .|鹿児島県東部 - .5 1 2 .|種子島・屋久島地方 .5 . 1 2 .|奄美群島・トカラ列島 .5 . 1 2 .|鹿児島県西部 - .5 . 1 .|沖縄本島地方 - .5 1 . .|大東島地方 - .5 1 . .|宮古島・八重山地方 - .5 1 . .' },
+    tohoku: { old: 1, at: [192, 1692, 2652, 4932, 14472, 24552, 29232, 45252], tab: '北海道太平洋沿岸東部 .5 1 3 6 .|北海道太平洋沿岸中部 1 2 6 8 .|北海道太平洋沿岸西部 .5 1 4 6 .|北海道日本海沿岸南部 - .5 1 . .|オホーツク海沿岸 - - .5 . .|青森県日本海沿岸 .5 1 2 3 .|青森県太平洋沿岸 1 3 8 10 .|陸奥湾 - .5 1 . .|岩手県 3 6 10 . .|宮城県 6 10 . . .|秋田県 - - - .5 .|山形県 - - - .5 .|福島県 3 6 10 . .|茨城県 2 4 10 . .|千葉県九十九里・外房 2 3 10 . .|千葉県内房 .5 1 2 4 .|東京湾内湾 - .5 1 2 .|伊豆諸島 1 2 4 6 .|小笠原諸島 .5 1 2 4 .|相模湾・三浦半島 .5 . 2 3 .|新潟県上中下越 - - - .5 .|佐渡 - - - .5 .|富山県 - - - .5 .|石川県能登 - - - .5 .|静岡県 .5 . 2 3 .|愛知県外海 .5 . 1 2 .|伊勢・三河湾 - .5 1 . .|三重県南部 .5 . 2 . .|大阪府 - - .5 . .|兵庫県瀬戸内海沿岸 - - .5 . .|淡路島南部 - .5 1 . .|和歌山県 .5 . 2 3 .|岡山県 - - .5 . .|広島県 - - - .5 .|徳島県 .5 . 2 3 .|香川県 - - .5 . .|愛媛県宇和海沿岸 - .5 1 . .|愛媛県瀬戸内海沿岸 - - .5 . .|高知県 .5 . 2 . . . 3|山口県瀬戸内海沿岸 - - - .5 .|福岡県瀬戸内海沿岸 - - - - .5|有明・八代海 - - .5 . . 1|長崎県西方 - - .5 . . 1|熊本県天草灘沿岸 - - .5 . . 1|大分県瀬戸内海沿岸 - .5 . 1 .|大分県豊後水道沿岸 - .5 1 . .|宮崎県 .5 . 1 2 .|鹿児島県東部 - .5 1 2 .|種子島・屋久島地方 .5 . 1 2 .|奄美群島・トカラ列島 .5 . 1 2 .|鹿児島県西部 - .5 . 1 .|沖縄本島地方 - .5 1 . .|大東島地方 - .5 1 . .|宮古島・八重山地方 - .5 1 . .|佐賀県北部 - - - - - .5|北海道日本海沿岸北部 - - - - - .5|壱岐・対馬 - - - - - .5|福岡県日本海沿岸 - - - - - .5|京都府 - - - - - - - .5|兵庫県北部 - - - - - - - .5|山口県日本海沿岸 - - - - - - - .5|島根県出雲・石見 - - - - - - - .5|石川県加賀 - - - - - - - .5|福井県 - - - - - - - .5|隠岐 - - - - - - - .5|鳥取県 - - - - - - - .5',
+      lab: { 3: ['2m程度', 2], 2: ['0.5m程度', 0.5] },
+      steps: [
+        [83052, { 3: '北海道太平洋沿岸中部 茨城県 北海道太平洋沿岸東部 北海道太平洋沿岸西部 和歌山県 高知県', 2: '千葉県九十九里・外房 伊豆諸島 青森県日本海沿岸 千葉県内房 小笠原諸島 相模湾・三浦半島 静岡県 愛知県外海 徳島県 北海道日本海沿岸南部 陸奥湾 東京湾内湾 伊勢・三河湾 淡路島南部 愛媛県宇和海沿岸 大分県瀬戸内海沿岸 大分県豊後水道沿岸 鹿児島県西部 沖縄本島地方 宮古島・八重山地方 長崎県西方 熊本県天草灘沿岸', 1: '大東島地方 岡山県 香川県 愛媛県瀬戸内海沿岸 有明・八代海 秋田県 山形県 新潟県上中下越 佐渡 富山県 石川県能登 広島県 山口県瀬戸内海沿岸 福岡県瀬戸内海沿岸 福岡県日本海沿岸 佐賀県北部 壱岐・対馬 石川県加賀 福井県 京都府 兵庫県北部 鳥取県 島根県出雲・石見 隠岐 山口県日本海沿岸' }],
+        [106452, { 3: '岩手県 宮城県 福島県 青森県太平洋沿岸', 2: '北海道太平洋沿岸中部 茨城県 北海道太平洋沿岸東部 北海道太平洋沿岸西部 三重県南部 和歌山県 高知県 宮崎県 種子島・屋久島地方 奄美群島・トカラ列島 鹿児島県東部', 1: '青森県日本海沿岸 相模湾・三浦半島 北海道日本海沿岸南部 陸奥湾 伊勢・三河湾 淡路島南部 大分県瀬戸内海沿岸 大分県豊後水道沿岸 沖縄本島地方 宮古島・八重山地方 オホーツク海沿岸 大阪府 兵庫県瀬戸内海沿岸 長崎県西方 熊本県天草灘沿岸 北海道日本海沿岸北部' }],
+        [146652, { 2: '岩手県 宮城県 福島県 青森県太平洋沿岸', 1: '千葉県内房 静岡県 愛知県外海 徳島県 種子島・屋久島地方 奄美群島・トカラ列島 東京湾内湾 愛媛県宇和海沿岸 鹿児島県東部 鹿児島県西部' }],
+        [184332, { 1: '岩手県 宮城県 福島県 北海道太平洋沿岸中部 青森県太平洋沿岸 茨城県 千葉県九十九里・外房 伊豆諸島 北海道太平洋沿岸東部 北海道太平洋沿岸西部 小笠原諸島 三重県南部 和歌山県 高知県 宮崎県' }]
+      ]
+    },
     noto: {
       steps: [
         [128, { 3: '新潟県上中下越 佐渡 富山県 石川県能登 石川県加賀', 2: '北海道日本海沿岸南部 青森県日本海沿岸 秋田県 山形県 福井県 京都府 兵庫県北部 鳥取県 島根県出雲・石見 隠岐 山口県日本海沿岸' }],
         [728, { 4: '石川県能登', 3: '山形県 福井県 兵庫県北部', 2: '北海道太平洋沿岸西部 北海道日本海沿岸北部 福岡県日本海沿岸 佐賀県北部 壱岐・対馬' }],
-        [15608, { 3: '石川県能登' }]
+        [15608, { 3: '石川県能登' }],
+        [32708, { 2: '山形県 新潟県上中下越 佐渡 富山県 石川県能登 石川県加賀 福井県 兵庫県北部' }],
+        [37208, { 1: '福岡県日本海沿岸 佐賀県北部' }],
+        [55208, { 1: '隠岐 山口県日本海沿岸' }],
+        [64208, { 1: '新潟県上中下越 佐渡 富山県 石川県能登 石川県加賀 北海道日本海沿岸南部 青森県日本海沿岸 秋田県 山形県 福井県 京都府 兵庫県北部 鳥取県 島根県出雲・石見 北海道太平洋沿岸西部 北海道日本海沿岸北部 壱岐・対馬' }]
       ]
     },
     /* 高さの数値は資料に無いので、当時の区分の説明（津波警報＝高い所で2m程度、津波注意報＝高い所で0.5m程度） */
@@ -10531,7 +10549,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       lab: { 3: ['2m程度', 2], 2: ['0.5m程度', 0.5] },
       steps: [
         [383, { 3: '北海道太平洋沿岸東部 北海道太平洋沿岸中部', 2: '北海道太平洋沿岸西部 青森県日本海沿岸 青森県太平洋沿岸 岩手県 宮城県 福島県' }],
-        [15023, { 2: '北海道太平洋沿岸東部 北海道太平洋沿岸中部' }]
+        [15023, { 2: '北海道太平洋沿岸東部 北海道太平洋沿岸中部' }],
+        [49223, { 1: '北海道太平洋沿岸東部 北海道太平洋沿岸中部 北海道太平洋沿岸西部 青森県日本海沿岸 青森県太平洋沿岸 岩手県 宮城県 福島県' }]
       ]
     },
     /* 実際には津波は観測されず、47分後に解除された */
@@ -10542,7 +10561,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       ]
     },
     fukushima: {
-      steps: [[170, { 2: '宮城県 福島県', 1: '北海道太平洋沿岸東部 北海道太平洋沿岸中部 北海道太平洋沿岸西部 青森県太平洋沿岸 岩手県 茨城県 千葉県九十九里・外房 千葉県内房 東京湾内湾 伊豆諸島 相模湾・三浦半島 静岡県' }]]
+      steps: [[170, { 2: '宮城県 福島県', 1: '北海道太平洋沿岸東部 北海道太平洋沿岸中部 北海道太平洋沿岸西部 青森県太平洋沿岸 岩手県 茨城県 千葉県九十九里・外房 千葉県内房 東京湾内湾 伊豆諸島 相模湾・三浦半島 静岡県' }], [19438, { 1: '宮城県 福島県' }]]
     }
   };
   const TSU_REC_KEY = new Map([
@@ -10562,7 +10581,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (!R) {
       const D = TSU_REC_DB[k],
         std = { 4: ['5m', 5], 3: ['3m', 3], 2: ['1m', 1], 1: ['若干の海面変動', 0.1] };
-      let steps;
+      let steps = [];
       if (D.tab)
         steps = D.at.map((t, i) => {
           const m = new Map();
@@ -10573,8 +10592,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           }
           return [t, m];
         });
-      else
-        steps = D.steps.map(([t, g]) => {
+      steps = steps.concat(
+        (D.steps || []).map(([t, g]) => {
           const m = new Map();
           for (const c in g)
             for (const nm of g[c].split(' ')) {
@@ -10582,7 +10601,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
               m.set(nm, { cat: +c, H, lab });
             }
           return [t, m];
-        });
+        })
+      );
       /* 変わらない発表（2011年の18:47の福岡県瀬戸内海沿岸だけの追加など）も残す */
       tsuRecMemo.set(k, (R = { k, old: !!D.old, steps: steps.filter(([, m]) => m.size) }));
     }
@@ -11090,7 +11110,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      画面の上にお知らせを出す。更新のたびに APP_VERSION（ここ）と version.json の数値を同じ値に上げる。
      公開版（github.io）は常に最新なので確認しない。取得できない（オフライン・CSP）ときは何も出さない。 */
   /* 2026-11-29：埋め込み（Claude のアーティファクトなど、iframe の中）でも確認しない。「git pull」は手元に取り込んだ人向けの案内のため */
-  const APP_VERSION = 374;
+  const APP_VERSION = 378;
   const VERSION_URL = 'https://raw.githubusercontent.com/ryiot443311/earthquake_and_tsunami-simulator/main/version.json';
   let updEmb = false;
   try {
@@ -11635,8 +11655,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   ])
     $(id).onclick = () => setLayer(key, !layers[key]);
   /* 速度：1回押しで ×1→×2→×4→×8→×1（×16以上のときは ×1 に戻る）。長押し（または右クリック・↓キー）で一覧を出して選ぶ。
-     ×16〜×64は津波の観測（最長300分）を早送りで見るため一覧からだけ選べる */
-  const SPEEDS = [1, 2, 4, 8, 16, 32, 64];
+     ×16以上は津波の観測を早送りで見るため一覧からだけ選べる。×256・×1024（Version 377）は、解除まで1日を超える津波のため（揺れている間は×64で進む） */
+  const SPEEDS = [1, 2, 4, 8, 16, 32, 64, 256, 1024];
   function setSpeed(v) {
     speed = v;
     $('spd').textContent = '速度 ×' + speed;
@@ -12038,9 +12058,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return { gen: regs.length > 0, regs };
   }
   /* 遠地地震：推定震源から日本の陸地（最も近い市区町村）まで800km以上の地震は、震度速報ではなく「遠地地震に関する情報」を出す。
-     シミュレーション全体の長さは、すべての地震で一律300分 */
+     シミュレーション全体の長さは300分（SIM_MAX）。津波警報・注意報の解除がそれより後になる地震は、解除まで延ばす（tsuEndUpd。長くても約 SIM_CAP 秒＝5日。Version 377） */
   const FAR_KM = 800,
-    SIM_MAX = 18000;
+    SIM_MAX = 18000,
+    SIM_CAP = 432000;
   function nearCity(lon, lat) {
     let d = 1e9,
       c = null;
@@ -12109,7 +12130,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const j = seaJobGet();
       if (j.fin) break;
       j.pri = -2;
-      yield;
+      /* 「地震発生」の準備・時刻の移動の間（RUN）は、ほかのジョブが進まない。待つだけだと移動が終わらないので、ここで進める（Version 378） */
+      if (RUN) yield* jobStep(j);
+      else yield;
     }
     seaEnsure();
   }
@@ -13202,7 +13225,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       Rn = Math.max(R + eta, 1e-9),
       at = Math.abs(q) < 1e-9 ? 0 : Math.atan((xi * eta) / (q * R)),
       X = Math.sqrt(xi * xi + q * q),
-      I4 = cd < 1e-6 ? 0 : (m / cd) * (Math.log(Math.max(R + dt, 1e-9)) - sd * Math.log(Rn));
+      I4 = cd < 1e-6 ? (-m * q) / Math.max(R + dt, 1e-9) : (m / cd) * (Math.log(Math.max(R + dt, 1e-9)) - sd * Math.log(Rn));
     let I5 = 0;
     if (cd < 1e-6) I5 = (-m * xi * sd) / Math.max(R + dt, 1e-9);
     else if (Math.abs(xi) > 1e-9) I5 = ((m * 2) / cd) * Math.atan((eta * (X + q * cd) + X * (R + X) * sd) / (xi * (R + X) * cd));
@@ -13222,11 +13245,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       at = Math.abs(q) < 1e-9 ? 0 : Math.atan((xi * eta) / (q * R)),
       X = Math.sqrt(xi * xi + q * q),
       ln = Math.log(Rn),
-      c = Math.max(cd, 1e-6),
-      I4 = (m / c) * (Math.log(Rd) - sd * ln),
-      I5 = Math.abs(xi) > 1e-9 ? ((m * 2) / c) * Math.atan((eta * (X + q * cd) + X * (R + X) * sd) / (xi * (R + X) * c)) : 0,
-      I3 = (m * yt) / (c * Rd) - m * ln + (sd / c) * I4,
-      I1 = (-m * xi) / (c * Rd) - (sd / c) * I5,
+      /* 垂直の断層（傾き90度）は、cd で割る式が使えないので、Okada（1985）の別の式で（Version 377。
+         それまでは 0 で割るのに近い計算になり、傾きをちょうど90度にすると津波が何十mにもなっていた） */
+      up = cd < 1e-6,
+      I4 = up ? (-m * q) / Rd : (m / cd) * (Math.log(Rd) - sd * ln),
+      I5 = up ? (-m * xi * sd) / Rd : Math.abs(xi) > 1e-9 ? ((m * 2) / cd) * Math.atan((eta * (X + q * cd) + X * (R + X) * sd) / (xi * (R + X) * cd)) : 0,
+      I3 = up ? (m / 2) * (eta / Rd + (yt * q) / (Rd * Rd) - ln) : (m * yt) / (cd * Rd) - m * ln + (sd / cd) * I4,
+      I1 = up ? ((-m / 2) * xi * q) / (Rd * Rd) : (-m * xi) / (cd * Rd) - (sd / cd) * I5,
       I2 = -m * ln - I3;
     o[k] = (xi * q) / (R * Rn) + at + I1 * sd;
     o[k + 1] = (yt * q) / (R * Rn) + (q * cd) / Rn + I2 * sd;
@@ -13957,7 +13982,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const SWE_K = 2, // 海の格子（SG）1つを何等分するか
     SWE_DT = 90, // 海面の形を残す間隔（秒）
     SWE_LV = 0.02, // 8ビットにまとめるときの細かさ（m）
-    SWE_MX = 40; // 同、最大（m）
+    SWE_MX = 40, // 同、最大（m）
+    SWE_L2 = 0.06, // 300分より先の形の細かさ（m）。0の近くで約3mm刻み
+    SWE_LO = 0.1, // 同じく、外側の格子（0.25度）の形。約5mm刻みで、始めから180秒ごと
+    SWE_T2 = 25200; // 300分より先のこの秒数（地震の時刻から12時間）からは、形を残す間隔を2倍（180秒）にする
   /* ---- ここから sweWkMain までは Worker の中で動く（外の名前を使わない） ---- */
   function sweGrid(o) {
     const { W, H, d0, lat0, dep0, face, sea0, K, LV, wasm, dtMul, box } = o,
@@ -14872,6 +14900,121 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     }
   }
+  /* ---- 300分より先（Version 377） ----
+     津波警報・注意報が解除されるまで続きを計算する。海面の形は、西どなりとの差を64個ごとのライス符号（小さい値ほど短い符号）で詰める。
+     弱まった波は値が小さいので、1つの形が95KB → 5〜38KB になる（元に戻しても値は同じ）。
+     まとまりの先頭の3ビット：7＝全部同じ値、0〜6＝下の桁の数 k（上の桁は、その数だけの0と、1で表す） */
+  function sweEnc(q) {
+    const n = q.length,
+      z = new Uint16Array(64);
+    let out = new Uint8Array((n >> 1) + 64),
+      bp = 0,
+      p = 0;
+    for (let i = 0; i < n; i += 64) {
+      const m = Math.min(64, n - i);
+      let any = 0,
+        bk = 7,
+        bc = 0;
+      for (let j = 0; j < m; j++) {
+        const d = q[i + j] - p;
+        p = q[i + j];
+        any |= z[j] = d < 0 ? -2 * d - 1 : 2 * d;
+      }
+      if (any) {
+        bc = 1e9;
+        for (let k = 0; k < 7; k++) {
+          let c = m * (k + 1);
+          for (let j = 0; j < m; j++) c += z[j] >> k;
+          if (c < bc) (bc = c), (bk = k);
+        }
+      }
+      if (((bp + bc) >> 3) + 8 > out.length) {
+        const o = new Uint8Array(2 * out.length + (bc >> 3));
+        o.set(out);
+        out = o;
+      }
+      const put = v => {
+        const b = bp & 7,
+          x = v << b;
+        out[bp >> 3] |= x;
+        out[(bp >> 3) + 1] |= x >> 8;
+      };
+      put(bk);
+      bp += 3;
+      if (any)
+        for (let j = 0; j < m; j++) {
+          bp += z[j] >> bk;
+          put(1 | ((z[j] & ((1 << bk) - 1)) << 1));
+          bp += bk + 1;
+        }
+    }
+    return out.slice(0, (bp >> 3) + 3);
+  }
+  /* 戻す。n：値の数、T：値＋128 → 出す値の表 */
+  function sweDec(a, n, T) {
+    const q = new Int8Array(n);
+    let bp = 0,
+      p = 0;
+    for (let i = 0; i < n; i += 64) {
+      const e = Math.min(n, i + 64),
+        k = ((a[bp >> 3] | (a[(bp >> 3) + 1] << 8)) >> (bp & 7)) & 7;
+      bp += 3;
+      if (k === 7) {
+        if (p) q.fill(T[p + 128], i, e);
+        continue;
+      }
+      for (let j = i; j < e; j++) {
+        let h = -bp;
+        while (!((a[bp >> 3] >> (bp & 7)) & 1)) bp++;
+        h += bp++;
+        const x = (h << k) | (((a[bp >> 3] | (a[(bp >> 3) + 1] << 8)) >> (bp & 7)) & ((1 << k) - 1));
+        bp += k;
+        p += x & 1 ? -((x + 1) >> 1) : x >> 1;
+        q[j] = T[p + 128];
+      }
+    }
+    return q;
+  }
+  /* 細かい格子の箱 q の、いちばん短い波（格子2つ分）だけを少しずつならす。粗い格子との継ぎ目で生まれるとても短い波が、15時間を過ぎると少しずつ大きくなって
+     計算が壊れるため。海面 e だけでなく流れ u・v も一緒にならす（海面だけだと、かえって大きくなる）。水の量は変わらない。
+     90秒ごとに s＝0.06：格子2つ分の波は約5分で消え、格子10個分（約12km）より長い波はほとんど変わらない。50時間まで計算して確かめた */
+  function sweSmooth(q, s) {
+    const b = q.b,
+      { w, h, face } = b;
+    if (!b.sm) {
+      const mk = wt => {
+          const L = [],
+            F = [];
+          for (let r = 2; r < h - 2; r++)
+            for (let c = 4; c < w - 4; c++)
+              for (const o of [1, w]) {
+                const n = r * w + c,
+                  f = (o === 1 ? c > 4 : r > 2) && wt(n, n - o, o);
+                if (f) L.push(n, n - o), F.push(f[0], f[1]);
+              }
+          return [Int32Array.from(L), Float32Array.from(F), new Float32Array(L.length / 2)];
+        },
+        ar = n => (4 / 7) / ((face[n] >> 6) + 1),
+        uv = a => mk((n, m) => a[n] && a[m] && [1, 1]);
+      b.sm = [
+        mk((n, m, o) => {
+          const p = face[n] && face[m] ? (o === 1 ? face[m] >> 3 : face[m]) & 7 : 0;
+          return p && [p * ar(n), p * ar(m)];
+        }),
+        uv(b.C[0]),
+        uv(b.C[1])
+      ];
+    }
+    [q.e, q.u, q.v].forEach((e, t) => {
+      const [L, F, Z] = b.sm[t],
+        n = Z.length;
+      for (let i = 0, k = 0; i < n; i++, k += 2) Z[i] = s * (e[L[k]] - e[L[k + 1]]);
+      for (let i = 0, k = 0; i < n; i++, k += 2) {
+        e[L[k]] -= Z[i] * F[k];
+        e[L[k + 1]] += Z[i] * F[k + 1];
+      }
+    });
+  }
   /* ---- 海底地すべり（Version 367） ----
      すべる土砂 h（SLD_DB の1つ）を、長さ b・幅 w・厚さ T（m）のかたまりとして、海底の上を az の向きへ動かす。かたまりが動いた分だけ
      海底が上下し（元の所は下がり、行き先は上がる）、その動きを海面に足す（海面は海底と一緒に動く。長波の近似）。
@@ -14951,10 +15094,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     let g = null,
       dep = null,
       qz = null,
+      qz2 = null,
+      more = null,
       cur = 0;
     /* 依頼 d：{ id, tMax, DT, MX, evs: [{ t0, U, F, q, re }] }。q は震源と破壊の速さ、re は破壊が終わるまでの秒数。
        地震が2つ以上あるときは、破壊の途中とその前後だけ、地震ごとの海面も返す（sep。描くときに、破壊が届いた所から順に出すため）。F（公表されている断層の値）があれば U の代わりに使う */
     const run = d => {
+      more = null;
       const id = (cur = d.id),
         { pi, pb, i0 } = g.pt,
         np = pi.length,
@@ -15101,16 +15247,96 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (done) E.forEach((v, y) => go(v, y, nT));
         postMessage({ id, kS, j0, q: out, sep, done, bs: bd ? bs : null }, out.concat(...sep.map(x => x[1].filter(Boolean)), bs.filter(Boolean)).map(q => q.buffer));
         if (done) {
-          postMessage({ id, arr: E.map(v => {
+          const arr = E.map(v => {
             if (!v.nk) return null;
             const a = sweArr(v.X, np, v.nk, v.b, i0, g.pt.i1, dep);
             a.B = v.b;
             a.V = v.V;
+            v.X = null;
             return a;
-          }) });
+          });
+          postMessage({ id, arr });
+          if (E.some(v => v.S)) more = far(arr);
           return;
         }
         setTimeout(chunk, 0);
+      };
+      /* 300分より先（Version 377）。頼まれた時刻 to（秒）まで続ける。返すもの：詰めた海面の形 lq（90秒ごと。SWE_T2 より先は1つおきで、間は0）、
+         ここまで計算した時刻 t、観測点のそれまでの最高が上がった分 up（観測点・30秒の何番目か・高さの並び。y 番目の地震に付ける）、帯の値 bs。
+         地震が2つ以上あるときは、すべて始まっているので、波を1つに合わせてから進める */
+      const far = arr => {
+        let to = 0,
+          on = false,
+          v = null,
+          hi = null,
+          nf = 0;
+        const mix = () => {
+            const L = E.filter(x => x.S);
+            v = L.shift();
+            for (const x of L) {
+              const S = v.S,
+                add = (a, b) => {
+                  for (const f of ['e', 'u', 'v']) for (let n = 0; n < a[f].length; n++) a[f][n] += b[f][n];
+                };
+              add(S, x.S);
+              S.b.forEach((q, i) => {
+                if (!x.S.b[i].on) return;
+                add(q, x.S.b[i]);
+                q.on = true;
+              });
+              S.r0 = Math.min(S.r0, x.S.r0);
+              S.r1 = Math.max(S.r1, x.S.r1);
+              S.c0 = Math.min(S.c0, x.S.c0);
+              S.c1 = Math.max(S.c1, x.S.c1);
+              for (let i = 0; i < np; i++) v.b[i] += x.b[i];
+              x.S = null;
+            }
+            hi = Float32Array.from(arr[E.indexOf(v)].R, r => (r.v.length ? r.v[r.v.length - 1] : 0.005));
+            qz2 = qz2 || sweQ(d.L2, d.MX);
+          },
+          go = () => {
+            if (cur !== id) return;
+            if (!v) mix();
+            const t1 = Date.now(),
+              lq = [],
+              bs = [],
+              up = [],
+              { S, b } = v;
+            while (v.k * g.dt < to && Date.now() - t1 < 400) {
+              for (let i = 0; i < 3; i++) {
+                sweAdv(g, S, p30);
+                v.k += p30;
+                const nk = Math.round((v.k - v.k0) / p30);
+                for (let j = i0; j < np; j++) {
+                  if (pi[j] < 0) continue;
+                  const z = (pb[j] < 0 ? S.e[pi[j]] : S.b[pb[j]].e[pi[j]]) - b[j];
+                  if (z > hi[j - i0]) up.push(j - i0, nk, (hi[j - i0] = z));
+                }
+                if (bd) bs.push(sweBandGet(g, bd, [v]) || new Int16Array(3 * bd.n));
+              }
+              for (const q of S.b) if (q.on) sweSmooth(q, 0.06);
+              if ((++nf * d.DT > d.T2) && nf & 1) {
+                lq.push(0);
+                continue;
+              }
+              for (const x of S.b) if (x.on) sweBoxUp(x.b, x.e, S.e, x.b.nR, x.b.RC.length);
+              const q = new Int8Array(g.nS);
+              sum.fill(0);
+              sweMean(g, S.e, sum);
+              qz2.all(sumI, q);
+              lq.push(sweEnc(q));
+            }
+            on = v.k * g.dt < to;
+            postMessage({ id, lq, t: v.k * g.dt, y: E.indexOf(v), up, bs: bd ? bs : null }, lq.filter(Boolean).map(a => a.buffer).concat(bs.map(a => a.buffer)));
+            if (on) setTimeout(go, 0);
+          };
+        return t => {
+          to = Math.max(to, t);
+          if (!on && (v || E.find(x => x.S)).k * g.dt < to) {
+            on = true;
+            setTimeout(go, 0);
+          }
+        };
       };
       chunk();
     };
@@ -15123,6 +15349,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const { pi, pb } = (g.pt = d.init.pt);
         dep = Float32Array.from(pi, (n, i) => (n < 0 ? 0 : (pb[i] < 0 ? g : g.box[pb[i]]).dep[n]));
         postMessage({ ready: 1, dt: g.dt, wasm: !!g.step, dep });
+      } else if (d.more) {
+        if (more && d.more === cur) more(d.to);
       } else if (d.stop) cur = -1;
       else
         try {
@@ -15344,6 +15572,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function sweWkOut() {
     let g = null,
       qz = null,
+      qz2 = null,
       b = null,
       R = null;
     onmessage = m => {
@@ -15357,7 +15586,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           postMessage({ ready: 1, dt: g.dt, wasm: !!g.step });
           return;
         }
-        if (!R || R.id !== d.id) R = { id: d.id, i: 0, S: null, A: null };
+        if (!R || R.id !== d.id) R = { id: d.id, i: 0, S: null, A: null, nf: 0 };
         const q = [],
           sum = new Float32Array(g.nS),
           sumI = new Int32Array(sum.buffer);
@@ -15367,26 +15596,28 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             sweOutAdv(g, R.S, b, R.A || new Int16Array(B.length), B, d.dtI);
           }
           if (R.i % 3 === 0) {
-            if (!R.S) q.push(null);
+            const odd = d.late && ++R.nf & 1;
+            if (!R.S || odd) q.push(d.late ? 0 : null);
             else {
               const a = new Int8Array(g.nS);
               sum.fill(0);
               sweMean(g, R.S.e, sum);
-              q.push(qz.all(sumI, a) ? a : null);
+              const any = (d.late ? (qz2 = qz2 || sweQ(d.L2, d.MX)) : qz).all(sumI, a);
+              q.push(d.late ? sweEnc(a) : any ? a : null);
             }
           }
           R.A = B;
           R.i++;
         }
-        postMessage({ id: d.id, q, done: d.done }, q.filter(Boolean).map(a => a.buffer));
+        postMessage({ id: d.id, q, done: d.done, late: !!d.late }, q.filter(Boolean).map(a => a.buffer));
       } catch (err) {
         postMessage({ id: d.id, err: String((err && err.stack) || err) });
       }
     };
   }
   /* ---- Worker の外 ---- */
-  const SWE_FN = [okadaC, okadaH, sweHw, sweGrad, sweFlt, sweKaj, sweCut, sweRupT, sweGrid, sweMem, sweArrOf, sweState, sweStep, sweRun, sweBox, sweBoxSt, sweBoxUp, sweBoxAdd, sweAdv, sweBoxOn, sweQ, sweMean, sweArr, sweBandPrep, sweBandGet, sweSld];
-  const SWO_FN = [sweGrid, sweMem, sweArrOf, sweStep, sweRun, sweQ, sweMean, sweOutAdv, sweOutPrep, sweOutState];
+  const SWE_FN = [okadaC, okadaH, sweHw, sweGrad, sweFlt, sweKaj, sweCut, sweRupT, sweGrid, sweMem, sweArrOf, sweState, sweStep, sweRun, sweBox, sweBoxSt, sweBoxUp, sweBoxAdd, sweAdv, sweBoxOn, sweQ, sweMean, sweArr, sweBandPrep, sweBandGet, sweSld, sweEnc, sweSmooth];
+  const SWO_FN = [sweGrid, sweMem, sweArrOf, sweStep, sweRun, sweQ, sweMean, sweEnc, sweOutAdv, sweOutPrep, sweOutState];
   /* 外側の計算。sea：0.25度の海の格子、fill：海岸の陸の格子が値を借りる海の格子、ix：海の格子の番号 */
   const swo = { w: null, off: false, pre: null, sea: null, fill: null, ix: null, dtI: 0, seen: 0 };
   function swoFail() {
@@ -15479,8 +15710,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     swo.seen++;
     if (d.ready || !R || d.id !== R.id) return;
     if (d.err) return swoFail();
-    for (const q of d.q) R.qo.push(q);
-    R.doneO = d.done;
+    for (const q of d.q) (d.late ? R.lqo : R.qo).push(q);
+    if (!d.late) R.doneO = d.done;
     if (R.missO) {
       R.missO = false;
       wvT = wvTO = NaN;
@@ -15490,7 +15721,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   /* 時刻 t の外側の波があるか。0：使わない（wvSim で描く）、1：ある、2：計算中（届いたら描き直す） */
   function swoHas(R, t) {
     if (swo.off || !swo.w || !R) return 0;
-    if (Math.floor(t / SWE_DT) - R.kS + 1 < R.qo.length || (R.doneO && R.qo.length)) return 1;
+    const k = Math.floor(t / SWE_DT) - R.kS + 1;
+    if (k < R.qo.length || (R.doneO && R.qo.length && (t <= SIM_MAX || k < R.qo.length + R.lqo.length || R.tN <= SIM_MAX))) return 1;
     R.missO = true;
     return 2;
   }
@@ -15499,18 +15731,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     swoE = null,
     swoKey = '';
   function* swoFieldG(R, t) {
-    const key = R.id + '|' + t + '|' + R.qo.length,
+    const key = R.id + '|' + t + '|' + R.qo.length + '|' + R.lqo.length,
       N = WVO.w * WVO.h;
     if (!swoZ) (swoZ = new Float32Array(N)), (swoE = new Float32Array(N));
     if (key === swoKey) return true;
     swoKey = '';
-    const nQ = R.qo.length,
-      x = Math.max(0, Math.min(nQ - 1, t / SWE_DT - R.kS)),
-      k = Math.floor(x),
-      f = x - k,
+    if (!R.qo.length) return false;
+    const { f, K: Q } = sweFr(R, R.qo, R.lqo, t, swo.ix.length, 0, SWE_LO),
       wt = [0.5 * f * (-1 + f * (2 - f)), 1 + 0.5 * f * f * (-5 + 3 * f), 0.5 * f * (1 + f * (4 - 3 * f)), 0.5 * f * f * (f - 1)],
-      Q = [-1, 0, 1, 2].map(i => R.qo[Math.max(0, Math.min(nQ - 1, k + i))]);
-    if (!nQ || !Q.some(Boolean)) return false;
+      Z = Q.some(Boolean);
+    if (!Z) return false;
     swoZ.fill(0);
     const { ix } = swo;
     for (let j = 0; j < 4; j++) {
@@ -15631,6 +15861,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     /* 外側の計算は中の計算が無いと使えないので、一緒に止める */
     if (swo.w) swoFail();
+    tsuEndUpd();
     updateSiteTsu();
     wvT = wvTO = NaN;
     dirty = true;
@@ -15725,12 +15956,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     if (!sweInit()) return;
     const id = ++swe.id;
-    S.swe = swe.run = { id, key, q: [], qo: [], doneO: false, missO: false, sep: new Map(), kS: 0, arr: null, t: performance.now(), done: false };
+    S.swe = swe.run = { id, key, q: [], qo: [], doneO: false, missO: false, sep: new Map(), kS: 0, arr: null, t: performance.now(), done: false, lq: [], lqo: [], tN: SIM_MAX, to: SIM_MAX, wd: false };
     const R = swe.run;
     wkWatch(() => swe.run === R && !R.arr && !swe.off, () => swe.seen, 3, sweFail);
     /* 外側の Worker だけが止まったときは、外側を前からの描き方に戻す（海面が途中で消えたままにならないように） */
     if (swo.w) wkWatch(() => swe.run === R && !R.doneO && !swo.off, () => swe.seen + swo.seen, 3, swoFail);
-    swe.w.postMessage({ id, tMax: SIM_MAX, DT: SWE_DT, MX: SWE_MX, evs: L.map(e => ({ t0: e.t0, U: e.tsunami.raw.geo.S.U, F: e.tsunami.raw.geo.F || null, H: e.tsunami.raw.geo.H || null, q: { lon: e.q.lon, lat: e.q.lat, VR }, re: wvRuptEnd(e) })), band: !!swo.w });
+    swe.w.postMessage({ id, tMax: SIM_MAX, DT: SWE_DT, MX: SWE_MX, L2: SWE_L2, T2: SWE_T2, evs: L.map(e => ({ t0: e.t0, U: e.tsunami.raw.geo.S.U, F: e.tsunami.raw.geo.F || null, H: e.tsunami.raw.geo.H || null, q: { lon: e.q.lon, lat: e.q.lat, VR }, re: wvRuptEnd(e) })), band: !!swo.w });
   }
   function sweMsg(m) {
     const d = m.data,
@@ -15761,6 +15992,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
       return;
     }
+    if (d.lq) {
+      for (const q of d.lq) R.lq.push(q);
+      R.tN = d.t;
+      if (d.bs && swo.w) swo.w.postMessage({ id: R.id, bs: d.bs, late: 1, L2: SWE_LO, MX: SWE_MX, dtI: swo.dtI }, d.bs.map(a => a.buffer));
+      if (d.up.length) sweUp(R, d.y, d.up);
+      if (R.miss) {
+        R.miss = false;
+        wvT = wvTO = NaN;
+        dirty = true;
+      }
+      return;
+    }
     if (d.arr) {
       R.arr = d.arr;
       const S = sim;
@@ -15771,6 +16014,94 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (late) seekRedo();
       }
     }
+  }
+  /* 300分より先の波（Version 377）。いつまで計算してあるか：R.tN、頼んだ所：R.to。再生の時刻より少し先まで、要る分だけ頼む */
+  function sweMore(S) {
+    const R = S.swe;
+    if (!R || !R.arr || swe.off || !swe.w || swe.run !== R || !(S.endT > R.to) || S.t < S.shakeEnd) return;
+    const to = Math.min(S.endT + 6 * SWE_DT, S.t + Math.max(3600, speed * 40));
+    if (to < R.to + 1800 && !(to > R.to && to > S.endT)) return;
+    R.to = to;
+    swe.w.postMessage({ more: R.id, to });
+    if (R.wd) return;
+    R.wd = true;
+    wkWatch(() => (R.wd = swe.run === R && R.tN < R.to && !swe.off), () => swe.seen, 3, sweFail);
+  }
+  /* 地図に津波の波を出しているのに、時刻 t の形がまだ計算できていないとき、足りない秒数（足りていれば0以下） */
+  function sweGap(t) {
+    const R = sim.swe;
+    return R && R.tN < R.to && !swe.off && wvShow() ? t - R.tN + 2 * SWE_DT : 0;
+  }
+  /* 300分より後に、観測点のそれまでの最高が上がった分を足す（L：観測点・30秒の何番目か・高さの並び） */
+  function sweUp(R, y, L) {
+    const a = R.arr[y],
+      ch = new Set();
+    for (let i = 0; i < L.length; i += 3) {
+      const r = a.R[L[i]];
+      if (r.n == null) {
+        /* n：300分までの数。最大の高さ・引き下げの見込みは、いつ計算が済んだかで変わらないように、そこまでの値で決める */
+        r.n = r.k.length;
+        r.k = Array.from(r.k);
+        r.v = Array.from(r.v);
+      }
+      r.k.push(L[i + 1]);
+      r.v.push(L[i + 2]);
+      ch.add(L[i]);
+    }
+    if (!sim || sim.swe !== R) return;
+    const nS = tstnInit().co.length;
+    for (const e of sim.evs) {
+      if (!e.tobs || !e.tsunami || e.tsunami.raw.swe !== a) continue;
+      for (const j of ch) {
+        const w = j < nS ? e.tobs.co[j] : e.tobs.off[j - nS];
+        if (w) tobsMx(w, a.R[j]);
+      }
+    }
+    sim.tobsNx = null;
+  }
+  /* 時刻 t の前後4つの形 K と、間の割合 f。L：90秒ごとの形、Q：300分より先の詰めた形（同じ間隔。T2 秒より先は1つおき）、N：1つの形の値の数、LV：詰めたときの細かさ */
+  function sweFr(R, L, Q, t, N, T2, LV) {
+    const nL = L.length,
+      T1 = (R.kS + nL - 1) * SWE_DT;
+    if (t <= T1 || !Q.length) {
+      const x = Math.max(0, Math.min(nL - 1, t / SWE_DT - R.kS)),
+        k = Math.floor(x),
+        /* 使う形の番号。最初の形（地震の瞬間）より前は無いので、同じ形を使う */
+        n = [Math.max(0, k - 1), k, Math.min(nL - 1, k + 1), Math.min(nL - 1, k + 2)];
+      return { f: x - k, n, K: n.map(i => L[i]) };
+    }
+    const st = t - T1 < T2 ? 1 : 2,
+      x = Math.min(Q.length, (t - T1) / SWE_DT),
+      k = Math.floor(x / st) * st;
+    return {
+      f: (x - k) / st,
+      n: null,
+      K: [k - st, k, k + st, k + 2 * st].map(i => {
+        if (i <= 0) return L[nL - 1 + i];
+        i = Math.min(i, Q.length);
+        return sweOpen(Q[i - 1] || Q[i - 2], N, LV);
+      })
+    };
+  }
+  /* 詰めた形を戻す（最近の12個は覚えておく）。値は90秒ごとの形と同じ目盛り（SWE_TB）に直す */
+  const sweOpM = new Map(),
+    sweOpT = new Map();
+  function sweOpen(a, N, LV) {
+    if (!a) return null;
+    let q = sweOpM.get(a);
+    if (q) sweOpM.delete(a);
+    else {
+      let T = sweOpT.get(LV);
+      if (!T) {
+        const qz = sweQ(SWE_LV, SWE_MX),
+          k = Math.log(SWE_MX / LV + Math.sqrt((SWE_MX / LV) ** 2 + 1)) / 127;
+        sweOpT.set(LV, (T = Int8Array.from({ length: 256 }, (_, i) => qz(LV * Math.sinh((i - 128) * k)))));
+      }
+      q = sweDec(a, N, T);
+      if (sweOpM.size > 11) sweOpM.delete(sweOpM.keys().next().value);
+    }
+    sweOpM.set(a, q);
+    return q;
   }
   /* 解いた波から、海岸の高さ・観測点の値を求める。
      グリーンの法則：波は浅くなるほど、水深の1/4乗に反比例して高くなる。a：解いた波の高さ、d：その格子の水深(m)。
@@ -15856,6 +16187,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       sim.tsuPlan = null;
       sim.tsuPlanT0 = Math.max(sim.tsuPlanT0 || 0, sim.t || 0);
       sim.tobsNx = sim.tsuCand = null;
+      tsuEndUpd();
     }
     updateSiteTsu();
     dirty = true;
@@ -15874,8 +16206,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (!R || swe.off) return 0;
     const k = Math.floor(t / SWE_DT) - R.kS;
     if (k < 0) return 0;
-    if (k + 1 < R.q.length || (R.done && R.q.length)) return 1;
+    /* 300分より先は、続きの計算（sweMore）を待つ */
+    if (k + 1 < R.q.length || (R.done && R.q.length && (t <= SIM_MAX || S.endT <= SIM_MAX || t <= R.tN))) return 1;
     R.miss = true;
+    if (R.done) return 2;
     return performance.now() - R.t < 8000 ? 2 : 0;
   }
   /* 時刻 t の海面の高さを海の格子の表 out に（前後2つずつの形から3次の補間）。en：近くの振幅（色の境のぼかしに使う） */
@@ -15889,21 +16223,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       sweIx = Int32Array.from(a);
       sweEn = new Float32Array(N);
     }
-    const nQ = R.q.length,
-      x = Math.min(nQ - 1, t / SWE_DT - R.kS),
-      k = Math.floor(x),
-      f = x - k,
+    const { f, n: K4, K } = sweFr(R, R.q, R.lq, t, sweIx.length, SWE_T2, SWE_L2),
       w0 = 0.5 * f * (-1 + f * (2 - f)),
       w1 = 1 + 0.5 * f * f * (-5 + 3 * f),
       w2 = 0.5 * f * (1 + f * (4 - 3 * f)),
       w3 = 0.5 * f * f * (f - 1),
       TB = SWE_TB,
       en = sweEn,
-      /* 使う形の番号。最初の形（地震の瞬間）より前は無いので、同じ形を使う */
-      K4 = [Math.max(0, k - 1), k, Math.min(nQ - 1, k + 1), Math.min(nQ - 1, k + 2)],
       /* 破壊の途中の地震があるか・まもなく次の地震が起きるか（補間が2つ先の形まで使うので、その前から）。Version 327 */
       act = L.filter(e => t - e.t0 > -2 * SWE_DT && t - e.t0 < wvRuptEnd(e)),
-      sep = L.length > 1 && act.length && K4.every(q => R.sep.has(q)) ? K4.map(q => R.sep.get(q)) : null;
+      sep = L.length > 1 && act.length && K4 && K4.every(q => R.sep.has(q)) ? K4.map(q => R.sep.get(q)) : null;
     /* [4つの形, 地震（null は全部の合計）] を順に足す */
     const parts = [];
     if (sep)
@@ -15913,7 +16242,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           one = p.find(Boolean);
         if (one) parts.push([p.map((q, i) => q || p.slice(i).find(Boolean) || one), e]);
       });
-    else parts.push([K4.map(q => R.q[q]), L.length === 1 ? L[0] : null]);
+    else parts.push([K, L.length === 1 ? L[0] : null]);
     let first = true;
     for (const [[p0, p1, p2, p3], e] of parts) {
       const M = e && wvMask(e, t, SG); /* 作業用の表を使い回すので、使う直前に作る */
@@ -17167,7 +17496,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         if (e.lpWill) e.endT = Math.min(SIM_MAX, Math.max(e.endT, e.lpT + 20));
         if (e.skmWill) e.endT = Math.min(SIM_MAX, Math.max(e.endT, e.skmT + 20));
       }
-      /* 津波観測：注意報以上が出る地震は、観測点の波が収まるまで（発生から最長300分（SIM_MAX））シミュレーションを続ける */
+      /* 津波観測：注意報以上が出る地震は、観測点の波が収まるまで（発生から最長300分（SIM_MAX））シミュレーションを続ける。解除がそれより後なら tsuEndUpd が延ばす */
       e.tobs = !fake && e.tsunami && e.tsunami.gen ? tobsBuild(e) : null;
       if (e.tobs && e.tsunami.regs[0].cat >= 2 && e.tobs.end > 0)
         e.endT = Math.max(e.endT, Math.min(e.t0 + TOBS_MAX, e.tobs.end + TOBS_DELAY + 60));
@@ -17213,7 +17542,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
          認知から約30分後（±5分）。発表まではシミュレーションを続ける（endT0 には入れない。乱数は別の系列） */
       e.mwFinT = null;
       e.mwFinDone = false;
-      /* 発表の記録にMの変遷がある地震（2011年の本震）は、その時刻と値（最後の値の M9.0 は2日後の発表なので出てこない） */
+      /* 発表の記録にMの変遷がある地震（2011年の本震）は、その時刻と値 */
       if (e.rec && e.rec.mw) e.mwSteps = e.rec.mw[1].map(([dt, M, note]) => ({ t: e.t0 + dt, M, note }));
       else if (e.mwSteps.length) e.mwFinT = e.mwSteps[e.mwSteps.length - 1].t;
       else if (!fake && !e.farQ && cfg.mag === 'std' && e.feltQ) {
@@ -17251,7 +17580,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       e.nextTick = e.rec ? eewRecNext(e) : e.det.length ? ewT0(e.det[0]) : e.into != null ? e.t0 + 5 : 0;
       e.eewDone = !e.rec && !e.det.length && e.into == null;
       e.lv = fake || e.rec || e.farQ ? null : eewLv(e);
-      /* 津波の有無に関わらず、すべての地震で一律 SIM_MAX（300分）まで続ける */
+      /* 津波の有無に関わらず、すべての地震で SIM_MAX（300分）までは続ける */
       e.endT = SIM_MAX;
     }
     if (jobLate()) yield;
@@ -17359,21 +17688,22 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     setStatus('live', fake ? '誤報のテスト中' : '地震発生');
     if (jobLate()) yield;
     sweKick();
+    tsuEndUpd();
     updateSiteTsu();
     if (jobLate()) yield;
     if (!fake && !RM.keep) roomPlay('sync');
     if (!fake) for (const e of evs) if (!e.rec && e.det.length && (!e.farQ || e.farEew)) jobAdd(null, 2e9, () => eewAheadG(e)).owner = sim;
   }
-  /* 緊急地震速報の1秒ごとの予測（eewTick の predictAreas。巨大地震では約5分間）を、ほかの計算が無い空き時間に先に済ませて runMemo に置く。
-     先へ飛ばしたときの待ちと、再生中の毎秒の計算が減る。推定の震源・Mは時刻だけで決まるので、結果は同じ（Version 360） */
+  /* 緊急地震速報の処理ごとの予測（eewTick の predictAreas。巨大地震では約5分間）を、ほかの計算が無い空き時間に先に済ませて runMemo に置く。
+     先へ飛ばしたときの待ちと、再生中の計算が減る。推定の震源・Mは時刻だけで決まるので、結果は同じ（Version 360） */
   function* eewAheadG(e) {
     const t1 = e.firstDet + (e.finT || 0) + 1;
-    for (let t = e.nextTick; t <= t1 && !e.eewDone; t++) {
+    for (let t = e.nextTick; t <= t1 && !e.eewDone; t = ewNext(e, t)) {
       const k = 'p' + e.k + '|' + t;
       if (t < e.nextTick || runMemo.has(k)) continue;
       if (jobLate()) yield;
       const L = ewLOf(e),
-        n = Math.max(0, Math.round(t - L.t));
+        n = Math.max(0, ewN(t - L.t));
       while (L.out.length <= n) {
         ewStep(e, L);
         if (jobLate()) yield;
@@ -17456,15 +17786,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     e.tsDbGen = !!(db && db.gen);
     e.tsDb = db;
     if (e.tsDbGen && !(T && T.gen)) x0 = Math.max(x0, e.tsT0 + 25, e.tsT20 ? e.tsT20 + 20 : 0);
-    e.endT = SIM_MAX; /* すべての地震で一律300分 */
+    e.endT = SIM_MAX; /* すべての地震で300分以上 */
     e.endT0 = x0;
     /* 計算中に緊急地震速報の第1報が出ていたら、そこで延ばすはずだった分（eewTick）をここで */
     if (e.tsRepPend && tsuWill(e)) e.endT = Math.max(e.endT, e.tsT + 25, e.tsT2 ? e.tsT2 + 20 : 0);
     e.tsRepPend = false;
     if (sim) {
-      sim.endT = Math.min(SIM_MAX, Math.max(sim.endT, e.endT));
+      sim.endT = Math.max(sim.endT, Math.min(SIM_MAX, e.endT));
       sim.shakeEnd = Math.max(sim.shakeEnd, e.endT0);
       sweKick();
+      tsuEndUpd();
     }
     updateSiteTsu();
   }
@@ -17511,15 +17842,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
 
   /* EEW_TMAX：気象庁の処理は、最初の検知から600秒で終える（緊急地震速報の技術的参考資料） */
   const EEW_TMAX = 600;
-  /* ===== 緊急地震速報：観測点に届いた揺れから、震源とMを求める（Version 373、374） =====
+  /* ===== 緊急地震速報：観測点に届いた揺れから、震源とMを求める（Version 373〜375） =====
      その時刻までに観測点へ届いた情報だけから求める。誤差は、観測点の並び・P波の読み取りのずれ・波形の読み違い・振幅のばらつき・断層がまだ割れている途中であること・
      ほかの地震の揺れが重なることから出る。手順・式・数値は、気象庁の公開資料と、その元の論文による（公表が無く推定した所は「推定」と書く）：
      1 検知（ewObs）：観測点ごとの、P波を読み取った時刻と、処理に届く時刻。読み取りのずれと、地下の構造で走時表からずれる分を入れる（ずれの大きさは推定）。
        前の地震でまだ揺れている観測点では、次の地震のP波は、その揺れの2倍の振幅にならないと検知できない（eewMix）
      2 震源（ewInit・ewLoc）：IPF法（粒子フィルタ）。過去の地震の分布と観測点の並びから仮の震源を1000個置き、P波の時刻・まだ揺れていない観測点・観測点ごとのMのそろい方・
-       最初の1秒の波形から読んだ距離（B-Δ法）と方向（主成分分析。ewWav）に、いちばん合うものを選ぶ。毎秒、合うもののまわりに置き直す
+       最初の1秒の波形から読んだ距離（B-Δ法）と方向（主成分分析。ewWav）に、いちばん合うものを選ぶ。1秒ごとに、合うもののまわりに置き直して、選び直す
        （緊急地震速報の概要や処理手法に関する技術的参考資料 2024、溜渕ほか 2014、緊急地震速報評価・改善検討会 利活用検討作業部会 2023年2月の参考資料）
-     3 M（ewMag）：観測点の変位の最大振幅から。P波を検知して cfg.delay 秒（3秒）後から毎秒。S波が届く前（理論S−P時間の0.7倍まで）は P波の式、後は全相の式。
+     3 M（ewMag）：観測点の変位の最大振幅から。P波を検知して cfg.delay 秒（3秒）後から0.5秒ごと。S波が届く前（理論S−P時間の0.7倍まで）は P波の式、後は全相の式。
        50μm以上の点を、陸は5点まで、海底は5点まで使い（1点でも100μm以上で採用）、中央値。海底は3点以上そろってから、大きい方の2点を除く
        （明田川ほか 2010、清本ほか 2010、林元ほか 2016・2023、技術的参考資料）。変位が小さい地震は、5点以上の速度の振幅から
      4 近傍M（ewNearM）：推定した震源に近い3点の揺れから求めたMが、1.5以上小さければ、その震源とMを捨てる（技術部会 第7回 資料2）
@@ -17529,8 +17860,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const EW = {
     det: -0.3 /* P波を検知できる地震の揺れ（震度。推定：発表記録のあるM3〜5の地震で、速報が出るようになる値。Version 373 までは0.8で、M4前後の沖合の地震に速報が出ないことがあった） */,
     np: 1000 /* 仮の震源の数 */,
-    nt: 32 /* 震源を求めるのに使う検知の数（今の震源に近い方から。実際は近い200点ほど。遠い点は重みが小さい） */,
+    nt: 32 /* 1000個の仮の震源を比べるときに使う検知の数（今の震源に近い方から。計算を軽くするため）。いちばん合う震源を詰めるときは、実際と同じ最大約400点を使う（ewLoc） */,
     nu: 10 /* 同じく、まだ揺れていない観測点の数 */,
+    nk: 32 /* 検知がこれより少ない間は、新しい検知が無ければ震源を動かさない（ewLoc の few） */,
     rd: 0.25 /* P波の読み取りのずれ（秒、標準偏差。推定） */,
     gt: 0.012 /* 地下の構造による走時のずれ（走時に対する割合、標準偏差。推定） */,
     gs: [0.4, 1] /* 同じく、近い観測点ごとの地下の違いによるずれ（秒、標準偏差。陸・海底。推定：震央のずれの平均が、評価・改善検討会の資料の図4.12 と同じくらいになる値） */,
@@ -17543,6 +17875,21 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   };
   /* 正規分布の乱数（u は0〜1の乱数の関数） */
   const ewG = u => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(6.2832 * u());
+  /* 同じものを続けて何千個も使うとき：一度の計算で2個ずつ作る */
+  function ewG2(u) {
+    let h = null;
+    return () => {
+      if (h !== null) {
+        const v = h;
+        h = null;
+        return v;
+      }
+      const r = Math.sqrt(-2 * Math.log(1 - u())),
+        a = 6.2832 * u();
+      h = r * Math.sin(a);
+      return r * Math.cos(a);
+    };
+  }
   /* 観測点のコードから決まる0〜1の値 */
   function ewHash(s) {
     let x = 2166136261;
@@ -17707,26 +18054,46 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       }
     return v;
   }
-  /* 観測点のM。a＝振幅（10μm単位の常用対数）、R・D＝推定した震源からの距離・深さ */
-  const ewMP = (a, R, D) => (a + 1.2 * Math.log10(R) + 5e-4 * R - 5e-3 * Math.min(D, 100) + 0.46) / 0.72;
-  const ewMA = (a, R, D) => (a + Math.log10(R) + 1.9e-3 * R - 5e-3 * Math.min(D, 100) + 0.98) / 0.87;
-  const ewMU = (a, R, D) => (a + 0.83 * Math.log10(R) + 1.7e-3 * R - 2.6e-3 * Math.min(D, 100) + 1.68) / 0.9;
+  /* 観測点のM。a＝振幅（10μm単位の常用対数）、R・D＝推定した震源からの距離・深さ、l＝R の常用対数 */
+  const ewMP = (a, R, D, l = Math.log10(R)) => (a + 1.2 * l + 5e-4 * R - 5e-3 * Math.min(D, 100) + 0.46) / 0.72;
+  const ewMA = (a, R, D, l = Math.log10(R)) => (a + l + 1.9e-3 * R - 5e-3 * Math.min(D, 100) + 0.98) / 0.87;
+  const ewMU = (a, R, D, l = Math.log10(R)) => (a + 0.83 * l + 1.7e-3 * R - 2.6e-3 * Math.min(D, 100) + 1.68) / 0.9;
   function ewMed(a) {
     a.sort((x, y) => x - y);
     const n = a.length;
     return n & 1 ? a[n >> 1] : (a[n / 2 - 1] + a[n / 2]) / 2;
   }
-  /* P波の走時（秒）＝R/vP(R, z)。震源の推定で何万回も使うので、400km までは指数の部分を1kmごとの表から引く（差は100万分の1以下）。k＝7.9＋0.9×min(1, z/500) */
   /* exp(−x)（0〜16、それより先は0）と、0.00795/km の減り方（0〜1500km）の表。震源の推定で何十万回も使うので、間を直線でつなぐ（差は約3万分の1） */
   const EW_EX = Float64Array.from({ length: 1026 }, (_, i) => (i < 1024 ? Math.exp(-i / 64) : 0));
   const EW_DK = Float64Array.from({ length: 1502 }, (_, i) => Math.exp(-0.00795 * i));
+  function ewEx(x) {
+    if (x >= 16) return 0;
+    x *= 64;
+    const h = x | 0,
+      b = EW_EX[h];
+    return b + (EW_EX[h + 1] - b) * (x - h);
+  }
+  /* 同じく、常用対数（8〜2048、0.25ごと）と、波形から読んだ距離・方向の合い具合の表（差は1万分の1以下）。
+     EW_WD：読んだ距離に対する仮の距離の比（0〜16）から exp{−log10(比)²／0.18}。EW_WA：方向の差の余弦から exp{−(差)²／2(20度)²} */
+  const EW_LG = Float64Array.from({ length: 8194 }, (_, i) => Math.log10(Math.max(1, i) / 4));
+  const EW_WD = Float64Array.from({ length: 1026 }, (_, i) => (i ? Math.exp(-(Math.log10(i / 64) ** 2) / 0.18) : 0));
+  const EW_WA = Float64Array.from({ length: 1026 }, (_, i) => Math.exp(-4.1035 * Math.acos(Math.min(1, i / 512 - 1)) ** 2));
+  function ewLg(r) {
+    if (!(r >= 8 && r < 2048)) return Math.log10(r);
+    r *= 4;
+    const i = r | 0,
+      a = EW_LG[i];
+    return a + (EW_LG[i + 1] - a) * (r - i);
+  }
+  /* P波の走時（秒）＝R/vP(R, z)。震源の推定で何万回も使うので、指数の部分を1kmごとの表から引く（差は100万分の1以下）。k＝7.9＋0.9×min(1, z/500)、v＝400kmより遠い所の補正（vFar。分かっていれば渡す） */
   let ewXt = null;
-  function ewTp(R, z, k) {
-    if (R >= 400) return R / vP(R, z);
-    if (!ewXt) ewXt = Float64Array.from({ length: 402 }, (_, i) => 1.6 * Math.exp(-i / 350));
+  function ewTp(R, z, k, v) {
+    if (R >= 3000) return R / vP(R, z);
+    if (!ewXt) ewXt = Float64Array.from({ length: 3002 }, (_, i) => 1.6 * Math.exp(-i / 350));
     const i = R | 0,
-      a = ewXt[i];
-    return R / (k - a - (ewXt[i + 1] - a) * (R - i));
+      a = ewXt[i],
+      T = R / (k - a - (ewXt[i + 1] - a) * (R - i));
+    return R > 400 ? T / (v || vFar(VF_P, R, z)) : T;
   }
   /* 過去の地震の起きやすさ（0.01〜1）：気象庁の一元化震源（1997年10月〜2012年12月、約207万個）を、緯度・経度0.5度・深さ50km のますごとに数え、
      数の100分の1（100個以上は1、0個は0.01）にしたもの（溜渕ほか 2014 の式4と同じ）。B.seis は緯度20〜50度・経度118〜152度の、100までの数を対数の63段階で書いた文字列 */
@@ -17843,9 +18210,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (let i = 0; i < ST.length; i++) if (stSrc(i) && (e.era.sea || !ST[i].sea)) L.push(i);
     return L;
   }
-  /* 推定の状態。t＝処理を始める時刻、P＝仮の震源（経度・緯度・深さの並び）、best＝いちばん合う震源 [経度, 緯度, 深さ, 合い具合, 発震時]、out＝毎秒の結果 */
+  /* 推定の状態。t＝処理を始める時刻、P＝仮の震源（経度・緯度・深さの並び）、best＝いちばん合う震源 [経度, 緯度, 深さ, 合い具合, 発震時]、out＝処理の回ごとの結果 */
   function ewNew(e) {
-    return { t: ewT0(e.firstDet), used: 0, P: null, best: null, idle: 0, out: [], src: ewSrc(e), hold: null, u: rng(runSeed + e.k * 7919 + 27644437) };
+    return { t: ewT0(e.firstDet), used: 0, idle: 0, P: null, best: null, out: [], src: ewSrc(e), hold: null, u: rng(runSeed + e.k * 7919 + 27644437) };
   }
   /* 最初の仮の震源：過去の地震の起きやすさ × 最初に揺れた観測点の近さ（その観測点が、仮の震源から k 番目に近いとき exp{−(k−1)²/200}。溜渕ほか 2014 の式5・6）に従って置く。
      候補を距離の対数で一様に置き、重みを付けて選び直す */
@@ -17907,51 +18274,67 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
        まだ揺れていない点：届いているはずの時刻を1秒以上過ぎたら、過ぎた秒数をずれとする（w＝1）
        M：近い5点の中央値とのずれ。σ＝0.4、λ＝0.25
        波形から読んだ方向：σ＝20度、λ＝0.1。距離：log10(読んだ距離)−log10(仮の距離)−0.4、σ＝0.3、λ＝0.1（近い5点で、変位50μm以上、読んだ距離400km以内のとき）
-     発震時は、最初の点から決めた時刻と3秒以内で合う点の平均。次の回は、合い具合に応じて選び直し、水平0.1度・深さ20km の標準偏差でずらす（溜渕ほか 2014） */
+     発震時は、最初の点から決めた時刻と3秒以内で合う点の平均。次の回は、合い具合に応じて選び直し、水平0.1度・深さ20km の標準偏差でずらす（溜渕ほか 2014）
+     その回に置いた仮の震源の中で、いちばん合うものを採る。前の回の震源は（検知が少ないときを除いて）残さない（技術的参考資料・溜渕ほか 2014）ので、新しい検知や振幅が届くたびに、震源は少しずつ動く。
+     Version 374 までは、前の回の震源を残し、点がそろうと置き直しを休み、使う点も近い32点だけだったので、震源が早く止まっていた（検知から10秒より後に震源が動いた続報は、
+     M6.3以上の地震で、記録が1個あたり平均6.6回なのに対して2.0回）。新しい検知は1分ほど届き続けるので、使う点を実際の数にすると、その間、震源も動き続ける。
+     1000個だけだと、同じデータでも毎回約1.3km（標準偏差）ずれ、表示の0.1度の境目を毎秒行き来して報が増えすぎる（熊本県の M7.1 で、記録30報に対して約60報）ので、
+     いちばん合う所は約0.1kmまで詰める（どこまで細かく求めているかは公表が無い。推定） */
   function* ewLoc(e, L, t) {
-    const pk = e.pk,
-      k0 = L.used;
+    const pk = e.pk;
+    const k0 = L.used;
     let m = k0;
     while (m < pk.length && pk[m].a <= t) m++;
     if (!m) return;
-    /* 近い点がそろったら、新しい点が増えてもほとんど変わらないので、置き直しを減らす（計算を軽くするため。実際は毎秒続ける） */
-    if (m <= EW.nt ? m === k0 : m <= 1.3 * k0) {
-      if (L.idle++ > 4) return;
-      m = k0 > EW.nt ? k0 : m;
-    } else L.idle = 0;
+    /* 検知が EW.nk 点より少なく、新しい検知も5回続けて無いときは、置き直さない。その5回は、前の回の震源も候補に残す（推定。離島などで検知が1〜3点しか無いと、
+       同じくらい合う所が何百kmも続き、データが変わらないのに震源だけが大きく動くため。発表記録でも、このような地震の震源の動きは小さい：7個のうち3個は動かず、4個は最大15km） */
+    const few = L.best && m === k0 && m < EW.nk;
+    if (!few) L.idle = 0;
+    else if (++L.idle > 5) return;
     L.used = m;
     const u = L.u,
       ky = 110.57,
-      c0 = L.best || [ST[pk[0].i].lon, ST[pk[0].i].lat],
+      /* 近い点を選ぶときの中心：震源が5km以上動いたときだけ、今の震源に合わせる。毎回合わせると、使う点が1回ごとに入れ替わり、震源が2か所を1秒ごとに行き来することがある */
+      cb = L.best || [ST[pk[0].i].lon, ST[pk[0].i].lat],
+      c0 = L.c0 && kmDist(L.c0[0], L.c0[1], cb[0], cb[1]) < 5 ? L.c0 : (L.c0 = cb),
       kc = 111.32 * Math.cos(c0[1] * D2R),
       dc = i => ((ST[i].lon - c0[0]) * kc) ** 2 + ((ST[i].lat - c0[1]) * ky) ** 2,
       near = (A, n) => {
-        if (A.length <= n) return A;
+        if (A.length < n) return A;
         return A.map(o => [dc(o.i), o])
           .sort((a, b) => a[0] - b[0])
           .slice(0, n)
           .map(o => o[1]);
       },
-      /* 使う点：最初に揺れた点と、今の震源に近い点。まだ揺れていない点は、これから揺れる点のうち近い10点 */
-      pt = [pk[0]].concat(near(pk.slice(1, Math.min(m, 200)), EW.nt - 1)),
+      /* 使う点：最初に揺れた点と、今の震源に近い200点と、その外の Hi-net 以外の200点（一本化の資料）。並びは、近い EW.nt 点、まだ揺れていない点（これから揺れる点のうち近い10点）、残り */
+      al = near(pk.slice(1, m), m - 1),
+      pt = [pk[0]].concat(al.slice(0, EW.nt - 1)),
       nx = near(pk.slice(m, m + 60), EW.nu),
+      fr = al.slice(EW.nt - 1, 200).concat(
+        al
+          .slice(200)
+          .filter(o => ST[o.i].acc)
+          .slice(0, 200)
+      ),
       n = pt.length,
       U = n + nx.length,
-      X = new Float64Array(U),
-      Y = new Float64Array(U),
-      T = new Float64Array(U);
-    for (let j = 0; j < U; j++) {
-      const o = j < n ? pt[j] : nx[j - n];
+      A = U + fr.length,
+      X = new Float64Array(A),
+      Y = new Float64Array(A),
+      T = new Float64Array(A);
+    for (let j = 0; j < A; j++) {
+      const o = j < n ? pt[j] : j < U ? nx[j - n] : fr[j - U];
       X[j] = ST[o.i].lon;
       Y[j] = ST[o.i].lat;
       /* まだ揺れていない点は、揺れていないことが分かっている最後の時刻（伝送の遅れ 0.6秒） */
-      T[j] = j < n ? o.p : Math.min(t, o.a) - 0.6;
+      T[j] = j < n || j >= U ? o.p : Math.min(t, o.a) - 0.6;
     }
     /* 揺れた点が3点以下のときは、深さを10km とする（溜渕ほか 2014）。同じ論文の「いちばん近い点でも150km以上離れているとき」は、
        今の発表記録（2026年12月16日の小笠原諸島西方沖。最も近い父島から約290kmで、深さ580km と発表）に合わないので入れない */
     const fix = (L.fix = m <= 3);
-    /* 振幅と波形を使う点：近い順に。am＝[点の番号, 振幅, 検知からの秒数]、wv＝[点の番号, log10(距離), 方向] */
+    /* 振幅と波形を使う点：近い順に。am＝[点の番号, 振幅, 検知からの秒数]、wv＝[点の番号, 読んだ距離（の10^0.4分の1）の逆数, 方向の余弦・正弦]、sa＝海底か */
     const am = [],
+      sa = [],
       wv = [];
     if (n > 1 || t - pk[0].a >= 1)
       pt.map((o, j) => [dc(o.i), j])
@@ -17963,13 +18346,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
             a = x < 1 ? -9 : ewVal(e, o, t);
           if (a < -5) return;
           am.push(j, a, x);
+          sa.push(ST[o.i].sea);
           if (h < 5 && a >= EW.l50) {
             const w = ewWav(o.e || e, o.i);
-            if (w[0] <= 2.602) wv.push(j, w[0], w[1]);
+            if (w[0] <= 2.602) wv.push(j, Math.pow(10, 0.4 - w[0]), Math.cos(w[1]), Math.sin(w[1]));
           }
         });
-    const F = new Float64Array(n),
-      R = new Float64Array(U),
+    const F = new Float64Array(A),
+      R = new Float64Array(A),
       S5 = new Float64Array(8),
       D10 = new Float64Array(10),
       V = new Float64Array(8),
@@ -17977,7 +18361,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       n5 = Math.min(5, na);
     let oT = 0,
       B = null;
-    const like = (lo, la, z) => {
+    /* 合い具合。a＝U なら近い点だけ、A なら全部の点で。VV＝残りの点の、遠い所の補正（まわりを調べる間は、ほとんど変わらない） */
+    let VV = null;
+    const like = (lo, la, z, a) => {
       const kx = 111.32 * Math.cos(la * D2R),
         kz = 7.9 + 0.9 * Math.min(1, z / 500),
         zz = z * z;
@@ -17995,10 +18381,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           D10[k] = r;
         }
       }
+      for (let j = U; j < a; j++) {
+        const x = (X[j] - lo) * kx,
+          y = (Y[j] - la) * ky;
+        F[j] = ewTp((R[j] = Math.sqrt(x * x + y * y + zz)), z, kz, VV[j - U]);
+      }
       const o0 = T[0] - F[0];
       let s = 0,
         c = 0;
-      for (let j = 0; j < n; j++) {
+      for (let j = 0; j < a; j++) {
+        if (j === n) j = U;
+        if (j >= a) break;
         const d = T[j] - F[j] - o0;
         if (d <= 3 && d >= -3) {
           s += d;
@@ -18010,12 +18403,14 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         /* 0.5・exp{0.00795・r10} */
         c5 = 0.5 * Math.exp(0.00795 * D10[nd - 1]);
       let p = 1;
-      for (let j = 0; j < n; j++) {
+      for (let j = 0; j < a; j++) {
+        if (j === n) j = U;
+        if (j >= a) break;
         const d = T[j] - F[j] - o,
           r = R[j],
           i = r < 1500 ? r | 0 : 1500,
-          a = EW_DK[i];
-        let l = c5 * (a + (EW_DK[i + 1] - a) * (r < 1500 ? r - i : 0)),
+          q = EW_DK[i];
+        let l = c5 * (q + (EW_DK[i + 1] - q) * (r < 1500 ? r - i : 0)),
           x = (14.222222222222221 * rm * d * d) / r;
         if (l > 0.95) l = 0.95;
         if (x < 1024) {
@@ -18033,14 +18428,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const h = d + 1 - ewTp(R[j], z, kz);
         if (h <= 1) continue;
         const l = Math.min(0.95, c5 * Math.exp(-0.00795 * R[j]));
-        p *= l * Math.exp((-h * h) / 4.5) + 1 - l;
+        p *= l * ewEx((h * h) / 4.5) + 1 - l;
       }
       if (na > 1) {
         for (let h = 0; h < na; h++) {
           const j = am[3 * h],
             a = am[3 * h + 1],
-            f = F[j];
-          V[h] = ST[pt[j].i].sea ? ewMU(a, R[j], z) : am[3 * h + 2] < 0.7 * 0.73 * f ? ewMP(a, R[j], z) : ewMA(a, R[j], z);
+            r = R[j],
+            g = ewLg(r);
+          V[h] = sa[h] ? ewMU(a, r, z, g) : am[3 * h + 2] < 0.7 * 0.73 * F[j] ? ewMP(a, r, z, g) : ewMA(a, r, z, g);
           if (h < n5) {
             let k = h;
             for (; k > 0 && S5[k - 1] > V[h]; k--) S5[k] = S5[k - 1];
@@ -18048,43 +18444,68 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           }
         }
         const md = n5 & 1 ? S5[n5 >> 1] : (S5[n5 / 2 - 1] + S5[n5 / 2]) / 2;
-        for (let h = 0; h < na; h++) p *= 0.25 * Math.exp(-3.125 * (V[h] - md) ** 2) + 0.75;
+        for (let h = 0; h < na; h++) p *= 0.25 * ewEx(3.125 * (V[h] - md) ** 2) + 0.75;
       }
-      for (let h = 0; h < wv.length; h += 3) {
+      for (let h = 0; h < wv.length; h += 4) {
         const j = wv[h],
           x = (lo - X[j]) * kx,
           y = (la - Y[j]) * ky,
-          d = wv[h + 1] - 0.5 * Math.log10(Math.max(9, x * x + y * y)) - 0.4;
-        let a = Math.abs(Math.atan2(y, x) - wv[h + 2]);
-        if (a > Math.PI) a = 2 * Math.PI - a;
-        p *= (0.1 * Math.exp((-d * d) / 0.18) + 0.9) * (0.1 * Math.exp(-4.1035 * a * a) + 0.9);
+          r = Math.sqrt(x * x + y * y),
+          d = 64 * Math.max(3, r) * wv[h + 1],
+          a = r > 0 ? 512 * Math.max(0, 1 + (x * wv[h + 2] + y * wv[h + 3]) / r) : 512,
+          i = d < 1024 ? d | 0 : 1024,
+          k = a < 1024 ? a | 0 : 1024;
+        p *= (0.1 * (i < 1024 ? EW_WD[i] + (EW_WD[i + 1] - EW_WD[i]) * (d - i) : 0) + 0.9) * (0.1 * (EW_WA[k] + (EW_WA[k + 1] - EW_WA[k]) * (a - k)) + 0.9);
       }
       return p;
     };
     let P = L.P || (yield* ewInit(e, L));
     const N = EW.np,
+      g = ewG2(u),
       W = new Float64Array(N);
     let sw = 0;
-    const put = (lo, la, z0) => {
+    const put = (lo, la, z0, a) => {
       const z = fix ? 10 : z0,
-        p = like(lo, la, z);
+        p = like(lo, la, z, a);
       /* 同じ合い具合なら、地震の起きやすい所を選ぶ（観測点が1つで決め手が無いとき） */
       if (!B || p > B[3] * (1 + 1e-9) || (p > B[3] * (1 - 1e-9) && ewSeis(lo, la, z0) > ewSeis(B[0], B[1], B[5]))) B = [lo, la, z, p, oT, z0];
       return p;
     };
-    if (L.best) put(L.best[0], L.best[1], L.best[5]);
+    if (few) put(L.best[0], L.best[1], L.best[5], U);
     for (let j = 0; j < N; j++) {
-      W[j] = sw += put(P[3 * j], P[3 * j + 1], P[3 * j + 2]);
+      W[j] = sw += put(P[3 * j], P[3 * j + 1], P[3 * j + 2], U);
       if ((j & 127) === 127) yield;
     }
+    /* いちばん合う所から、東西・南北・深さに少しずつ動かして、いちばん合う震源を約0.1kmまで詰める（よくなる向きが無くなったら、幅を半分にする）。ここからは全部の点を使う */
+    if (A > U) {
+      const b = B;
+      VV = Float64Array.from(fr, o => vFar(VF_P, Math.hypot(Math.sqrt(dc(o.i)), b[2]), b[2]));
+      B = null;
+      put(b[0], b[1], b[5], A);
+    }
+    for (let r = 0.04, k = 0; r > 0.001 && k < 150; ) {
+      const b = B,
+        go = (x, y, z) => (k++, put(b[0] + x, b[1] + y, Math.min(700, Math.abs(b[5] + z)), A));
+      go(r, 0, 0);
+      go(-r, 0, 0);
+      go(0, r, 0);
+      go(0, -r, 0);
+      if (!fix) {
+        go(0, 0, 200 * r);
+        go(0, 0, -200 * r);
+      }
+      if (B === b) r *= 0.5;
+      else go(2 * (B[0] - b[0]), 2 * (B[1] - b[1]), 2 * (B[5] - b[5]));
+    }
+    yield;
     const Q = new Float64Array(3 * N),
       kx = 0.1;
     for (let k = 0, j = 0; k < N; k++) {
       const x = ((k + u()) / N) * sw;
       while (j < N - 1 && W[j] < x) j++;
-      Q[3 * k] = P[3 * j] + kx * ewG(u);
-      Q[3 * k + 1] = P[3 * j + 1] + kx * ewG(u);
-      Q[3 * k + 2] = Math.min(700, Math.abs(P[3 * j + 2] + 20 * ewG(u)));
+      Q[3 * k] = P[3 * j] + kx * g();
+      Q[3 * k + 1] = P[3 * j + 1] + kx * g();
+      Q[3 * k + 2] = Math.min(700, Math.abs(P[3 * j + 2] + 20 * g()));
     }
     L.P = Q;
     L.best = B;
@@ -18120,11 +18541,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ac = ST[p.i].acc,
         full = o ? sea.length >= 7 : ac ? land.length >= 5 : hi.length >= 5;
       if (vel.length >= 5 && full) continue;
-      if (x < cfg.delay - 1e-6 && x < 1) continue;
+      if (x < 1) continue;
       const r = ewAmp(p.e || e, p.i),
         a = ewVal(e, p, t);
-      if (vel.length < 5 && x >= 1) vel.push([a, R, x, o]);
-      if (x < cfg.delay - 1e-6 || full || !(a >= EW.l50)) continue;
+      if (vel.length < 5) vel.push([a, R, x, o]);
+      if (x < cfg.delay + EW_PUB - 1e-6 || full || !(a >= EW.l50)) continue;
       const m = ewStM(r, a, x, R, z);
       if (a > mx) mx = a;
       (o ? sea : ac ? land : hi).push(m);
@@ -18137,7 +18558,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (S.length && mx >= EW.l100) {
       M = ewMed(S.slice());
       if (S.length < 2) M = Math.min(M, 7);
-    } else if (vel.length >= Math.min(5, pk.length) && t - e.firstDet >= cfg.delay - 1e-6) {
+    } else if (vel.length >= Math.min(5, pk.length) && t - e.firstDet >= cfg.delay + EW_PUB - 1e-6) {
       /* 速度の振幅から求めるM：短い周期の揺れなので、P波が続く間は（P波の振幅はS波の約1/5）小さめに出る */
       M = ewMed(vel.map(([a, R, x, o]) => Math.min(6.5, ewVel(a, R, z, x, o))));
     }
@@ -18186,11 +18607,20 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       })
     );
   }
-  /* 処理を始める時刻（検知の時刻 d から）。毎秒の処理が、検知から cfg.delay 秒の少し後に重なるようにする。EW_PUB：処理と発表にかかる時間
+  /* 処理を始める時刻（検知の時刻 d から）。処理の1つが、検知から cfg.delay 秒の少し後に重なるようにする。EW_PUB：処理と発表にかかる時間
      （秒。気象庁の発表記録では、M5以上の第1報は検知から3.7秒が最も多い） */
   const EW_PUB = 0.7;
   const ewT0 = d => d + cfg.delay - Math.ceil(cfg.delay - 1) + EW_PUB;
-  /* 時刻 t（毎秒の処理の時刻）の推定。順に進めた結果を覚え、時刻を戻したときは覚えた値を使う（runMemo） */
+  /* 処理の間隔（Version 375）。気象庁の処理は、新しいデータが届くたびに計算し直す（技術的参考資料）。観測点はそれぞれ自分の検知から1秒ごとに送るので、
+     計算は1秒に何度も行われる：発表記録では、検知から10秒までの続報の約6割が、前の報から1秒未満で出ている。1回の計算に0.3〜0.5秒かかる（溜渕ほか 2014）ので、
+     0.5秒ごとにした。震源が決まった後（始めてから EW_FT 秒の後）は1秒ごと。Version 374 までは、ずっと1秒ごとだった
+     EW_FT：震源の置き直しをやめる時刻（処理を始めてからの秒数）。推定：気象庁の発表記録138個のうち、検知から約67秒より後に震源が変わったのは1個だけ */
+  const EW_FT = 64;
+  /* 処理を始めてから x 秒の処理は何回目か（0から）と、その次の処理までの秒数 */
+  const ewN = x => (x < EW_FT ? Math.round(2 * x) : EW_FT + Math.round(x));
+  const ewX = n => (n < 2 * EW_FT ? n / 2 : n - EW_FT);
+  const ewNext = (e, t) => t + (e.firstDet != null && t - ewT0(e.firstDet) < EW_FT - 0.25 ? 0.5 : 1);
+  /* 時刻 t（処理の時刻）の推定。順に進めた結果を覚え、時刻を戻したときは覚えた値を使う（runMemo） */
   function ewLOf(e) {
     const k = 'w' + e.k;
     let L = runMemo.get(k);
@@ -18200,11 +18630,11 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   function ewEst(e, t) {
     const L = ewLOf(e),
-      n = Math.max(0, Math.round(t - L.t));
+      n = Math.max(0, ewN(t - L.t));
     while (L.out.length <= n) while (ewStep(e, L));
     return L.out[n];
   }
-  /* 推定を少し進める。1秒分が終わったら false。先に空き時間で進めている途中（eewAheadG）に要る時刻が来たら、続きから進める */
+  /* 推定を少し進める。1回分が終わったら false。先に空き時間で進めている途中（eewAheadG）に要る時刻が来たら、続きから進める */
   function ewStep(e, L) {
     if (!L.g) L.g = ewEstG(e, L);
     if (!L.g.next().done) return true;
@@ -18212,8 +18642,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     return false;
   }
   function* ewEstG(e, L) {
-    const x = L.t + L.out.length;
-    yield* ewLoc(e, L, x);
+    const n = L.out.length,
+      x = L.t + ewX(n);
+    /* 震源の置き直しは1秒ごと（溜渕ほか 2014）。間の回は、Mだけを新しい振幅で計算する */
+    if (!L.best || (n < 2 * EW_FT && !(n & 1))) yield* ewLoc(e, L, x);
     let o = null;
     if (L.best) {
       const B = L.best,
@@ -18392,7 +18824,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
           /* 先の地震の推定を、その時刻まで進める（結果は覚えていて、再生でそのまま使う） */
           const L0 = ewT0(a.firstDet);
           if (p.a < L0) continue;
-          for (let x = L0; x <= p.a; x++) {
+          for (let x = L0; x <= p.a; x = ewNext(a, x)) {
             ewEst(a, x);
             if (jobLate()) yield;
           }
@@ -18446,7 +18878,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   }
   /* 地震 B の検知 p が、先の地震 A の揺れとみなされるか。気象庁の処理は毎秒やり直されるので、振幅は検知から cfg.delay 秒後と10秒後の、合う方で比べる */
   function ewSame(A, B, p) {
-    const r = ewEst(A, ewT0(A.firstDet) + Math.floor(p.a - ewT0(A.firstDet)));
+    const t = ewT0(A.firstDet),
+      r = ewEst(A, t + Math.floor(p.a - t));
     if (!r) return false;
     const [lon, lat, z, m, t0] = r,
       s = ST[p.i],
@@ -18588,8 +19021,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* S波が届いた後：P波の最大と、S波の大きい方 */
     return Math.max(rtShake(I, tp, ts, e.stDur[i], ts - 1e-6, false, e.t0) - d(ts - tp), v - d(x));
   }
-  /* RT_LAG：リアルタイム震度が処理に届くまでの遅れ（秒。推定：気象庁の発表記録で、PLUM法だけの第1報は早くて検知から3.0秒） */
-  const RT_LAG = 0.5;
+  /* RT_LAG：リアルタイム震度が処理に届き、発表されるまでの遅れ（秒。推定：気象庁の発表記録で、PLUM法だけの第1報は、ほとんどが検知から3.0秒より後）。
+     Version 374 までは0.5秒で、1秒ごとの処理を待つ時間がこれに加わっていた */
+  const RT_LAG = 1;
   function rtObs(i, t1, ev) {
     const t = t1 - RT_LAG;
     const B = misOn(ev, t1) ? ev.misWith : null;
@@ -18599,16 +19033,49 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* 誤認中は、後の地震の揺れも自分の地震の揺れとして扱う */
     return B && t >= B.t0 ? Math.max(o, rtRise(B, i, t)) : o;
   }
-  /* 気象庁の予測震度の式（Version 373。技術的参考資料）：Mw＝M−0.171、司・翠川（1999）の基準基盤の最大速度 → 工学的基盤（0.9倍）→ 地盤の増幅 → 計測震度 2.68＋1.72log10。
-     X＝震源を中心とする半径 L/2（log10L＝0.5Mw−1.85）の球までの距離（3km 以上）。地盤の増幅率 arv は J-SHIS（Vs400m/s から）なので、基準基盤からは 0.117（常用対数）を足す（0.9×工学的基盤 Vs700m/s からの増幅率と同じ値）。
+  /* 気象庁の予測震度の式（Version 373。技術的参考資料）：Mw＝M−0.171、司・翠川（1999）の基準基盤（Vs600m/s）の最大速度 → 地盤の増幅 → 計測震度 2.68＋1.72log10。
+     X＝震源を中心とする半径 L/2（log10L＝0.5Mw−1.85）の球までの距離（3km 以上）。g＝基準基盤から地表までの増幅度（常用対数。eewPts）。
      Version 372 までは、実際の揺れの計算のための補正（強い揺れでの地盤の頭打ち・震度の2次式）が入り、Mw への変換が無かった。遠い所の補正（farAdj）は入れない（ユーザー決定） */
   function eewIc(M, D) {
     const w = M - 0.171;
-    return { a: 2.68 + 1.72 * (0.58 * w + 0.0038 * D - 1.29 + 0.117), k: 0.0028 * Math.pow(10, 0.5 * w), h: Math.pow(10, 0.5 * w - 1.85) / 2 };
+    return { a: 2.68 + 1.72 * (0.58 * w + 0.0038 * D - 1.29), k: 0.0028 * Math.pow(10, 0.5 * w), h: Math.pow(10, 0.5 * w - 1.85) / 2 };
   }
-  function eewI(c, R, arv) {
+  function eewI(c, R, g) {
     const X = Math.max(3, R - c.h);
-    return c.a - 1.72 * (Math.log10(X + c.k) + 0.002 * X - Math.log10(arv));
+    return c.a - 1.72 * (Math.log10(X + c.k) + 0.002 * X - g);
+  }
+  /* 予測震度を計算する点（Version 376）。気象庁と同じ、全国の震度観測点 4368か所（気象庁「震度観測点」の一覧、2026年12月）。
+     Version 375 までは市区町村の中心 1894か所の約2kmの地盤で計算していた。中心は山のことが多く地盤が硬いので、予測が発表の記録より平均0.45低く、
+     実際の揺れからの予測（PLUM法）が何度も追い越して、地域の震度だけが変わる続報が多くなっていた。
+     増幅度：観測点補正値（岩切 2010・Iwakiri et al. 2011 のやり方。気象庁の計測震度 2004〜2024年の M4以上・深さ120km以浅・300km以内・震度2.5以上から、
+       地震ごとに合わせた M での計算との比の平均。3個以上・ばらつき0.3未満の3097か所）。足りない1271か所は J-SHIS の増幅率（約750mの平均）。
+     EP_O＝地域ごとの差：上の値だけだと、発表の記録（2023年2月〜2026年12月、135個）の震源とMを入れたときに、発表された地域の震度より平均0.25低く、地域によっても違う。
+       本物の補正値は公表が無いので、記録の検知から10秒までの報から地域ごとに求めた（推定。記録が少ない地域は0.25に寄せる）。その地震を除いて求めても、階級が合う割合は 42%→81%。
+       求めるのに使っていない2018〜2022年の7つの地震（M5.9〜7.4）で、最後の報の階級が合う割合は 43%→80%（揺れは実測の震度）。
+       PLUM法には入れない（入れると、最後の報の震度が記録より大きくなる）。
+     EP_N＝地域ごとの [点の数, そのうち気象庁の点の数]、EP_P＝[経度−120, 緯度−20（0.01度、2バイトずつ）, 増幅度×100＋100]（地域の順、気象庁の点が先）、EP_O＝差×50＋100 */
+  const EP_N = 'CAIRAgcCCgIPBAkDBQENAwYBCAMCAQgBDQMJAg4EDAIJAwcDBwEKAggCBgIJAwoCCwIOBAcDBwEGAgcDCAILAwYCBAELAgoEBwMGAhYEFgUdBhADEwYMBBYGGwQnCBADIAUXBBEDCgIjBBYGDgIRAg4ENQYjCCQEJQRDCBsEKAQcBDQEJAM6AxQDKwkkBCEHRggjAgcBAgEDAgQDBAMEAwMDSwUbBBgDMQUwCQ8CFgUXAxoHGQQfBAkDMwIaBCQEPQgsBBoEIQM7BBoFGwQWBCQHHAZiCRUCJgUcBBoBJgUXAy0EMAMoBBYDNQohAw4EMwUlBhUFEQMMARICJwYXAgkCLAM6Bh0EHQMyBCIFFwMaBBsDHAMTAR4FEQUdAxYFDwISAxsDEAIeBRoCJgMjAxIBIwMTAhoEEwIJAwUBDwIPAS4DGAQVBBgDDAMZBRADEwUMARIFEAM9CRgECAEFAQcDCQMPBAoEDwQeBAcDBQMLBQgEAwIFBA==';
+  const EP_P = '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OgWeBXjeBKAFfeUEigVX5wSQBYf0BJgFgL4EqAVqwgSdBWLGBJAFhccEsgVeyQSwBWrLBKkFWMwElQWB0ASWBW3QBLUFa9EEmwVu1ASgBXXZBJIFfdoEoQV33ASOBYLdBJ4Fet4EiQV23gSbBYTeBKQFduAEkQVz4gSfBZjjBJoFhOMEqgV65gSLBX7mBJ0FhOcEpgVm6ASRBYnoBJYFb+oEmgVz6gSgBYDtBI8Fi/EElgVt9ASLBYP2BJAFlfkEjAVq+gSUBZH6BKMFgP4ErgVvAAWKBXcBBZgFdwMFsAVwBgWKBXQJBZAFewkFpwVvCwWQBXsLBZoFhwwFkwWKZQV7BWyHBXwFWocFfwV1nAV/BXW1BYkFg18FdAVlZQV7BWhmBW0FX2sFfAVpbAV7BWtwBWsFXHIFfAV3dQV8BXF7BXsFdn0FfQVsfgVzBVx+BXwFe4kFfQVwjQVxBXWPBX0FaJAFgAVykgV7BVeVBYEFZ5YFfgV6mgWEBXGbBXUFaZ0FggVxoQWEBWGkBX8FcqYFhgV3qgWFBXCvBYUFbrIFhQVwtQWMBXWlBWQFWrEFfwV3uQVwBW2MBWEFaZYFTQWAlgVmBWSbBVAFgZsFUAVrnQVlBWufBWwFX6IFVwV8pQV3BWWoBWYFZqoFagWBqwVxBVuuBV0FZrAFfwV1sgV8BXSzBWEFd7MFeQV7tAVrBX+2BXMFe7oFcwVuegWOBXB9BZgFfYsFqQVrmAWRBZd0BZYFi3gFpgWAeQWQBXJ7BZAFgHwFjAVqfAWbBYd9BZoFjIUFkwWDhQWeBYiGBZoFfIkFmQWPigWSBXOLBZEFho0FkwV8jwWoBZORBZQFWpQFrwWAlwWnBXuXBagFgpwFkAWBoAWOBYOhBY0Fe1YFhQWGXwWUBX5xBZ4FXVQFfwV5VAWDBX1UBYwFbFYFgAVrVwWOBXZZBYcFfVsFjQV7XAWKBYJdBYQFbmAFkwWGYgWEBXtjBY8FemMFkgV8ZAWVBYBmBYsFdmcFlwV6aAWHBXBoBYsFc2oFkgWJagWYBYJsBY8Fb3AFiAVqcAWRBXdzBY8FjRQFfgV9GQViBYMwBXQFbAQFewWBCAWKBWENBX4FgA4FegVoDwWCBWoUBZEFlhYFeAV4GAWHBYsYBZIFfRoFbwV1HAVxBW0cBYkFdh8FbgV0HwWNBWIjBZEFdScFcQVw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';
+  const EP_O = 'dX19bIFubnFsam1nX35saWZygmtwcGJra2pwend4bGZxYmlrZnF1ZYR+eWd5doGAh3lpc3Zqdmtvfn5veXdjaWJtcHhmbXZneGN1b25db3Bwa2Jsa2FvXWZ3aVxsYW56aGhmbWZnaWtkdGtobnRjZG54bmludGZ+enlucm+Da3hycm6EfXRoeHx0goeEeG9rbW93cXFvYnNrd3Fxd3BraXKNa4NydXV0c3Vxc3htTm54YXhidmhwcGxcXXI=';
+  let epT = null;
+  function eewPts() {
+    if (epT) return epT;
+    const d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)),
+      n = d(EP_N),
+      p = d(EP_P),
+      N = p.length / 5,
+      T = { lon: new Float64Array(N), lat: new Float64Array(N), g: new Float64Array(N), jma: new Uint8Array(N), at: [0], of: Array.from(d(EP_O), x => (x - 100) / 50) };
+    for (let i = 0, a = 0; a < n.length; a += 2) {
+      for (let k = 0; k < n[a]; k++, i++) {
+        const q = i * 5;
+        T.lon[i] = 120 + (p[q] + 256 * p[q + 1]) / 100;
+        T.lat[i] = 20 + (p[q + 2] + 256 * p[q + 3]) / 100;
+        T.g[i] = (p[q + 4] - 100) / 100;
+        T.jma[i] = k < n[a + 1] ? 1 : 0;
+      }
+      T.at.push(i);
+    }
+    return (epT = T);
   }
   /* 各地域の予測震度 = max(震源とMによる予測, PLUM法による予測)。長周期地震動階級も震源とMから予測 */
   function predictAreas(e, t, ev) {
@@ -18633,59 +19100,70 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       Lh = faultLen(e.M) / 2,
       ep = { M: e.M, depth: e.depth, type: 'crustal', noFar: 1 },
       lpw = cfg.lpw && ev.era.lpw,
-      kx = 111.32 * Math.cos(e.lat * D2R);
-    return AREAS.map(a => {
+      kx = 111.32 * Math.cos(e.lat * D2R),
+      P = eewPts(),
+      dist = (lon, lat) => {
+        const dx = (lon - e.lon) * kx,
+          dy = (lat - e.lat) * 110.57;
+        return Math.sqrt(dx * dx + dy * dy + e.depth * e.depth);
+      };
+    return AREAS.map((a, ai) => {
+      /* v＝断層の長さの半分を引いた距離、l＝震源を点とみなした距離での、地域の中の最大 */
       let v = -9,
-        lp = 0,
-        r0 = 0,
-        a0 = 1;
-      for (const ci of a.cities) {
-        const s = CITIES[ci],
-          dx = (s.lon - e.lon) * kx,
-          dy = (s.lat - e.lat) * 110.57,
-          R = Math.sqrt(dx * dx + dy * dy + e.depth * e.depth),
-          I = eewI(c, R, s.arv);
-        if (I > v) {
-          v = I;
-          r0 = R;
-          a0 = s.arv;
-        }
-        if (lpw) {
-          const k = lpClass(lpSvaB(ep, Math.max(3, R - Lh), s.bl != null ? s.bl : (s.bl = basinLog(s.lon, s.lat)), s.arv));
+        l = -9,
+        lp = 0;
+      for (let i = P.at[ai]; i < P.at[ai + 1]; i++) {
+        const R = dist(P.lon[i], P.lat[i]);
+        v = Math.max(v, eewI(c, R, P.g[i]));
+        l = Math.max(l, eewI(c, R + c.h, P.g[i]));
+      }
+      if (lpw)
+        for (const ci of a.cities) {
+          const s = CITIES[ci],
+            k = lpClass(lpSvaB(ep, Math.max(3, dist(s.lon, s.lat) - Lh), s.bl != null ? s.bl : (s.bl = basinLog(s.lon, s.lat)), s.arv));
           if (k > lp) lp = k;
         }
-      }
-      /* l＝震源を点とみなしたとき（断層の長さの半分を引かない距離）の震度 */
-      return { v, src: 0, lp, l: r0 ? eewI(c, r0 + c.h, a0) : -9 };
+      return { v: v + P.of[ai], src: 0, lp, l: l + P.of[ai] };
     });
   }
-  /* PLUM法：陸の観測点ごとに、30km以内に市区町村がある地域と、地盤の差による震度の差（その地域の中で最も大きい値）。[観測点, [地域, 差, …]] の並び
-     Version 372 までは、地域の中の近くにない市区町村の地盤も使い、差を±0.5で打ち切っていた */
+  /* PLUM法：陸の観測点ごとに、30km以内に予測の点がある地域と、増幅度の差による震度の差（その地域の中で最も大きい値）。[観測点, [地域, 差, …]] の並び。
+     観測点の増幅度は、同じ場所の予測の点の値（無ければ約2kmの地盤）。Version 375 までは、予測の点が市区町村の中心で、増幅度は約2kmの地盤だけだった。
+     実測の震度を入れて最後の報を作ると、PLUM法で決まる地域の階級が発表の記録と合う割合は 55%→72% */
   let plumT = null;
   function plumSt() {
     if (!plumT) for (const _ of plumStG());
     return plumT;
   }
-  /* 初めて使うときに約30ミリ秒かかるので、start が区切りながら先に作る */
+  /* 初めて使うときに約50ミリ秒かかるので、start が区切りながら先に作る */
   function* plumStG() {
-    const M = new Map();
-    let k = -1;
-    for (const a of AREAS) {
+    const P = eewPts(),
+      N = P.g.length,
+      M = new Map(),
+      nr = new Map(),
+      L = [];
+    for (let k = 0; k < N; k++) {
+      if (!(k & 63) && jobLate()) yield;
+      const l = [];
+      for (const i of stNear(P.lon[k], P.lat[k])) {
+        const s = ST[i];
+        if ((s.type && s.type < 6) || s.type > 7 || Math.abs(s.lat - P.lat[k]) >= 0.3) continue;
+        const d = kmDist(P.lon[k], P.lat[k], s.lon, s.lat);
+        if (d > 30) continue;
+        l.push(i);
+        if (d < 2 && P.jma[k] === (s.type ? 1 : 0) && !(nr.has(i) && nr.get(i)[0] <= d)) nr.set(i, [d, P.g[k]]);
+      }
+      L.push(l);
+    }
+    for (let a = 0; a < AREAS.length; a++) {
       const w = new Map();
-      k++;
-      if (jobLate()) yield;
-      for (const ci of a.cities) {
-        const c = CITIES[ci];
-        for (const i of stNear(c.lon, c.lat)) {
-          const s = ST[i];
-          if ((s.type && s.type < 6) || s.type > 7 || Math.abs(s.lat - c.lat) >= 0.3 || kmDist(c.lon, c.lat, s.lon, s.lat) > 30) continue;
-          const d = 1.72 * Math.log10(c.arv / (s.arv || 1));
+      for (let k = P.at[a]; k < P.at[a + 1]; k++)
+        for (const i of L[k]) {
+          const d = 1.72 * (P.g[k] - (nr.has(i) ? nr.get(i)[1] : Math.log10(ST[i].arv || 1) + 0.117));
           if (!(w.get(i) >= d)) w.set(i, d);
         }
-      }
       for (const [i, d] of w) {
         if (!M.has(i)) M.set(i, []);
-        M.get(i).push(k, d);
+        M.get(i).push(a, d);
       }
     }
     plumT = [...M];
@@ -18955,9 +19433,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       maxC = cls(maxP);
     const changed = !last || added.length > 0 || (warnNow && !last.warn) || (!rr && !s.fake && eewChg(last, est, maxP, maxLp, pr));
     const converged = s.fake || mis ? false : est.tau >= (e.finT || 0);
-    /* 定時報：推定が変わらなくても、検知から10秒と30秒、その後は前の報から約20秒たつと出す（気象庁の発表記録） */
+    /* 定時報：推定が変わらなくても、検知から10秒と30秒、その後は前の報から約20秒たつと出す（気象庁の発表記録）。10秒と30秒の報は、直前に報が出ていても必ず出る
+       （記録では、10秒は109個のうち109個、30秒は130個のうち128個。Version 374 までは、直前の0.5秒に報が出ていると省いていた） */
     const lt = last ? last.t - e.firstDet : 0,
-      beat = !!last && !s.fake && !rr && ((lt < 9.5 && est.tau >= 9.5) || (lt < 29.5 && est.tau >= 29.5) || est.tau - lt >= 19.5);
+      beat = !!last && !s.fake && !rr && ((lt < 10 && est.tau >= 10) || (lt < 30 && est.tau >= 30) || est.tau - lt >= 19.5);
     if (!rr && !changed && !converged && !beat) return;
     const final = rr ? e.reports.length + 1 === e.rec.r.length : (!changed && converged) || e.reports.length >= 199;
     const plum = added.some(i => pr[i].src === 1);
@@ -19001,8 +19480,8 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (e.tsQual) e.tsT2 = t + (e.tsOff2 || 900);
       if (e.tsJob) e.tsRepPend = true;
       else if (tsuWill(e)) {
-        e.endT = SIM_MAX; /* 津波情報が出る地震は一律300分 */
-        s.endT = Math.min(SIM_MAX, Math.max(s.endT, e.endT));
+        e.endT = SIM_MAX; /* 津波情報が出る地震は300分以上（解除まで。tsuEndUpd） */
+        s.endT = Math.max(s.endT, Math.min(SIM_MAX, e.endT));
       }
     }
     if (warnNow && !e.warn) {
@@ -19113,9 +19592,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     autoView.t = { cx: cx * K, cy: -cy + (H * 0.22) / s, s };
   }
 
+  /* 日付が変わった後の時刻の頭に付ける「13日」（気象庁の情報文と同じ書き方。Version 377）。始まった日のうちは付けない */
+  function dayStr(d) {
+    if (sim.day1 == null) sim.day1 = new Date(sim.startClock).setHours(24, 0, 0, 0);
+    return d >= sim.day1 ? new Date(d).getDate() + '日' : '';
+  }
   function clockStr(t) {
     const d = new Date(sim.startClock + t * 1000);
     return (
+      dayStr(+d) +
       d.getHours() +
       '時' +
       String(d.getMinutes()).padStart(2, '0') +
@@ -19538,6 +20023,191 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function queueInset() {
     insetQ = true;
   }
+  /* ===== テロップの小地図の範囲・形・色（実際の放送に合わせる） =====
+     2011〜2026年の実際の放送（NHK）の画面に、気象庁の府県予報区の形を重ねて測った。範囲の決まりは公表されていないので、例からの推定：
+     ・経度1度と緯度1度を同じ長さで描く
+     ・対象の府県予報区の形（島も含む）と震央を囲む箱の中心を、地図の中心にする
+     ・箱の INSET_M 倍までを映す。せまいときも、経度 INSET_W 度・緯度 INSET_H 度は映す
+     ・小さい島（INSET_ISL km²未満。宝島など）は、箱に入れない
+     ・色は府県予報区ごと。北海道は道央・道南・道北・道東、東京都は伊豆諸島・小笠原、鹿児島県は奄美群島を分ける（沖縄県も4つに分ける）
+     色（見出しの帯も）は、枠の白・本文の青がこのシミュレーターと同じに写っている5枚の平均。×の腕の長さ INSET_X.len と線の太さ INSET_LINE は地図の幅との比、×の太さ wid と白い縁 rim は腕の長さとの比 */
+  const INSET_M = 1.19,
+    INSET_W = 3.58,
+    INSET_H = 4.34,
+    INSET_ISL = 7,
+    INSET_COL = { sea: '#4f588f', off: '#979797', on: '#faef3f', lake: '#1a2a9a', line: '#4a4a46', x: '#ee495d' },
+    INSET_LINE = 0.0065,
+    INSET_X = { len: 0.172, wid: 0.176, rim: 0.038 };
+  /* 北海道の中の府県予報区の境（気象庁「予報区等GISデータ」から。約1.5kmで簡略化）：道央と道北、道央と道南、道北と道南、道北と道東、道南と道東。
+     湖の輪郭（J-SHIS の微地形区分の湖沼から。琵琶湖・霞ヶ浦・猪苗代湖など11か所。放送で湖の色になっていないサロマ湖・中海・浜名湖は入れない）。どちらも1000分の1度で、最初の点の経度・緯度と、前の点からの差 */
+  const INSET_HK = '142280 42981 50 51 -87 74 41 92 -12 104 21 49 58 27 17 109 -80 87 -10 79 -78 -12 -22 32 -7 55 29 6 40 65 -31 39 7 26 -57 11 -37 58 -26 111 -37 1 -18 -45 -92 -1 -20 -38 -44 -18 15 -45 -32 -15 -10 -36 -60 -19 6 -27 -33 -16 -1 -29 -28 34 -43 6 1 -46 -68 10 -141 -76 -74 27 -12 27 -68 -1;142280 42981 -127 -26 -72 -86 -99 -32 -112 85 -79 -46 -34 -84 -152 -20 -38 -29 -160 22 6 -42 -54 -42 -100 33 -68 -28 -19 58 27 40 -38 -3 -90 46 8 -79 -110 -77 -114 28 -93 -41 -16 56 -184 3 15 -52 -47 -72 -100 18 -44 -20 -73 41 -75 -34 -82 19 1 -31 -40 -41 -181 44 3 25 -116 -1;142741 43005 -151 -37 -44 -57 -103 1 -34 22 -28 -47 -37 -3 -71 66 7 31;142842 44687 -49 -47 -90 -10 -56 -40 -1 -59 -62 -97 67 4 61 48 37 -31 100 4 -46 -128 21 -2 2 -57 50 -43 6 -63 -44 -10 36 -137 29 -29 -23 -46 18 -22 84 22 72 -27 -45 -58 1 -33 37 -14 -33 -14 -7 -38 73 -22 81 24 19 -27 -40 -58 34 -37 -32 -48 -106 -30 -22 -33 -56 -3 -52 39 -45 0 -10 -37 -42 1 -133 -117 44 -52 49 -14 -33 -27 0 -99 43 -46 -52 -98 26 -40 -12 -31;142741 43005 37 -79 -22 -28 32 -35 -56 -27 -12 -60 -33 -28 69 -26 11 -97 27 -9 34 -67 36 -7 -8 -29 33 -19 17 -65 41 -2 255 -238 122 -29';
+  const INSET_LAKE = '136169 35498 19 -4 0 -63 27 -41 59 -25 0 -25 -25 -50 -67 -46 -98 -41 -25 -30 0 -26 -75 -4 -12 -17 -38 1 -8 13 9 16 -17 25 8 17 52 56 38 23 8 21 56 21 -7 33 -36 33 12 25 -5 25 28 23 31 -6 13 16 36 -24 -1 29;140358 36144 35 -21 22 -50 56 -83 28 -17 -2 -11 -31 1 -57 27 -51 0 18 16 -29 26 -50 -2 -71 22 2 30 19 -14 44 -7 81 3 21 21 -13 21 -41 21;140538 36073 29 -21 42 -93 -56 51;140056 37527 53 1 40 -38 0 -46 -21 -23 -44 1 -33 38 -26 42;141331 42798 66 -23 5 -27 -99 -39 -33 10 -13 41 46 9;140830 42640 52 0 36 -46 -46 -35 -66 10 -13 33;144319 43669 94 -9 -54 -29 -25 -71 -72 46 20 46;140886 40498 31 0 24 -38 -37 5 -1 -31 -25 15 10 -26 -16 -7 -40 61;140644 39748 47 -10 -4 -28 -46 -2;144531 43602 38 -12 -53 -35;142202 44344 32 -33 -37 4';
+  /* 県（pref）の形のうち、経度 x・緯度 y のあたりにある島の府県予報区。regionOf と同じ記号 */
+  function insetReg(pref, x, y) {
+    if (pref === 1) return y > 45 && x < 143 ? 'h-n' : x > 145 ? 'h-e' : 'h-s';
+    if (pref === 13) return y < 28 ? 't-o' : y < 35 ? 't-i' : 'p13';
+    if (pref === 46) return y < 29 ? 'k-a' : 'p46';
+    if (pref === 47) return x > 130 ? 'o-d' : x > 126 ? 'o-h' : x > 124.5 ? 'o-m' : 'o-y';
+    return 'p' + pref;
+  }
+  /* 府県予報区ごとの形 { p: Path2D（経度・−緯度）, b: 形全体の箱, r: 範囲を決める箱 }（箱は [西, 東, 北, 南]、北と南は −緯度）。最初に使うときに1回だけ作る */
+  let insetShpC = null;
+  function insetShp() {
+    if (insetShpC) return insetShpC;
+    const M = new Map(),
+      dec = s =>
+        s.split(';').map(t => {
+          const v = t.split(' '),
+            o = [];
+          let x = 0,
+            y = 0;
+          for (let i = 0; i < v.length; i += 2) o.push([(x += +v[i]) / 1000, (y += +v[i + 1]) / 1000]);
+          return o;
+        }),
+      trace = (p, g) => {
+        g.forEach((c, i) => (i ? p.lineTo(c[0], -c[1]) : p.moveTo(c[0], -c[1])));
+        p.closePath();
+      },
+      grow = (b, x, y) => {
+        if (x < b[0]) b[0] = x;
+        if (x > b[1]) b[1] = x;
+        if (y < b[2]) b[2] = y;
+        if (y > b[3]) b[3] = y;
+      },
+      add = (rg, g) => {
+        let o = M.get(rg),
+          a = 0;
+        if (!o) M.set(rg, (o = { p: new Path2D(), b: [1e9, -1e9, 1e9, -1e9], r: [1e9, -1e9, 1e9, -1e9] }));
+        trace(o.p, g);
+        for (let i = 0, q = g[g.length - 1]; i < g.length; q = g[i++]) a += (q[0] - g[i][0]) * (q[1] + g[i][1]);
+        const big = Math.abs(a / 2) * 111.2 * 111.2 * Math.cos(g[0][1] * D2R) >= INSET_ISL;
+        for (const c of g) {
+          grow(o.b, c[0], -c[1]);
+          if (big) grow(o.r, c[0], -c[1]);
+        }
+      };
+    let e = 0;
+    for (const f of PREF.features) {
+      const id = f.properties.id;
+      for (const poly of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates)
+        for (const ring of poly) {
+          const g = [];
+          for (let i = 0; i < ring.length; i++) {
+            const a = i ? coastIns.get(e++) : null;
+            if (a) g.push(...a);
+            g.push(ring[i]);
+          }
+          g.pop(); /* 最後の点は最初の点と同じ */
+          if (id === 1 && ring.length > 200) insetHk(g, dec(INSET_HK), add);
+          else add(insetReg(id, g[0][0], g[0][1]), g);
+        }
+    }
+    const lake = new Path2D();
+    dec(INSET_LAKE).forEach(g => trace(lake, g));
+    return (insetShpC = { M, lake });
+  }
+  /* 北海道の本島の海岸線 g を、中の境 L で4つに分ける */
+  function insetHk(g, L, add) {
+    const [nc, cs, ns, ne, se] = L,
+      n = g.length,
+      near = q => {
+        let k = 0,
+          m = 1e9;
+        g.forEach((c, i) => {
+          const d = (c[0] - q[0]) ** 2 + (c[1] - q[1]) ** 2;
+          if (d < m) {
+            m = d;
+            k = i;
+          }
+        });
+        return k;
+      },
+      rev = a => a.slice().reverse(),
+      A = near(ne[0]), /* オホーツク海側：道北と道東 */
+      B = near(se[se.length - 1]), /* 太平洋側：道東と道南 */
+      C = near(cs[cs.length - 1]), /* 日本海側：道南と道央 */
+      D = near(nc[nc.length - 1]), /* 日本海側：道央と道北 */
+      up = (B - A + n) % n < (D - A + n) % n ? 1 : n - 1, /* 海岸線を A→B→C→D の順にたどる向き */
+      arc = (i, j) => {
+        const o = [g[i]];
+        while (i !== j) o.push(g[(i = (i + up) % n)]);
+        return o;
+      };
+    add('h-e', [...arc(A, B), ...rev(se), ...rev(ne)]);
+    add('h-s', [...arc(B, C), ...rev(cs), ...rev(ns), ...se]);
+    add('h-c', [...arc(C, D), ...rev(nc), ...cs]);
+    add('h-n', [...arc(D, A), ...ne, ...ns, ...nc]);
+  }
+  /* 映す範囲：対象の府県予報区 regs と震央 ep から。n＝×の腕の長さ（×が枠からはみ出さないようにする）。
+     sc＝1度の長さ（画面px）、cx・cy＝中心（経度・−緯度） */
+  function insetView(w, h, regs, ep, n) {
+    const M = insetShp().M;
+    let x0 = ep.lon,
+      x1 = x0,
+      y0 = -ep.lat,
+      y1 = y0;
+    for (const rg of regs) {
+      const o = M.get(rg);
+      if (!o) continue;
+      x0 = Math.min(x0, o.r[0]);
+      x1 = Math.max(x1, o.r[1]);
+      y0 = Math.min(y0, o.r[2]);
+      y1 = Math.max(y1, o.r[3]);
+    }
+    const cx = (x0 + x1) / 2,
+      cy = (y0 + y1) / 2,
+      sc = Math.min(
+        w / Math.max(INSET_W, (x1 - x0) * INSET_M),
+        h / Math.max(INSET_H, (y1 - y0) * INSET_M),
+        Math.max(1, w / 2 - n * 0.45) / Math.abs(ep.lon - cx),
+        Math.max(1, h / 2 - n * 0.45) / Math.abs(-ep.lat - cy)
+      );
+    return { sc, cx, cy };
+  }
+  /* 地図を描く。v＝insetView の結果、lit(府県予報区)＝黄色にするか。映らない所は省く */
+  function insetMap(b, dpr, w, h, v, lit) {
+    const { M, lake } = insetShp(),
+      s = dpr * v.sc,
+      hw = w / 2 / v.sc,
+      hh = h / 2 / v.sc,
+      vis = [];
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+    b.fillStyle = INSET_COL.sea;
+    b.fillRect(0, 0, w, h);
+    b.setTransform(s, 0, 0, s, dpr * (w / 2 - v.cx * v.sc), dpr * (h / 2 - v.cy * v.sc));
+    M.forEach((o, rg) => {
+      if (o.b[0] > v.cx + hw || o.b[1] < v.cx - hw || o.b[2] > v.cy + hh || o.b[3] < v.cy - hh) return;
+      b.fillStyle = lit(rg) ? INSET_COL.on : INSET_COL.off;
+      b.fill(o.p);
+      vis.push(o.p);
+    });
+    b.fillStyle = INSET_COL.lake;
+    b.fill(lake);
+    b.strokeStyle = INSET_COL.line;
+    b.lineJoin = 'bevel';
+    b.lineWidth = Math.max(0.5, w * INSET_LINE) / v.sc;
+    vis.forEach(p => b.stroke(p));
+  }
+  /* 推定した震央の×（赤、白い縁、端は四角）。中心 x・y、腕の長さ n */
+  function insetCross(c, x, y, n) {
+    const t = n * INSET_X.wid,
+      o = Math.max(0.8, n * INSET_X.rim);
+    c.lineCap = 'butt';
+    for (const [col, a, wd] of [
+      ['#fff', n / 2 + o, t + 2 * o],
+      [INSET_COL.x, n / 2, t]
+    ]) {
+      const d = a * Math.SQRT1_2;
+      c.strokeStyle = col;
+      c.lineWidth = wd;
+      c.beginPath();
+      c.moveTo(x - d, y - d);
+      c.lineTo(x + d, y + d);
+      c.moveTo(x + d, y - d);
+      c.lineTo(x - d, y + d);
+      c.stroke();
+    }
+  }
   /* 県図（背景）は別のキャンバスに持ち、対象の県・表示範囲・大きさが変わったときだけ描き直す。震源の×は毎回重ねる */
   const insetBase = document.createElement('canvas');
   let insetBaseKey = '';
@@ -19550,7 +20220,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      文字（地域名）は効果なしでそのまま出す。点滅は画面上の演出なので実時間で数える（倍速でも同じ速さ） */
   const INSET_BLINK = { first: 0.6, per: 1.04, off: 0.52, n: 5 };
   let insetPrev = { ev: null, on: new Set() },
-    insetBlink = null; /* { ev, prefs: Set, t0 } */
+    insetBlink = null; /* { ev, regs: Set, t0 } */
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function insetBlinkEnd() {
     return INSET_BLINK.first + INSET_BLINK.per * INSET_BLINK.n;
@@ -19567,20 +20237,20 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   const insetBlinking = now => blinkOn(insetBlink, now),
     insetDark = now => blinkDark(insetBlink, now);
   /* 縦テロップの小地図の点滅（Version 339）：続報で対象の県が増えたとき、増えた県だけを横テロップと同じ速さで点滅させる。
-     地震ごとに e.vtBl＝{ prefs, t0 }。時刻の移動の途中の続報では点滅しない */
+     地震ごとに e.vtBl＝{ regs, t0 }。時刻の移動の途中の続報では点滅しない */
   let vtBlOn = false;
   function vtBlinkAdd(e, added) {
     if (seeking || !added.length || (reduceMotion && reduceMotion.matches)) return;
     const nw = new Set(added),
       old = new Set();
     e.warnAreas.forEach((v, i) => {
-      if (!nw.has(i)) old.add(AREAS[i].pref);
+      if (!nw.has(i)) old.add(AREAS[i].reg);
     });
-    const add = added.map(i => AREAS[i].pref).filter(p => !old.has(p));
+    const add = added.map(i => AREAS[i].reg).filter(p => !old.has(p));
     if (!add.length) return;
     const now = performance.now(),
-      keep = blinkOn(e.vtBl, now) ? [...e.vtBl.prefs] : [];
-    e.vtBl = { prefs: new Set([...keep, ...add]), t0: now };
+      keep = blinkOn(e.vtBl, now) ? [...e.vtBl.regs] : [];
+    e.vtBl = { regs: new Set([...keep, ...add]), t0: now };
     vtBlOn = true;
   }
   /* 毎コマ：暗い／明るいが変わった縦テロップだけ描き直す（drawVInsets の中で同じ内容なら省く） */
@@ -19600,33 +20270,13 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const w = r.width,
       h = r.height;
     const shv = sim.evs.find(v => v.k === sim.shown && v.est);
-    let eps = shv ? [shv.est] : [];
-    if (!eps.length) eps = [sim.est || { lon: P.lon, lat: P.lat }];
-    const wa = shv ? shv.warnAreas : sim.warnAreas;
-    const on = new Set();
-    let x0 = eps[0].lon,
-      x1 = x0,
-      y0 = eps[0].lat,
-      y1 = y0;
-    eps.forEach(e => {
-      x0 = Math.min(x0, e.lon);
-      x1 = Math.max(x1, e.lon);
-      y0 = Math.min(y0, e.lat);
-      y1 = Math.max(y1, e.lat);
-    });
-    wa.forEach((v, i) => {
-      const a = AREAS[i];
-      if (!sim.canceled) on.add(a.pref);
-      x0 = Math.min(x0, a.lon);
-      x1 = Math.max(x1, a.lon);
-      y0 = Math.min(y0, a.lat);
-      y1 = Math.max(y1, a.lat);
-    });
-    const sw = Math.max(2.4, x1 - x0 + 1.4),
-      sh = Math.max(2.4, y1 - y0 + 1.4),
-      sc = Math.min(w / (sw * K), h / sh),
-      cx = ((x0 + x1) / 2) * K,
-      cy = -(y0 + y1) / 2;
+    const ep = (shv && shv.est) || sim.est || { lon: P.lon, lat: P.lat },
+      wa = shv ? shv.warnAreas : sim.warnAreas,
+      regs = new Set();
+    wa.forEach((v, i) => regs.add(AREAS[i].reg));
+    const on = sim.canceled ? new Set() : regs,
+      xn = Math.max(14, w * INSET_X.len),
+      vw = insetView(w, h, regs, ep, xn);
     /* 同じ地震で対象の県が増えたら点滅を始める（別の地震への切替・第1報では点滅しない） */
     /* 地震ごとの物（shv）で比べるので、「地震発生」のやり直し・時刻の移動で作り直された地震では点滅しない */
     const nowMs = performance.now(),
@@ -19636,16 +20286,16 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const add = [...on].filter(p => !insetPrev.on.has(p));
       if (add.length && !(reduceMotion && reduceMotion.matches)) {
         /* 点滅中にさらに増えたら、まだ点滅中の県も含めて最初から数え直す */
-        const keep = insetBlinking(nowMs) && insetBlink.ev === evNow ? [...insetBlink.prefs] : [];
-        insetBlink = { ev: evNow, prefs: new Set([...keep, ...add]), t0: nowMs };
+        const keep = insetBlinking(nowMs) && insetBlink.ev === evNow ? [...insetBlink.regs] : [];
+        insetBlink = { ev: evNow, regs: new Set([...keep, ...add]), t0: nowMs };
       }
     }
     insetPrev = { ev: evNow, on };
     if (insetBlink && !insetBlinking(nowMs)) insetBlink = null;
     const dark = insetDark(nowMs);
     insetDk = dark;
-    const key = [cw, ch, w, h, dpr, sc, cx, cy, [...on].sort().join(','), dark].join('|');
-    const dk = key + '|' + eps.map(e => e.lon + ',' + e.lat).join(';');
+    const key = [cw, ch, w, h, dpr, vw.sc, vw.cx, vw.cy, [...on].sort().join(','), dark].join('|');
+    const dk = key + '|' + ep.lon + ',' + ep.lat;
     if (dk === insetDrawn && cvs.width === cw && cvs.height === ch) return;
     insetDrawn = dk;
     if (key !== insetBaseKey) {
@@ -19657,18 +20307,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const b = insetBase.getContext('2d');
       b.setTransform(1, 0, 0, 1, 0, 0);
       b.clearRect(0, 0, cw, ch);
-      b.setTransform(dpr, 0, 0, dpr, 0, 0);
-      b.fillStyle = '#2b3768';
-      b.fillRect(0, 0, w, h);
-      b.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * (w / 2 - cx * sc), dpr * (h / 2 - cy * sc));
-      prefPaths.forEach((pp, i) => {
-        const id = prefPathId[i];
-        b.fillStyle = on.has(id) && !(dark && insetBlink.prefs.has(id)) ? '#f2d200' : '#7a7f88';
-        b.fill(pp);
-      });
-      b.strokeStyle = '#1a1a1a';
-      b.lineWidth = 1.1 / sc;
-      prefPaths.forEach(pp => b.stroke(pp));
+      insetMap(b, dpr, w, h, vw, rg => on.has(rg) && !(dark && insetBlink.regs.has(rg)));
     }
     /* キャンバスの大きさを書き換えると中身が消えて作り直しになるので、変わったときだけ */
     if (cvs.width !== cw || cvs.height !== ch) {
@@ -19680,24 +20319,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     c.clearRect(0, 0, cw, ch); /* 端の半透明の画素が重ね描きで濃くならないよう毎回消す */
     c.drawImage(insetBase, 0, 0);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const z = Math.max(5, w * 0.06);
-    for (const e of eps) {
-      const ex = (e.lon * K - cx) * sc + w / 2,
-        ey = (-e.lat - cy) * sc + h / 2;
-      /* Version 333：実際の放送と同じく、赤い×に白い輪郭を付ける（白を太く描いてから赤を重ねる） */
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(ex - z, ey - z);
-      c.lineTo(ex + z, ey + z);
-      c.moveTo(ex + z, ey - z);
-      c.lineTo(ex - z, ey + z);
-      c.strokeStyle = '#fff';
-      c.lineWidth = z * 0.42 + Math.max(1.6, z * 0.22);
-      c.stroke();
-      c.strokeStyle = '#e8001c';
-      c.lineWidth = z * 0.42;
-      c.stroke();
-    }
+    insetCross(c, (ep.lon - vw.cx) * vw.sc + w / 2, (-ep.lat - vw.cy) * vw.sc + h / 2, xn);
   }
   new ResizeObserver(() => {
     drawInset();
@@ -20293,56 +20915,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         ch = Math.round(h * dpr),
         ep = e.est || { lon: e.lon, lat: e.lat },
         on = new Set();
-      let x0 = ep.lon,
-        x1 = x0,
-        y0 = ep.lat,
-        y1 = y0;
-      e.warnAreas.forEach((v, i) => {
-        const a = AREAS[i];
-        on.add(a.pref);
-        x0 = Math.min(x0, a.lon);
-        x1 = Math.max(x1, a.lon);
-        y0 = Math.min(y0, a.lat);
-        y1 = Math.max(y1, a.lat);
-      });
-      const sw = Math.max(2.4, x1 - x0 + 1.4),
-        sh = Math.max(2.4, y1 - y0 + 1.4),
-        sc = Math.min(w / (sw * K), h / sh),
-        cx = ((x0 + x1) / 2) * K,
-        cy = -(y0 + y1) / 2,
-        key = [cw, ch, sc, cx, cy, [...on].sort().join(','), ep.lon, ep.lat, dark].join('|');
+      e.warnAreas.forEach((v, i) => on.add(AREAS[i].reg));
+      const xn = Math.max(8, w * INSET_X.len),
+        vw = insetView(w, h, on, ep, xn),
+        key = [cw, ch, vw.sc, vw.cx, vw.cy, [...on].sort().join(','), ep.lon, ep.lat, dark].join('|');
       if (cvs._k === key) continue;
       cvs._k = key;
       cvs.width = cw;
       cvs.height = ch;
       const b = cvs.getContext('2d');
+      insetMap(b, dpr, w, h, vw, rg => on.has(rg) && !(dark && e.vtBl.regs.has(rg)));
       b.setTransform(dpr, 0, 0, dpr, 0, 0);
-      b.fillStyle = '#2b3768';
-      b.fillRect(0, 0, w, h);
-      b.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * (w / 2 - cx * sc), dpr * (h / 2 - cy * sc));
-      prefPaths.forEach((pp, i) => {
-        b.fillStyle = on.has(prefPathId[i]) && !(dark && e.vtBl.prefs.has(prefPathId[i])) ? '#f2d200' : '#7a7f88';
-        b.fill(pp);
-      });
-      b.strokeStyle = '#1a1a1a';
-      b.lineWidth = 1.1 / sc;
-      prefPaths.forEach(pp => b.stroke(pp));
-      b.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const ex = (ep.lon * K - cx) * sc + w / 2,
-        ey = (-ep.lat - cy) * sc + h / 2,
-        z = Math.max(4, Math.min(w, h) * 0.09);
-      b.lineCap = 'round';
-      b.beginPath();
-      b.moveTo(ex - z, ey - z);
-      b.lineTo(ex + z, ey + z);
-      b.moveTo(ex + z, ey - z);
-      b.lineTo(ex - z, ey + z);
-      b.strokeStyle = '#fff';
-      b.lineWidth = z * 0.42 + Math.max(1.6, z * 0.22);
-      b.stroke();
-      b.strokeStyle = '#e8001c';
-      b.lineWidth = z * 0.42;
-      b.stroke();
+      insetCross(b, (ep.lon - vw.cx) * vw.sc + w / 2, (-ep.lat - vw.cy) * vw.sc + h / 2, xn);
     }
   }
   /* 画面の大きさが変わったら描き直す */
@@ -22111,19 +22695,26 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     dirty = true;
   }
 
-  /* ===== 津波警報・注意報の引き下げ・解除（Version 345） =====
+  /* ===== 津波警報・注意報の引き下げ・解除（Version 345・377） =====
      気象庁は、津波が弱まってきたら 大津波警報→津波警報→津波注意報→解除 と段階的に切り替える。解除の基準に決まった数値は無く、
      観測値の減り方とその後の見込みで判断する（気象庁「長時間継続する津波に関する情報提供のあり方」2024年）。
-     ここでは、最初の発表からの時間の目安を過去の例に合わせ、観測点の波が十分に弱まっていることも条件にする。
-       目安（分。H＝観測される最大の高さm）：注意報の解除 80＋200·H^0.9、警報→注意報 50＋100·H^0.7、大津波警報→警報 120＋100·H^0.8
-       例（発表から）：2021年3月 宮城県沖 解除79分（観測なし）、2019年6月 山形県沖 158分（0.11m）、2015年2月 三陸沖 131分（0.27m）、
-       2010年12月 父島近海 警報→注意報90分・解除292分（0.5m）、2016年11月 福島県沖 224分・408分（1.4m）、2003年 十勝沖 244分・814分（2.6m）、
-       2024年 能登 大津波警報→警報 258分。2011年は1日以上。→ 数mを超える津波は、再生の範囲（300分）では引き下げない
+     ここでは、次の2つがそろった時刻にする。どちらも過去の警報・注意報の発表の記録（1982〜2024年の27回）に合わせた。
+       ①最初の発表からの時間の目安（分。H＝観測される最大の高さm）：注意報の解除 80＋200·H^0.9、警報→注意報 50＋100·H^0.7、大津波警報→警報 120＋100·H^0.8
+         例（発表から）：2021年3月 宮城県沖 解除79分（観測なし）、2019年6月 山形県沖 158分（0.11m）、2015年2月 三陸沖 131分（0.27m）、
+         2010年12月 父島近海 警報→注意報90分・解除292分（0.5m）、2016年11月 福島県沖 224分・408分（1.4m）、2003年 十勝沖 244分・814分（2.6m）
+         解除の式は高さ3mまで（それより高い津波の記録は2011年しか無い）。その先は②で決まる
+       ②観測点の波が、これから先も TSU_LV（m）より小さい見込みになる。大津波警報は、津波警報の上限3mの1.4分の1（1.4＝予報区内の高い所と検潮所の差）、津波警報は、注意報の上限1m。
+         解除の0.5mは、実際の解除の時刻に、計算した波がどれだけ残っていたかから決めた値（注意報の下限0.2mの1.4分の1だと、2011年は120時間、2003年は44時間になり、実際の2〜3倍長い）
+         2011年 東日本 大→警 29.5時間・警→注 40.7時間・解除 51.2時間（この計算では22・29・54時間）、2003年 十勝沖 解除13.6時間（17時間）、2024年 能登 17.8時間（11時間）。5時間より長かった10回では、実際の0.5〜2倍
+     v376までは②の解除の値が0.18mで、再生も300分で終わっていたので、実際には2〜3時間で解除された大きさの津波でも、終わりまで解除されないことが多かった。
      大津波警報・津波警報は全部の予報区をまとめて、注意報は1時間以内に続くものをまとめて切り替える。時刻は時計の10分の区切り。
-     解除した予報区は津波予報（若干の海面変動）になる。過去の地震で実際の発表を再生しているときは使わない */
-  function tsuPlanMk(t0) {
+     解除した予報区は津波予報（若干の海面変動）になる。過去の地震で実際の発表を再生しているときは使わない。
+     F：発表の前に見込みを立てるとき（tsuEndUpd）の、発表の時刻 T0・予報区 regs・地震 evs */
+  const TSU_LV = { 4: 3 / 1.4, 3: 1, 2: 0.5 };
+  function tsuPlanMk(t0, F) {
     const s = sim,
-      evs = s.evs.filter(e => e.tsuDone && e.tobs),
+      evs = F ? F.evs : s.evs.filter(e => e.tsuDone && e.tobs),
+      T0 = F ? F.T0 : s.tsuT0,
       T = tstnInit(),
       ob = new Map(),
       g = rng(runSeed + 60607);
@@ -22133,27 +22724,27 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     T.co.forEach((st, i) => {
       if (st.far || !st.reg) return;
       for (const e of evs) {
-        const w = e.tobs.co[i];
-        if (!w || w.miss) continue;
+        const w = e.tobs && e.tobs.co[i];
+        if (!w) continue;
         let o = ob.get(st.reg);
         if (!o) ob.set(st.reg, (o = { h: 0, L: [] }));
         o.L.push(w);
+        if (w.miss) continue;
         o.h = Math.max(o.h, w.H);
         hev = Math.max(hev, w.H);
       }
     });
-    const far = s.evs.some(e => e.farQ && e.tsuDone),
+    const far = evs.some(e => e.farQ),
       up10 = t => (Math.ceil((s.startClock + t * 1000) / 6e5) * 6e5 - s.startClock) / 1000,
-      base = r => (far ? Math.max(s.tsuT0, r.arr) : s.tsuT0),
-      LIM = { 4: 3, 3: 1, 2: 0.25 };
-    /* 予報区 r を区分 lv から1つ下げてよい時刻：tm 以後で、すべての観測点で最大波が過ぎ、今の波（×1.4＝予報区内の高い所）が次の区分の下限より小さい */
+      base = r => (far ? Math.max(T0, r.arr) : T0);
+    /* 予報区 r を区分 lv から1つ下げてよい時刻：tm 以後で、すべての観測点に波が届いて1時間以上たち（または最大波が過ぎ）、これからの波が TSU_LV より小さい */
     const ready = (r, lv, tm) => {
       const o = ob.get(r.name);
-      for (let t = up10(Math.max(tm, t0)); t < SIM_MAX; t += 600)
-        if (!o || o.L.every(w => t >= w.calm && 1.4 * w.now(t) < LIM[lv])) return t;
-      return Infinity;
+      let t = up10(Math.max(tm, t0));
+      if (o) while (t < SIM_CAP && !o.L.every(w => t >= Math.min(w.calm, w.t0 + 3600) && w.now(t) < TSU_LV[lv])) t += 600;
+      return t;
     };
-    const regs = s.tsunami.regs.filter(r => r.cat >= 2),
+    const regs = (F ? F.regs : s.tsunami.regs).filter(r => r.cat >= 2),
       plan = [],
       all = (L, lv, tm) => Math.max(...L.map(r => ready(r, lv, tm(r))));
     const L4 = regs.filter(r => r.cat === 4),
@@ -22162,19 +22753,18 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       d3 = 0;
     if (L4.length) {
       d4 = all(L4, 4, r => base(r) + 60 * f[0] * (120 + 100 * Math.pow(hev, 0.8)));
-      if (d4 < SIM_MAX) plan.push({ t: d4, cat: 3, names: L4.map(r => r.name) });
+      plan.push({ t: d4, cat: 3, names: L4.map(r => r.name) });
     }
     if (L3.length) {
       d3 = all(L3, 3, r => Math.max(base(r) + 60 * f[1] * (50 + 100 * Math.pow(hev, 0.7)), d4 ? d4 + 9000 : 0));
-      if (d3 < SIM_MAX) plan.push({ t: d3, cat: 2, names: L3.map(r => r.name) });
+      plan.push({ t: d3, cat: 2, names: L3.map(r => r.name) });
     }
     let L2 = regs
       .map(r => {
         const o = ob.get(r.name),
-          H = ((o ? o.h : 0) + hev) / 2;
-        return [r.name, d3 === Infinity ? Infinity : ready(r, 2, Math.max(base(r) + 60 * f[2] * (80 + 200 * Math.pow(H, 0.9)), r.cat >= 3 ? d3 + 2700 : d3))];
+          H = Math.min(3, ((o ? o.h : 0) + hev) / 2);
+        return [r.name, ready(r, 2, Math.max(base(r) + 60 * f[2] * (80 + 200 * Math.pow(H, 0.9)), r.cat >= 3 ? d3 + 2700 : d3))];
       })
-      .filter(x => x[1] < SIM_MAX)
       .sort((a, b) => a[1] - b[1]);
     while (L2.length) {
       const a = L2[0][1],
@@ -22190,13 +22780,46 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const s = sim;
     if (!s.tsunami || !s.tsunami.gen || s.tsunami.regs[0].cat < 2) return;
     if (s.evs.some(e => e.tsuDone && e.tsRec)) return;
-    if (!s.tsuPlan) s.tsuPlan = tsuPlanMk(s.tsuPlanT0 || 0);
+    if (!s.tsuPlan) tsuEndUpd();
     while (s.tsuPlan && s.tsuPlan.length && t >= s.tsuPlan[0].t) {
       const p = s.tsuPlan.shift();
       for (const n of p.names) s.tsuCap.set(n, p.cat);
       const L = s.evs.filter(e => e.tsuDone && tsuWill(e));
+      s.tsuRel = p.t;
       issueTsunami(p.t, L[L.length - 1], 'down');
+      if (s.tsuPlan && !s.tsuPlan.length) tsuEndUpd();
     }
+  }
+  /* 再生の終わり（Version 377）：津波警報・注意報がすべて解除される見込みの時刻の TSU_TAIL 秒後まで。300分より早ければ300分。
+     津波の計算が済んだら、発表の前でも、出る見込みの予報区から先に見込みを立てる（時刻バーの長さを早く決めるため）。
+     津波情報を出さない設定・注意報以上が出ない地震は300分 */
+  const TSU_TAIL = 300;
+  function tsuEndUpd() {
+    const s = sim;
+    if (!s || s.fake || !cfg.tsu) return;
+    const top = P => (P.length ? P[P.length - 1].t : 0),
+      R = s.evs.find(e => e.tsRec);
+    let x = 0;
+    if (R) x = R.t0 + R.tsRec.steps[R.tsRec.steps.length - 1][0];
+    else {
+      if (s.tsunami && s.tsunami.gen && s.tsunami.regs[0].cat >= 2) x = top((s.tsuPlan = s.tsuPlan || tsuPlanMk(s.tsuPlanT0 || 0))) || s.tsuRel || 0;
+      else x = s.tsuRel || 0;
+      /* まだ発表していない地震（波の計算を待っている間は、前の見込みのまま） */
+      const L = s.evs.filter(e => !e.tsuDone && !e.tsLazy && tsuWill(e));
+      if (L.length) {
+        if (!swe.off && (s.swePend || (s.swe && !s.swe.arr))) return;
+        const by = new Map();
+        for (const e of L)
+          for (const T of [e.tsDb, e.tsunami])
+            for (const r of (T && T.regs) || []) {
+              const o = by.get(r.name);
+              if (!o || r.cat > o.cat) by.set(r.name, r);
+            }
+        x = Math.max(x, top(tsuPlanMk(0, { T0: Math.max(...L.map(e => e.tsT)), regs: [...by.values()], evs: s.evs.filter(e => e.tobs) })));
+      }
+    }
+    s.tsuEnd = x ? x + TSU_TAIL : 0;
+    s.endT = Math.max(SIM_MAX, s.tsuEnd);
   }
   /* 引き下げ・解除を、まとめた予報に重ねる */
   function tsuCapApply(ts) {
@@ -24859,34 +25482,42 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const A0 = w.amp(0);
     w.unclear = A0 < 0.05 || (A0 < 0.1 && r2 < 0.5);
     w.end = t0 + T * (kMax + 4 + Math.round(en * 3));
-    w.now = t => w.amp(Math.floor((t - t0) / T));
+    w.now = t => w.amp(Math.max(kMax, Math.floor((t - t0) / T)));
     w.calm = t0 + (kMax + 1) * T;
     return w;
   }
   /* 観測点の波の記録（Version 364）。解いた波の海面を、そのまま観測点の値にする。最大の波が何番目か・いつかは、計算した波で決まる。
-     e0：地震の時刻、R：それまでの最高が上がった時の並び（sweArr。k＝30秒の何番目か、v＝高さ）、f：記録の高さ → 観測点の高さ、
+     e0：地震の時刻、R：それまでの最高が上がった時の並び（sweArr。k＝30秒の何番目か、v＝高さ）、f：記録の高さ → 観測点の高さ、h：波だけの高さ → 観測点の高さ、
      A・Z・F：第1波の時刻・向き・高さ、E・nE・o：20分ごとの大きさ */
-  function tobsRec(e0, a, i, j, f, g, coast) {
+  function tobsRec(e0, a, i, j, f, h, g, coast) {
     const { k, v } = a.R[j],
-      V = v.map(f),
-      n = V.length,
-      H = n ? V[n - 1] : 0,
+      n = a.R[j].n ?? k.length,
+      H = n ? Math.fround(f(v[n - 1])) : 0,
       r3 = g(),
       r4 = g(),
       r5 = g(),
-      w = { e0, t0: e0 + a.A[i], H, sg: a.Z[i] || 1, rk: k, rv: V, tM: n ? e0 + 30 * k[n - 1] : e0 };
+      w = { e0, t0: e0 + a.A[i], H, sg: a.Z[i] || 1, f, tM: n ? e0 + 30 * k[n - 1] : e0 },
+      { nE } = a,
+      S = new Float32Array(nE);
+    tobsMx(w, a.R[j]);
     /* 測定範囲を超える・施設が壊れる（「以上」）、欠測の決め方は tWave と同じ */
     w.sat = coast && H > 3 && r3 < Math.min(0.95, 0.05 + 0.09 * H) ? H * (0.45 + 0.5 * r4) : 0;
     w.miss = r5 < 0.02;
     w.unclear = !a.Z[i] || f(a.F[i]) < 0.05;
-    /* 時刻 t の波の大きさ（引き下げ・解除の見込みに使う）：その前後の20分ずつ */
+    /* 時刻 t の少し前（20〜40分前）から後の、いちばん大きい波（引き下げ・解除の見込みに使う）。海岸の上下で海面がずれたままの分は引く。
+       計算した300分より先は、最後の約1時間の大きさから、時間の −1.09 乗で弱まるとする（林ほか 2010、検潮所の記録から求めた津波の弱まり方。Version 377） */
+    for (let q = nE - 1, x = 0; q >= 0; q--) S[q] = x = Math.max(x, h(Math.max(0, a.E[j * nE + q] - Math.abs(a.B[i]))));
     w.now = t => {
-      const q = Math.max(0, Math.min(a.nE - 1, Math.floor((t - e0) / 1200)));
-      return f(Math.max(a.E[j * a.nE + q], q ? a.E[j * a.nE + q - 1] : 0));
+      const x = (t - e0) / 1200;
+      return x < nE - 1 ? S[Math.max(0, Math.floor(x) - 1)] : S[Math.max(0, nE - 3)] * Math.pow(x / (nE - 1), -1.09);
     };
     w.calm = w.tM + 1800;
     w.end = w.tM + 10800;
     return w;
+  }
+  function tobsMx(w, r) {
+    w.rk = r.k;
+    w.rv = Float32Array.from(r.v, w.f);
   }
   /* 並び a（昇順）で x 以下の最後の番号（無ければ -1） */
   function lastLe(a, x) {
@@ -25037,7 +25668,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const d = dep[i],
           /* 沈んだ所の観測施設では、海面が沈んだ分まで静かに上がるのを、波として大きくしない */
           sk = Math.max(0, -a.B[i]),
-          w = tobsRec(e.t0, a, i, j, coast ? v => sweGauge(v - Math.min(v, sk), d) + Math.min(v, sk) : v => v, g, coast),
+          w = tobsRec(e.t0, a, i, j, coast ? v => sweGauge(v - Math.min(v, sk), d) + Math.min(v, sk) : v => v, coast ? v => sweGauge(v, d) : v => v, g, coast),
           /* 波が小さくて（最大6cm未満）第1波がはっきりしない所は、実際の水深から求めた時刻 */
           t1 = a.Z[i] ? -1 : coast ? (st.ci >= 0 && R.pre.ptH[st.ci] > 0 ? tsuAdd(R.pre.ptA[st.ci], R.sT ? R.sT[j] : 0) : -1) : R.pre.oH[j - nS] > 0 ? R.pre.oA[j - nS] : -1;
         if (t1 >= 0) w.t0 = Math.min(w.t0, e.t0 + t1);
@@ -25100,7 +25731,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       if (hmMemo.size > 4000) hmMemo.clear();
       hmMemo.set(mn, s);
     }
-    return s;
+    return dayStr(mn * 60000) + s;
   }
   /* 沖合の観測値 v から、沿岸の高さの推定（estH）と、その逆（推定が h になる沖合の値、estI） */
   const estH = (w, v) => (w.dep ? sweShore(v, w.dep) : v * (w.ratio || 0)),
@@ -25307,7 +25938,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     const s = sim,
       /* 10秒ごとの決まった時刻で判定する（コマの間隔や時刻の移動に関係なく、同じ結果になるように） */
       t = Math.floor(t0 / TOBS_CHK) * TOBS_CHK;
-    if (s.tobsChk != null && t <= s.tobsChk) return;
+    if ((s.tobsChk != null && t <= s.tobsChk) || t < s.tsuRel) return; /* 引き下げ・解除より前の時刻では出さない */
     s.tobsChk = t;
     if (!s.tsunami || !s.tsunami.gen || s.tsunami.regs[0].cat < 2) return;
     if (!s.evs.some(e => e.tobs && e.tsuDone)) return;
@@ -25455,7 +26086,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     for (const e of sim.evs)
       while (e.nextTick <= t) {
         eewTick(e, e.nextTick);
-        e.nextTick = e.rec ? eewRecNext(e) : e.nextTick + 1;
+        e.nextTick = e.rec ? eewRecNext(e) : ewNext(e, e.nextTick);
       }
     if (!sim) return false;
     /* 揺れが収まった後（津波の観測を待つ間）は、震度の塗りを1回だけ描き直す */
@@ -25686,11 +26317,15 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     seekSim = null;
   let seekDrag = false,
     seekTxt = '';
+  /* 分:秒。300分より長いシミュレーションでは 時間:分:秒（Version 377） */
   function fmtT(s) {
     s = Math.max(0, Math.floor(s));
-    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    const p = v => String(v).padStart(2, '0');
+    return sim && sim.endT > SIM_MAX ? Math.floor(s / 3600) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) : Math.floor(s / 60) + ':' + p(s % 60);
   }
-  /* シークバーの目盛り。計算は全地震300分のままなので、等間隔だと最初の数分（速報・揺れ）が端に詰まる。
+  /* 全体の長さ。300分より長いときは時間の単位（スマホで時刻バーが短くならないように。切り上げ） */
+  const fmtAll = mx => (mx > SIM_MAX ? Math.ceil(mx / 3600) + '時間' : fmtT(mx));
+  /* シークバーの目盛り。全体は300分以上あるので、等間隔だと最初の数分（速報・揺れ）が端に詰まる。
      左半分＝最初の10分（SK_KNEE）、右半分＝残りにする（全体が20分以下なら等間隔）。バーの値は 0〜SK_N の位置 */
   const SK_N = 2000,
     SK_KNEE = 600;
@@ -25736,7 +26371,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
         const p = Math.round(skT2P(Math.min(st, mx), mx));
         if (+el.value !== p) el.value = p;
       }
-      txt = fmtT(tn) + ' / ' + fmtT(mx);
+      txt = fmtT(tn) + ' / ' + fmtAll(mx);
       if (txt === seekTxt) return;
       seekTxt = txt;
       el.setAttribute('aria-valuetext', fmtT(tn));
@@ -25745,7 +26380,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     /* Version 333：時刻の文字の幅で時刻バーの長さが変わり、つまみが左右にずれていた（「9:59」→「10:00」など）。
        幅を「全体の時間」の書式の最大の長さ（数字は等幅）で固定し、同じ地震の間は変えない */
     const stEl = $('stime'),
-      stW = (ok ? fmtT(Math.ceil(sim.endT)).length * 2 + 3 : 11) + 'ch';
+      stW = (ok ? (mx => fmtT(mx).length + (mx > SIM_MAX ? String(Math.ceil(mx / 3600)).length + 4 : fmtT(mx).length))(Math.ceil(sim.endT)) + 3 : 11) + 'ch';
     if (stEl.style.width !== stW) stEl.style.width = stW;
     stEl.textContent = txt;
   }
@@ -25960,6 +26595,32 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     yield* cellsReadyG();
     yield* startG(fake);
   }
+  /* 早送りで、次に進めてよい時刻。揺れが収まった後（津波の観測を待つ間）は5秒ずつ進めて速くする。5秒の区切りに合わせる
+     （ずれていると、10秒ごとに判定する津波の観測と、ほかの発表の記録の順が数秒前後していた。Version 356）。
+     300分より先（Version 377）は、津波の引き下げ・解除と観測の情報しか起きないので、次に何かが変わる時刻までまとめて進める（結果は5秒ずつと同じ） */
+  function simNext(t) {
+    const s = sim,
+      t5 = 5 * Math.floor(t / 5 + 1.000001);
+    if (t <= s.shakeEnd) return t + 0.25;
+    if (t < SIM_MAX + 300 || s.fake) return t5;
+    let x = 1e9;
+    for (const e of s.evs) {
+      if ((e.tsuQ && e.tsuQ.length) || (cfg.tsu && !e.tsuDone && tsuWill(e))) return t5;
+      if (e.mwSteps && e.mwIdx < e.mwSteps.length) x = Math.min(x, e.mwSteps[e.mwIdx].t);
+      if (e.tsRec && e.tsRecI + 1 < e.tsRec.steps.length) x = Math.min(x, e.t0 + e.tsRec.steps[e.tsRecI + 1][0]);
+    }
+    if (s.tsuObsQ && s.tsuObsQ.length) return t5;
+    if (s.tsunami && s.tsunami.gen && s.tsunami.regs[0].cat >= 2 && s.evs.some(e => e.tobs && e.tsuDone)) {
+      const N = s.tobsNx;
+      if (!N || N.ts !== s.tsunami) return t5;
+      if (!s.evs.some(e => e.tsuDone && e.tsRec)) {
+        if (!s.tsuPlan || !s.tsuPlan.length) return t5;
+        x = Math.min(x, s.tsuPlan[0].t);
+      }
+      for (const [o, n] of [[s.tobsCo, N.C], [s.tobsOff, N.O]]) x = Math.min(x, Math.max(n + TOBS_DELAY, o ? o.t + TOBS_GAP : 0));
+    }
+    return Math.max(t5, 5 * Math.ceil(x / 5));
+  }
   /* 時刻の移動の中身。R：{ T：行き先, back：最初からやり直す, keep・mo：室内の揺れをそのまま使う, pause：着いたら止めておく } */
   function* seekG(R) {
     const T = R.T;
@@ -25977,9 +26638,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (S) S.held = 0;
     /* 終わりの時刻（endT）は津波の計算などが終わると延びるので、進めながらその時点の endT で止める */
     while (sim && sim.running && sim.t < Math.min(T, sim.endT) - 1e-9) {
-      /* 揺れが収まった後（津波の観測を待つ間）は5秒ずつ進めて速くする。5秒の区切りに合わせる
-         （ずれていると、10秒ごとに判定する津波の観測と、ほかの発表の記録の順が数秒前後していた。Version 356） */
-      const dt = Math.min(sim.t > sim.shakeEnd ? 5 * Math.floor(sim.t / 5 + 1.000001) - sim.t : 0.25, T - sim.t);
+      const dt = Math.min(simNext(sim.t), T, sim.endT) - sim.t;
       for (const e of S.evs) if (e.tsJob && sim.t + dt >= e.tsNeed) yield* jobStep(e.tsJob);
       sim.t += dt;
       sim.rt += dt;
@@ -26032,7 +26691,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
   function seekMk(T, redo, o) {
     if (!sim || sim.fake || seeking || (RUN && RUN.kind !== 'seek')) return null;
     const O = RUN;
-    T = Math.max(0, Math.min(T, SIM_MAX));
+    T = Math.max(0, Math.min(T, Math.max(SIM_MAX, sim.endT)));
     const back = redo || !sim.running || T < sim.t - 1e-6 || !!(O && !O.S),
       /* EEW を選んだまま時刻を戻したら、戻した先でも EEW のまま（対象地域の広がりを見比べられるように。Version 343） */
       /* 「切り替えない」では、震度・津波を見ていたときも同じ */
@@ -26169,7 +26828,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
      1回の待ちは実時間で HOLD_MAX 秒まで。それでも済まなければ、使う所で残りを一気に計算する。1秒近く待つときは「計算しています」と出す（holdNote） */
   const HOLD_MAX = 60;
   function simStep(dt) {
-    const d = dt * speed;
+    const d = dt * (sim.t > sim.shakeEnd ? speed : Math.min(speed, 64));
     sim.holdF = false;
     if (sim.fake) return d;
     let lim = Infinity;
@@ -26183,6 +26842,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     }
     /* 揺れを見る地点の波形（この地点にP波が届く少し前に要る） */
     if (RM.moJob && !RM.moJob.fin && RM.visible && RM.playing && RM.mode === 'sync') lim = Math.min(lim, RM.moNeed);
+    /* 300分より先の波の計算（sweMore）が、早送りに少し追いつかないときは待つ。ずっと先へ移動した直後は、待たずに時計を進め、波は計算できしだい出す（holdNote） */
+    const gap = sweGap(sim.t + d);
+    if (gap > 0 && gap < 7200) lim = Math.min(lim, sim.t + d - gap);
     if (sim.t + d < lim) {
       sim.held = 0;
       return d;
@@ -26257,10 +26919,17 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     if (sim && sim.running && !sim.paused) {
       pfWatch(now - pfAt);
       pfAt = now;
-      sim.t += simStep(dt);
-      holdNote();
+      const to = sim.t + simStep(dt);
       sim.rt += dt;
-      if (!simBody(now)) return requestAnimationFrame(frame);
+      /* ×256以上では1コマで何十秒も進むので、時刻の移動と同じ刻みに分けて進める */
+      if (speed > 64 && sim.t > sim.shakeEnd) while (sim.running && !sim.waitJ && simNext(sim.t) < to) {
+        sim.t = simNext(sim.t);
+        if (!simBody(now)) return requestAnimationFrame(frame);
+      }
+      if (sim.running && !sim.waitJ) {
+        sim.t = to;
+        if (!simBody(now)) return requestAnimationFrame(frame);
+      }
       setClock(clockStr(sim.t));
       /* 揺れと波の円が終わった後（津波の観測を待つ長い時間）は、地図で時間とともに変わる物だけの刻み（quietKey）で描き直す。
          情報の発表・地図の操作などで絵が変わるときは、それぞれが dirty を立てるのですぐ描く。念のため1秒に1回は描き直す */
@@ -26314,6 +26983,10 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       } else if (insetDark(nb) !== insetDk) drawInset();
     }
     if (vtBlOn) vtBlinkTick();
+    if (sim) {
+      sweMore(sim);
+      holdNote();
+    }
     syncSeek();
     if (probeAt) probePos();
     roomFrame(dt);
@@ -26354,9 +27027,12 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     runTail = 0,
     pfAt = 0;
   /* 要る計算が済むまで時計を待たせているとき（simStep）、1秒近く続いたら、止まったのではなく計算中だと分かるように出す */
+  let holdFar = null;
   function holdNote() {
-    const on = !!sim.holdF && sim.held > 0.7;
+    const far = sim.t > SIM_MAX && sweGap(sim.t) > 0,
+      on = far || (!!sim.holdF && sim.held > 0.7 && !sim.paused);
     if ($('holdV').hidden === on) $('holdV').hidden = !on;
+    if (on && far !== holdFar) $('holdV').textContent = (holdFar = far) ? '津波の波を計算しています…' : '計算しています…';
   }
   /* ================= 地点の揺れ・室内シミュレーション ================= */
   const SITE = { lon: 139.7, lat: 35.69 };
@@ -27354,7 +28030,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     p.Z = Z;
     return (outEdgeP = p);
   }
-  /* 停電の表示中は、復旧まで見られるように、終わりの時刻を最後の復旧まで延ばす（最長300分）。表示をやめたら元の長さに戻す */
+  /* 停電の表示中は、復旧まで見られるように、終わりの時刻を最後の復旧まで延ばす（最長300分。津波の解除が後なら解除まで）。表示をやめたら元の長さに戻す */
   function outEnd(job) {
     if (!sim || sim.fake) return;
     if (job && layers.out && !seeking) {
@@ -27367,7 +28043,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       const O = outNow();
       if (O && O.ev.length) e = Math.max(e, O.ev[O.ev.length - 1][0] + 30);
     }
-    sim.endT = Math.min(SIM_MAX, Math.max(e, sim.t));
+    sim.endT = Math.max(Math.min(SIM_MAX, Math.max(e, sim.t)), sim.tsuEnd || 0);
     syncSeek();
   }
   /* 複数の地震の停電をまとめる：重なる停電はつなぎ、停電中の一瞬の低下は除く */
@@ -29975,9 +30651,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       c.fillRect(bx - 1.5, y - 1.5, bw + 3, h + 3);
       c.shadowBlur = 0;
       const g = c.createLinearGradient(0, y, 0, y + hh);
-      g.addColorStop(0, '#e67a94');
-      g.addColorStop(0.3, '#ec5579');
-      g.addColorStop(1, '#b83b58');
+      g.addColorStop(0, '#f76a86');
+      g.addColorStop(0.25, '#f2637b');
+      g.addColorStop(1, '#b64d61');
       c.fillStyle = g;
       c.fillRect(bx, y, bw, hh);
       c.fillStyle = '#306ec9';
@@ -29995,7 +30671,7 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
     c.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
     c.shadowBlur = 0;
     /* 左：対象地域の小地図 */
-    c.fillStyle = '#2b3768';
+    c.fillStyle = INSET_COL.sea;
     c.fillRect(x, y, mw, h);
     const tm = $('tmap');
     try {
@@ -30009,9 +30685,9 @@ footer.method .note .credlnk { margin-left: 0.6em; padding: 0 0.3em; border: 0; 
       g.addColorStop(0, '#8a95a8');
       g.addColorStop(1, '#5d6b82');
     } else {
-      g.addColorStop(0, '#e67a94');
-      g.addColorStop(0.3, '#ec5579');
-      g.addColorStop(1, '#b83b58');
+      g.addColorStop(0, '#f76a86');
+      g.addColorStop(0.25, '#f2637b');
+      g.addColorStop(1, '#b64d61');
     }
     c.fillStyle = g;
     c.fillRect(bx, y, bw, hh);
@@ -40982,6 +41658,8 @@ zlib（deflate）の展開と PNG のフィルタの戻しを自前で行い、�
       jobAdd('outZ', 1e11, outZonesG);
       setTimeout(fontWarm, 1500);
       setTimeout(fontCut, 2500);
+      /* テロップの小地図の形（insetShp）。初めてのテロップのときに作ると、その分だけ止まる */
+      setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(() => insetShp(), { timeout: 4000 }) : insetShp()), 2000);
     });
   }
   gridG = (function* () {
